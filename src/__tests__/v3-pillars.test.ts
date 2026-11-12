@@ -19,6 +19,11 @@ import {
   extractCanvasRegionsFromPixelGrid,
 } from '../services/visionDecompiler';
 import { executeAgentPipeline } from '../services/agentPipelineRunner';
+import {
+  csvToSwimlane,
+  reflowCardsIntoSwimlane,
+  swimlaneToCsv,
+} from '../services/autoLayoutEngine';
 
 function createMemoryStorage(): Storage {
   const map = new Map<string, string>();
@@ -198,5 +203,27 @@ describe('Atelier v3 Ten-Pillar Suite', () => {
     const cycleRes = await executeAgentPipeline('ag-1', [agentA, agentB, c2, cLoop], vault);
     expect(cycleRes.hasCycle).toBe(true);
     expect(cycleRes.updatedNodes.some((n) => n.status === 'error')).toBe(true);
+  });
+
+  it('Task 5: auto-reflows cards into Kanban swimlane columns and round-trips CSV data', () => {
+    const lane = {
+      id: 'lane-1', type: 'swimlane' as const, kind: 'kanban' as const,
+      title: 'Sprint Board', columns: ['Todo', 'In Progress', 'Done'],
+      x: 100, y: 100, width: 900, height: 480, color: '#6366f1', zIndex: 1, updatedAt: 1,
+    };
+    const cardTodo = { id: 'k1', type: 'sticky' as const, x: 160, y: 260, width: 220, height: 140, color: '#fde047', text: 'Design Spec', zIndex: 2, updatedAt: 2 };
+    const cardDoing = { id: 'k2', type: 'sticky' as const, x: 460, y: 310, width: 220, height: 140, color: '#93c5fd', text: 'API Wiring', zIndex: 3, updatedAt: 3 };
+
+    const reflowed = reflowCardsIntoSwimlane(lane, [lane, cardTodo, cardDoing]);
+    expect(reflowed.columnCounts).toEqual([1, 1, 0]);
+    expect(reflowed.updatedCards).toHaveLength(2);
+
+    const csv = swimlaneToCsv(lane, [lane, ...reflowed.updatedCards]);
+    expect(csv).toContain('Todo,In Progress,Done');
+    expect(csv).toContain('Design Spec');
+
+    const imported = csvToSwimlane('Backlog,Shipped\nAuth Flow,Dark Mode', { x: 200, y: 200 }, 5);
+    expect(imported.lane.columns).toEqual(['Backlog', 'Shipped']);
+    expect(imported.cards).toHaveLength(2);
   });
 });
