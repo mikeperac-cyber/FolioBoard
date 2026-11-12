@@ -28,6 +28,13 @@ import {
   buildPrototypeFlowGraph,
   resolveNextPrototypeTarget,
 } from '../services/prototypeGraph';
+import {
+  appendCommentReply,
+  createCommentPin,
+  extractMentions,
+  togglePinReaction,
+  togglePinResolved,
+} from '../services/commentThreads';
 
 function createMemoryStorage(): Storage {
   const map = new Map<string, string>();
@@ -246,5 +253,25 @@ describe('Atelier v3 Ten-Pillar Suite', () => {
     expect(graph.startScreenId).toBe('ui-login');
     expect(resolveNextPrototypeTarget('ui-login', 'primary-cta', [screenA, screenB, screenC, wirePrimary, wireSecondary])?.id).toBe('ui-dash');
     expect(resolveNextPrototypeTarget('ui-login', 'secondary-cta', [screenA, screenB, screenC, wirePrimary, wireSecondary])?.id).toBe('ui-price');
+  });
+
+  it('Task 7: creates spatial comment pins, extracts @mentions, appends replies & toggles emoji stamps', () => {
+    expect(extractMentions('Hey @Maya and @Alex_Design please check contrast')).toEqual(['Maya', 'Alex_Design']);
+
+    let pin = createCommentPin({
+      x: 320, y: 180, author: 'Elena', color: '#ec4899',
+      text: 'Tighten spacing here @Maya', targetElementId: 'ui-login', zIndex: 10,
+    });
+    expect(pin.thread).toHaveLength(1);
+    expect(pin.thread[0].mentions).toEqual(['Maya']);
+
+    pin = appendCommentReply(pin, { author: 'Maya', color: '#6366f1', text: 'Updated to 16px!', audioDataUrl: 'data:audio/webm;base64,AAA' });
+    expect(pin.thread).toHaveLength(2);
+    expect(pin.thread[1].audioDataUrl).toContain('data:audio/webm');
+
+    pin = togglePinReaction(pin, '🔥');
+    expect(pin.reactions['🔥']).toBe(1);
+    pin = togglePinResolved(pin);
+    expect(pin.resolved).toBe(true);
   });
 });
