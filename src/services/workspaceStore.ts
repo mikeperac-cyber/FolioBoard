@@ -261,7 +261,11 @@ export function deleteWorkspaceBoard(boardId: string, storage?: Storage): void {
   if (!store) return;
 
   const index = loadWorkspaceIndex(store);
+  const target = index.boards.find((b) => b.id === boardId);
   index.boards = index.boards.filter((b) => b.id !== boardId);
   store.removeItem(WORKSPACE_ELEMENTS_PREFIX + boardId);
+  if (target?.roomId) {
+    store.removeItem(LEGACY_BOARD_PREFIX + target.roomId);
+  }
   writeRawIndex(store, index);
 }

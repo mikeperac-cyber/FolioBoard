@@ -1,8 +1,9 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, MessageCircle, Mic, Send, Square } from 'lucide-react';
 import type { CommentPinElement } from '../../types/whiteboard';
 import {
   appendCommentReply,
+  extractMentions,
   togglePinReaction,
   togglePinResolved,
 } from '../../services/commentThreads';
@@ -28,16 +29,50 @@ export const CommentPinMarker: React.FC<CommentPinMarkerProps> = ({
   const [replyText, setReplyText] = useState('');
   const [recording, setRecording] = useState(false);
   const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
+
+  useEffect(() => {
+    return () => {
+      if (recorderRef.current && recorderRef.current.state === 'recording') {
+        try {
+          recorderRef.current.stop();
+        } catch {}
+      }
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
+    };
+  }, []);
 
   const handleSendReply = (audioDataUrl?: string) => {
     if (!replyText.trim() && !audioDataUrl) return;
-    const next = appendCommentReply(element, {
-      author: currentAuthor,
-      color: currentColor,
-      text: replyText.trim() || (audioDataUrl ? 'Voice note attached' : ''),
-      audioDataUrl,
-    });
+    const text = replyText.trim() || (audioDataUrl ? 'Voice note attached' : '');
+    const isInitialPlaceholder =
+      element.thread.length === 1 && element.thread[0]?.text === 'New comment…';
+    const next: CommentPinElement = isInitialPlaceholder
+      ? {
+          ...element,
+          updatedAt: Date.now(),
+          thread: [
+            {
+              id: element.thread[0].id,
+              author: currentAuthor,
+              color: currentColor,
+              text,
+              mentions: extractMentions(text),
+              audioDataUrl,
+              createdAt: Date.now(),
+            },
+          ],
+        }
+      : appendCommentReply(element, {
+          author: currentAuthor,
+          color: currentColor,
+          text,
+          audioDataUrl,
+        });
     onUpdate(next);
     setReplyText('');
   };
@@ -53,6 +88,7 @@ export const CommentPinMarker: React.FC<CommentPinMarkerProps> = ({
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
       const rec = new MediaRecorder(stream);
       chunksRef.current = [];
       rec.ondataavailable = (ev) => {
@@ -60,6 +96,7 @@ export const CommentPinMarker: React.FC<CommentPinMarkerProps> = ({
       };
       rec.onstop = () => {
         stream.getTracks().forEach((t) => t.stop());
+        if (streamRef.current === stream) streamRef.current = null;
         const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
         const reader = new FileReader();
         reader.onloadend = () => {

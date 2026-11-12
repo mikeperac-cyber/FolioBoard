@@ -1,4 +1,6 @@
 import http from 'node:http';
+import https from 'node:https';
+import net from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -40,41 +42,88 @@ function readJsonBody(req) {
   });
 }
 
+const ssrfBlockList = new net.BlockList();
+ssrfBlockList.addSubnet('0.0.0.0', 8, 'ipv4');
+ssrfBlockList.addSubnet('10.0.0.0', 8, 'ipv4');
+ssrfBlockList.addSubnet('100.64.0.0', 10, 'ipv4');
+ssrfBlockList.addSubnet('127.0.0.0', 8, 'ipv4');
+ssrfBlockList.addSubnet('169.254.0.0', 16, 'ipv4');
+ssrfBlockList.addSubnet('172.16.0.0', 12, 'ipv4');
+ssrfBlockList.addSubnet('192.168.0.0', 16, 'ipv4');
+ssrfBlockList.addSubnet('224.0.0.0', 4, 'ipv4');
+ssrfBlockList.addSubnet('240.0.0.0', 4, 'ipv4');
+ssrfBlockList.addAddress('::', 'ipv6');
+ssrfBlockList.addAddress('::1', 'ipv6');
+ssrfBlockList.addSubnet('fe80::', 10, 'ipv6');
+ssrfBlockList.addSubnet('fc00::', 7, 'ipv6');
+ssrfBlockList.addSubnet('ff00::', 8, 'ipv6');
+ssrfBlockList.addSubnet('::ffff:0:0', 96, 'ipv6');
+ssrfBlockList.addSubnet('64:ff9b::', 96, 'ipv6');
+ssrfBlockList.addSubnet('100::', 64, 'ipv6');
+ssrfBlockList.addSubnet('2001:db8::', 32, 'ipv6');
+
 function isBlockedIpAddress(ipRaw) {
-  const ip = String(ipRaw || '').toLowerCase().replace(/^\[|\]$/g, '').trim();
+  const ip = String(ipRaw || '').toLowerCase().replace(/^\[|\]$/g, '').split('%')[0].trim();
   if (!ip) return true;
-  if (ip.includes(':')) {
-    if (
-      ip === '::1' ||
-      ip === '::' ||
-      ip === '0:0:0:0:0:0:0:1' ||
-      ip === '0:0:0:0:0:0:0:0' ||
-      ip.startsWith('fe80:') ||
-      ip.startsWith('fc') ||
-      ip.startsWith('fd')
-    ) {
-      return true;
-    }
-    if (ip.includes('ffff:')) {
-      const v4Part = ip.split('ffff:').pop() || '';
-      return isBlockedIpAddress(v4Part);
-    }
-    return false;
-  }
-  const m = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (!m) return false;
-  const [a, b, c, d] = m.slice(1, 5).map(Number);
-  if ([a, b, c, d].some((n) => Number.isNaN(n) || n < 0 || n > 255)) return true;
-  return (
-    a === 0 ||
-    a === 10 ||
-    a === 127 ||
-    (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168) ||
-    (a === 100 && b >= 64 && b <= 127) ||
-    a >= 224
-  );
+  if (ip.includes('ffff:')) return true;
+  const ver = net.isIP(ip);
+  if (ver === 4) return ssrfBlockList.check(ip, 'ipv4');
+  if (ver === 6) return ssrfBlockList.check(ip, 'ipv6');
+  return false;
+}
+
+function fetchPinnedPublicHtml(parsedUrl, pinnedIp, pinnedFamily, timeoutMs = 5000, maxBytes = 256000) {
+  return new Promise((resolve, reject) => {
+    const isHttps = parsedUrl.protocol === 'https:';
+    const lib = isHttps ? https : http;
+    const req = lib.request(
+      {
+        protocol: parsedUrl.protocol,
+        hostname: parsedUrl.hostname.replace(/^\[|\]$/g, ''),
+        port: parsedUrl.port || (isHttps ? 443 : 80),
+        path: `${parsedUrl.pathname}${parsedUrl.search}`,
+        method: 'GET',
+        servername: parsedUrl.hostname.replace(/^\[|\]$/g, ''),
+        timeout: timeoutMs,
+        lookup: (_host, _opts, cb) => {
+          cb(null, pinnedIp, pinnedFamily);
+        },
+        headers: {
+          Host: parsedUrl.host,
+          'User-Agent': 'AtelierStudioImporter/3.0',
+          Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5',
+          'Accept-Encoding': 'identity',
+        },
+      },
+      (res) => {
+        const status = res.statusCode || 502;
+        const location = typeof res.headers.location === 'string' ? res.headers.location : undefined;
+        const chunks = [];
+        let total = 0;
+        res.on('data', (chunk) => {
+          const remaining = maxBytes - total;
+          if (remaining > 0) {
+            chunks.push(chunk.length > remaining ? chunk.subarray(0, remaining) : chunk);
+          }
+          total += chunk.length;
+          if (total >= maxBytes) {
+            res.destroy();
+          }
+        });
+        const finish = () => {
+          resolve({ status, location, body: Buffer.concat(chunks).toString('utf8') });
+        };
+        res.on('end', finish);
+        res.on('close', finish);
+        res.on('error', finish);
+      }
+    );
+    req.on('timeout', () => {
+      req.destroy(new Error('Timeout'));
+    });
+    req.on('error', (err) => reject(err));
+    req.end();
+  });
 }
 
 function validatePublicUrlForImport(rawUrl) {
@@ -220,10 +269,8 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 5000);
     try {
-      let response = null;
+      let fetched = null;
       for (let hop = 0; hop <= 3; hop++) {
         const check = validatePublicUrlForImport(currentUrl);
         if (!check.valid || !check.parsed) {
@@ -242,41 +289,30 @@ const server = http.createServer(async (req, res) => {
           return;
         }
 
-        response = await fetch(check.parsed.toString(), {
-          method: 'GET',
-          redirect: 'manual',
-          signal: controller.signal,
-          headers: {
-            'User-Agent': 'AtelierStudioImporter/3.0',
-            Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5',
-          },
-        });
+        const pinned = resolved[0];
+        const family = pinned.family === 6 ? 6 : 4;
+        fetched = await fetchPinnedPublicHtml(check.parsed, pinned.address, family, 5000, 256000);
 
-        if ([301, 302, 303, 307, 308].includes(response.status)) {
-          const loc = response.headers.get('location');
-          if (!loc) break;
-          currentUrl = new URL(loc, check.parsed).toString();
+        if ([301, 302, 303, 307, 308].includes(fetched.status) && fetched.location) {
+          currentUrl = new URL(fetched.location, check.parsed).toString();
           continue;
         }
         break;
       }
 
-      if (!response || !response.ok) {
+      if (!fetched || fetched.status < 200 || fetched.status >= 300) {
         res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ error: 'Upstream URL returned a non-OK response' }));
         return;
       }
 
-      const html = (await response.text()).slice(0, 256000);
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify(parseHtmlMetadata(html, currentUrl)));
+      res.end(JSON.stringify(parseHtmlMetadata(fetched.body, currentUrl)));
       return;
     } catch {
       res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ error: 'Unable to fetch public URL within timeout' }));
       return;
-    } finally {
-      clearTimeout(timeout);
     }
   }
 

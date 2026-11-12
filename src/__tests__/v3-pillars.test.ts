@@ -5,6 +5,7 @@ import { attachMultiplayerWss, handleAtelierApiRequest } from '../../vite-multip
 import {
   createNamedSnapshot,
   createWorkspaceFolder,
+  deleteWorkspaceBoard,
   loadBoardElementsFromWorkspace,
   loadWorkspaceIndex,
   saveBoardToWorkspace,
@@ -399,5 +400,73 @@ describe('Atelier v3 Ten-Pillar Suite', () => {
     });
     expect(ssrfResp.status).toBe(400);
     await new Promise<void>((r) => apiSrv.close(() => r()));
+  });
+
+  it('Final Review Regressions: blocks IPv4-mapped IPv6 SSRF, prevents zombie boards, emits src/main.tsx, grows swimlanes & preserves PDF escapes', async () => {
+    // 1. Server SSRF check for canonicalized IPv4-mapped IPv6 [::ffff:127.0.0.1] & [::ffff:169.254.169.254]
+    const apiSrv = http.createServer(async (req, res) => {
+      const handled = await handleAtelierApiRequest(req, res);
+      if (!handled) {
+        res.writeHead(404);
+        res.end();
+      }
+    });
+    await new Promise<void>((r) => apiSrv.listen(0, '127.0.0.1', () => r()));
+    const port = (apiSrv.address() as any).port;
+
+    for (const mappedUrl of [
+      'http://[::ffff:127.0.0.1]:5173/',
+      'http://[::ffff:169.254.169.254]/latest/meta-data',
+    ]) {
+      const r = await fetch(`http://127.0.0.1:${port}/api/import/url`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: mappedUrl }),
+      });
+      expect(r.status).toBe(400);
+    }
+    await new Promise<void>((r) => apiSrv.close(() => r()));
+
+    // 2. Deleted workspace board must also clear legacy atelier_board_v2_<roomId> so it never resurrects
+    const store = createMemoryStorage();
+    store.setItem('atelier_board_v2_zombie-room', JSON.stringify([{ id: 's1', type: 'sticky', x: 0, y: 0, width: 200, height: 150, color: '#fde047', text: 'Hi', zIndex: 1, updatedAt: 1 }]));
+    const migrated = loadWorkspaceIndex(store);
+    const target = migrated.boards.find((b) => b.roomId === 'zombie-room')!;
+    expect(target).toBeDefined();
+    deleteWorkspaceBoard(target.id, store);
+    expect(loadWorkspaceIndex(store).boards.some((b) => b.roomId === 'zombie-room')).toBe(false);
+
+    // 3. 2-Way Code Sync emits src/main.tsx + deduplicates colliding screen names
+    const dupScreen1 = {
+      id: 'u1', type: 'ui-preview' as const, x: 0, y: 0, width: 350, height: 270, color: '#6366f1',
+      title: 'Flow Step', variant: 'onboarding' as const, headline: 'Step A {1}', subheadline: 'Sub',
+      primaryCta: 'Next', secondaryCta: 'Back', codeSnippet: '<div/>', zIndex: 1, updatedAt: 1,
+    };
+    const dupScreen2 = { ...dupScreen1, id: 'u2', x: 400, headline: 'Step B <2>' };
+    const repo = compileBoardToReactTailwindProject('Launch App', [dupScreen1, dupScreen2]);
+    expect(repo['src/main.tsx']).toContain('createRoot');
+    expect(Object.keys(repo).filter((k) => k.startsWith('src/components/'))).toHaveLength(2);
+
+    // 4. Swimlane reflow grows height for 3+ tall stickies so CSV export retains every card
+    const lane = {
+      id: 'ln', type: 'swimlane' as const, kind: 'kanban' as const, title: 'Board',
+      columns: ['Todo', 'Done'], x: 100, y: 100, width: 600, height: 430, color: '#6366f1', zIndex: 1, updatedAt: 1,
+    };
+    const threeStickies = [0, 1, 2].map((i) => ({
+      id: `k-${i}`, type: 'sticky' as const, x: 130, y: 150 + i * 60, width: 220, height: 175,
+      color: '#fde047', text: `Card ${i + 1}`, zIndex: 2 + i, updatedAt: 2 + i,
+    }));
+    const reflowRes = reflowCardsIntoSwimlane(lane, [lane, ...threeStickies]);
+    expect(reflowRes.updatedLane.height).toBeGreaterThan(430);
+    const csvOut = swimlaneToCsv(reflowRes.updatedLane, [reflowRes.updatedLane, ...reflowRes.updatedCards]);
+    expect(csvOut).toContain('Card 3');
+
+    // 5. PDF string escaping never leaves a dangling backslash before closing ')'
+    const trickySticky = {
+      id: 'st-pdf', type: 'sticky' as const, x: 120, y: 120, width: 200, height: 150, color: '#fde047',
+      text: `${'A'.repeat(62)}(tricky)`, zIndex: 2, updatedAt: 2,
+    };
+    const pdfRaw = new TextDecoder().decode(generateMultiPagePdfBytes('Deck', [trickySticky]));
+    expect(pdfRaw).not.toMatch(/[^\\]\\\) Tj/);
   });
 });

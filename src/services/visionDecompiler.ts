@@ -264,6 +264,7 @@ async function callVisionProviderForPatches(params: {
           'Content-Type': 'application/json',
           'x-api-key': params.apiKey,
           'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true',
         },
         body: JSON.stringify({
           model: chosenModel,

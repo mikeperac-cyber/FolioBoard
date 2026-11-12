@@ -103,7 +103,7 @@ export const VoiceHuddleBar: React.FC<VoiceHuddleBarProps> = ({
           >
             {muted ? <MicOff className="w-3.5 h-3.5 text-rose-500" /> : <Mic className="w-3.5 h-3.5" />}
           </button>
-          <span className="text-[11px] font-bold">{huddlePeerCount + 1} live</span>
+          <span className="text-[11px] font-bold">{Math.max(1, huddlePeerCount)} live</span>
           <button
             type="button"
             onClick={onLeaveHuddle}

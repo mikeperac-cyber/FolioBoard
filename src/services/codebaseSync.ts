@@ -11,6 +11,14 @@ export interface ExtractedDesignTokens {
   spacingBase: number;
 }
 
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 function toPascalIdentifier(raw: string, fallbackIndex: number): string {
   const cleaned = raw
     .replace(/[^a-zA-Z0-9]+/g, ' ')
@@ -94,6 +102,9 @@ export function compileBoardToReactTailwindProject(
         'react-dom': '^19.0.0',
       },
       devDependencies: {
+        '@tailwindcss/vite': '^4.0.0',
+        '@types/react': '^19.0.0',
+        '@types/react-dom': '^19.0.0',
         '@vitejs/plugin-react': '^4.3.4',
         tailwindcss: '^4.0.0',
         typescript: '^5.7.0',
@@ -104,19 +115,41 @@ export function compileBoardToReactTailwindProject(
     2
   );
 
+  files['vite.config.ts'] = [
+    "import { defineConfig } from 'vite';",
+    "import react from '@vitejs/plugin-react';",
+    "import tailwindcss from '@tailwindcss/vite';",
+    '',
+    'export default defineConfig({',
+    '  plugins: [react(), tailwindcss()],',
+    '});',
+  ].join('\n');
+
   files['index.html'] = [
     '<!doctype html>',
     '<html lang="en">',
     '  <head>',
     '    <meta charset="UTF-8" />',
     '    <meta name="viewport" content="width=device-width, initial-scale=1.0" />',
-    `    <title>${boardTitle}</title>`,
+    `    <title>${escapeHtml(boardTitle)}</title>`,
     '  </head>',
     '  <body class="bg-zinc-950 text-zinc-100">',
     '    <div id="root"></div>',
     '    <script type="module" src="/src/main.tsx"></script>',
     '  </body>',
     '</html>',
+  ].join('\n');
+
+  files['src/main.tsx'] = [
+    "import React from 'react';",
+    "import { createRoot } from 'react-dom/client';",
+    "import App from './App';",
+    '',
+    "createRoot(document.getElementById('root')!).render(",
+    '  <React.StrictMode>',
+    '    <App />',
+    '  </React.StrictMode>',
+    ');',
   ].join('\n');
 
   const cssVars = Object.entries(tokens.colors)
@@ -129,9 +162,17 @@ export function compileBoardToReactTailwindProject(
 
   files['src/tokens.css'] = `@import "tailwindcss";\n\n:root {\n${cssVars}\n}\n`;
 
+  const usedNames = new Set<string>();
   const screenRecords = graph.screens.map((screen, idx) => {
     const label = getPrototypeScreenLabel(screen);
-    const compName = toPascalIdentifier(label, idx);
+    const baseName = toPascalIdentifier(label, idx);
+    let compName = baseName;
+    let suffix = 2;
+    while (usedNames.has(compName)) {
+      compName = `${baseName}${suffix++}`;
+    }
+    usedNames.add(compName);
+
     const headline =
       screen.type === 'ui-preview' ? screen.headline : label;
     const subheadline =
@@ -153,14 +194,14 @@ export function compileBoardToReactTailwindProject(
       '',
       `export const ${compName}: React.FC<${compName}Props> = ({ onPrimary, onSecondary }) => (`,
       '  <section className="max-w-xl mx-auto rounded-3xl border border-zinc-800 bg-zinc-900/90 p-8 space-y-4 shadow-xl">',
-      `    <h1 className="text-2xl font-bold tracking-tight">${headline}</h1>`,
-      `    <p className="text-sm text-zinc-400">${subheadline}</p>`,
+      `    <h1 className="text-2xl font-bold tracking-tight">{${JSON.stringify(headline)}}</h1>`,
+      `    <p className="text-sm text-zinc-400">{${JSON.stringify(subheadline)}}</p>`,
       '    <div className="flex items-center gap-3 pt-2">',
       '      <button onClick={onPrimary} className="px-4 py-2 rounded-xl bg-[var(--color-brand-1)] text-white font-semibold">',
-      `        ${primaryCta}`,
+      `        {${JSON.stringify(primaryCta)}}`,
       '      </button>',
       '      <button onClick={onSecondary} className="px-4 py-2 rounded-xl border border-zinc-700 text-zinc-300">',
-      `        ${secondaryCta}`,
+      `        {${JSON.stringify(secondaryCta)}}`,
       '      </button>',
       '    </div>',
       '  </section>',
@@ -187,17 +228,17 @@ export function compileBoardToReactTailwindProject(
             const pri = r.transitions.find((t) => t.trigger === 'primary-cta') || r.transitions[0];
             const sec = r.transitions.find((t) => t.trigger === 'secondary-cta');
             return [
-              `    case '${r.id}':`,
-              `      // ${r.headline}`,
+              `    case ${JSON.stringify(r.id)}:`,
+              `      // ${r.headline.replace(/[\r\n]+/g, ' ')}`,
               `      return <${r.compName} onPrimary={${
-                pri ? `() => setActiveScreen('${pri.targetId}')` : 'undefined'
+                pri ? `() => setActiveScreen(${JSON.stringify(pri.targetId)})` : 'undefined'
               }} onSecondary={${
-                sec ? `() => setActiveScreen('${sec.targetId}')` : 'undefined'
+                sec ? `() => setActiveScreen(${JSON.stringify(sec.targetId)})` : 'undefined'
               }} />;`,
             ].join('\n');
           })
           .join('\n')
-      : `    default:\n      return <div className="p-8">${boardTitle}</div>;`;
+      : `    default:\n      return <div className="p-8">{${JSON.stringify(boardTitle)}}</div>;`;
 
   files['src/App.tsx'] = [
     "import React, { useState } from 'react';",
@@ -205,11 +246,15 @@ export function compileBoardToReactTailwindProject(
     importsBlock,
     '',
     'export function App() {',
-    `  const [activeScreen, setActiveScreen] = useState('${initialScreenId}');`,
+    `  const [activeScreen, setActiveScreen] = useState(${JSON.stringify(initialScreenId)});`,
     '  switch (activeScreen) {',
     casesBlock,
-    '    default:',
-    `      return <div className="p-8">${boardTitle}</div>;`,
+    ...(screenRecords.length > 0
+      ? [
+          '    default:',
+          `      return <div className="p-8">{${JSON.stringify(boardTitle)}}</div>;`,
+        ]
+      : []),
     '  }',
     '}',
     '',

@@ -71,7 +71,7 @@ function isSwimlaneCardCandidate(el: CanvasElement, laneId: string): boolean {
 export function reflowCardsIntoSwimlane(
   lane: SwimlaneElement,
   elements: CanvasElement[]
-): { updatedCards: CanvasElement[]; columnCounts: number[] } {
+): { updatedLane: SwimlaneElement; updatedCards: CanvasElement[]; columnCounts: number[] } {
   const cols = Math.max(1, lane.columns.length);
   const colW = lane.width / cols;
   const buckets: CanvasElement[][] = Array.from({ length: cols }, () => []);
@@ -94,6 +94,7 @@ export function reflowCardsIntoSwimlane(
   const updatedCards: CanvasElement[] = [];
   const columnCounts: number[] = [];
   const now = Date.now();
+  let maxCursorY = lane.y + lane.height - 20;
 
   buckets.forEach((cardsInCol, colIdx) => {
     cardsInCol.sort((a, b) => a.y - b.y || a.x - b.x);
@@ -114,9 +115,19 @@ export function reflowCardsIntoSwimlane(
         updatedAt: now + rowIdx,
       });
     });
+
+    if (cursorY > maxCursorY) {
+      maxCursorY = cursorY;
+    }
   });
 
-  return { updatedCards, columnCounts };
+  const requiredHeight = Math.max(lane.height, Math.round(maxCursorY - lane.y + 20));
+  const updatedLane: SwimlaneElement =
+    requiredHeight !== lane.height
+      ? { ...lane, height: requiredHeight, updatedAt: now }
+      : lane;
+
+  return { updatedLane, updatedCards, columnCounts };
 }
 
 export function swimlaneToCsv(

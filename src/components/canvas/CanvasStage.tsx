@@ -1060,9 +1060,13 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           return cx >= lane.x && cx <= lane.x + lane.width && cy >= lane.y && cy <= lane.y + lane.height;
         });
         if (movedInsideLane) {
-          const { updatedCards } = reflowCardsIntoSwimlane(lane, finalElements);
+          const { updatedLane, updatedCards } = reflowCardsIntoSwimlane(lane, finalElements);
           if (updatedCards.length > 0) {
-            const byId = new Map(updatedCards.map((c) => [c.id, c]));
+            const byId = new Map<string, CanvasElement>(updatedCards.map((c) => [c.id, c]));
+            if (updatedLane.height !== lane.height) {
+              byId.set(updatedLane.id, updatedLane);
+              changedMap.set(updatedLane.id, updatedLane);
+            }
             finalElements = finalElements.map((item) => byId.get(item.id) || item);
             for (const c of updatedCards) changedMap.set(c.id, c);
           }
@@ -1923,18 +1927,28 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         updatedAt: Date.now(),
                       };
                       const seeded = [...elements, card];
-                      const { updatedCards } = reflowCardsIntoSwimlane(el, seeded);
-                      const byId = new Map(updatedCards.map((c) => [c.id, c]));
+                      const { updatedLane, updatedCards } = reflowCardsIntoSwimlane(el, seeded);
+                      const byId = new Map<string, CanvasElement>(updatedCards.map((c) => [c.id, c]));
+                      const syncList: CanvasElement[] = updatedCards.length > 0 ? [...updatedCards] : [card];
+                      if (updatedLane.height !== el.height) {
+                        byId.set(updatedLane.id, updatedLane);
+                        syncList.push(updatedLane);
+                      }
                       const finalList = seeded.map((item) => byId.get(item.id) || item);
-                      onCommitElements(finalList, updatedCards.length > 0 ? updatedCards : [card]);
+                      onCommitElements(finalList, syncList);
                     }}
                     onReflowCards={() => {
-                      const { updatedCards } = reflowCardsIntoSwimlane(el, elements);
+                      const { updatedLane, updatedCards } = reflowCardsIntoSwimlane(el, elements);
                       if (updatedCards.length > 0) {
-                        const byId = new Map(updatedCards.map((c) => [c.id, c]));
+                        const byId = new Map<string, CanvasElement>(updatedCards.map((c) => [c.id, c]));
+                        const syncList: CanvasElement[] = [...updatedCards];
+                        if (updatedLane.height !== el.height) {
+                          byId.set(updatedLane.id, updatedLane);
+                          syncList.push(updatedLane);
+                        }
                         onCommitElements(
                           elements.map((item) => byId.get(item.id) || item),
-                          updatedCards
+                          syncList
                         );
                         onNotify(`Reflowed ${updatedCards.length} card(s) into "${el.title}"`);
                       } else {

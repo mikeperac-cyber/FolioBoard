@@ -179,6 +179,15 @@ export class RoomAudioHuddleManager {
 
   async handleSignal(fromPeerId: string, signal: any) {
     if (!this.active || !signal) return;
+    if (signal.type === 'offer') {
+      const existing = this.peers.get(fromPeerId);
+      if (existing && existing.signalingState !== 'stable') {
+        try {
+          existing.close();
+        } catch {}
+        this.peers.delete(fromPeerId);
+      }
+    }
     const pc = this.getOrCreatePeerConnection(fromPeerId);
     if (!pc) return;
 

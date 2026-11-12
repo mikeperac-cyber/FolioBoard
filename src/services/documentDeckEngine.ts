@@ -459,7 +459,7 @@ export function generateMultiPagePdfBytes(
       ops.push('0.200 0.220 0.280 RG 0.8 w');
       ops.push(`${rx.toFixed(1)} ${ry.toFixed(1)} ${rw.toFixed(1)} ${rh.toFixed(1)} re B`);
 
-      const summary = escapePdfString(getElementSummaryText(child)).slice(0, 64);
+      const summary = escapePdfString(getElementSummaryText(child).slice(0, 64));
       if (summary) {
         ops.push('0.090 0.090 0.110 rg');
         ops.push(

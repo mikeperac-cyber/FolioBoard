@@ -263,7 +263,13 @@ function readImageFileWithDimensions(
 
 export function App() {
   const [roomId, setRoomId] = useState<string>(getRoomFromUrl);
-  const [boardTitle, setBoardTitle] = useState('Product Studio Sprint');
+  const [boardTitle, setBoardTitle] = useState<string>(() => {
+    const idx = loadWorkspaceIndex();
+    return (
+      idx.boards.find((b) => b.roomId === getRoomFromUrl())?.title ||
+      'Product Studio Sprint'
+    );
+  });
   const [profile, setProfile] = useState<UserProfile>(loadInitialProfile);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -331,11 +337,17 @@ export function App() {
   );
 
   const [elements, setElements] = useState<CanvasElement[]>(() => {
+    const initialRoom = getRoomFromUrl();
     try {
-      const saved = localStorage.getItem(`atelier_board_v2_${getRoomFromUrl()}`);
+      const saved = localStorage.getItem(`atelier_board_v2_${initialRoom}`);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+      const matched = loadWorkspaceIndex().boards.find((b) => b.roomId === initialRoom);
+      if (matched) {
+        const wsEls = loadBoardElementsFromWorkspace(matched.id);
+        if (wsEls && wsEls.length > 0) return wsEls;
       }
     } catch {}
     return buildStarterElements();
@@ -364,7 +376,13 @@ export function App() {
   const [timelineOpen, setTimelineOpen] = useState(false);
 
   // Pillar 1: Multi-Board Workspace State
-  const [activeBoardId, setActiveBoardId] = useState<string>(() => `brd-${getRoomFromUrl()}`);
+  const [activeBoardId, setActiveBoardId] = useState<string>(() => {
+    const initialRoom = getRoomFromUrl();
+    return (
+      loadWorkspaceIndex().boards.find((b) => b.roomId === initialRoom)?.id ||
+      `brd-${initialRoom}`
+    );
+  });
   const [workspaceFolders, setWorkspaceFolders] = useState<WorkspaceFolder[]>(
     () => loadWorkspaceIndex().folders
   );
@@ -586,17 +604,8 @@ export function App() {
     }
   }, [followingPeerId, peersMap]);
 
-  const commitElements = useCallback(
-    (
-      next: CanvasElement[],
-      syncUpserts?: CanvasElement[],
-      replaceAllSync = false,
-      actionLabel = 'Canvas edit'
-    ) => {
-      setHistory((h) => [...h.slice(-49), elementsRef.current]);
-      setRedoStack([]);
-      setElements(next);
-
+  const syncBranchAndTimeline = useCallback(
+    (next: CanvasElement[], actionLabel: string) => {
       setKeyframes((prevKf) => {
         const updatedKf = recordKeyframe(prevKf, next, actionLabel);
         setActiveFrameIndex(Math.max(0, updatedKf.length - 1));
@@ -613,6 +622,21 @@ export function App() {
         }
         return curBranch;
       });
+    },
+    []
+  );
+
+  const commitElements = useCallback(
+    (
+      next: CanvasElement[],
+      syncUpserts?: CanvasElement[],
+      replaceAllSync = false,
+      actionLabel = 'Canvas edit'
+    ) => {
+      setHistory((h) => [...h.slice(-49), elementsRef.current]);
+      setRedoStack([]);
+      setElements(next);
+      syncBranchAndTimeline(next, actionLabel);
 
       if (replaceAllSync) {
         mpRef.current?.sendElementsBatch(next, true);
@@ -622,7 +646,7 @@ export function App() {
         mpRef.current?.sendElementsBatch(syncUpserts, false);
       }
     },
-    []
+    [syncBranchAndTimeline]
   );
 
   const liveMutateElements = useCallback(
@@ -635,21 +659,26 @@ export function App() {
     []
   );
 
-  const deleteByIds = useCallback((ids: string[]) => {
-    if (ids.length === 0) return;
-    const idSet = new Set(ids);
-    for (const el of elementsRef.current) {
-      if (el.type === 'connector' && (idSet.has(el.fromId) || idSet.has(el.toId))) {
-        idSet.add(el.id);
+  const deleteByIds = useCallback(
+    (ids: string[]) => {
+      if (ids.length === 0) return;
+      const idSet = new Set(ids);
+      for (const el of elementsRef.current) {
+        if (el.type === 'connector' && (idSet.has(el.fromId) || idSet.has(el.toId))) {
+          idSet.add(el.id);
+        }
       }
-    }
-    const allDeleted = Array.from(idSet);
-    setHistory((h) => [...h.slice(-49), elementsRef.current]);
-    setRedoStack([]);
-    setElements((prev) => prev.filter((el) => !idSet.has(el.id)));
-    setSelectedIds((prev) => prev.filter((id) => !idSet.has(id)));
-    mpRef.current?.sendElementDelete(allDeleted);
-  }, []);
+      const allDeleted = Array.from(idSet);
+      const next = elementsRef.current.filter((el) => !idSet.has(el.id));
+      setHistory((h) => [...h.slice(-49), elementsRef.current]);
+      setRedoStack([]);
+      setElements(next);
+      syncBranchAndTimeline(next, 'Deleted items');
+      setSelectedIds((prev) => prev.filter((id) => !idSet.has(id)));
+      mpRef.current?.sendElementDelete(allDeleted);
+    },
+    [syncBranchAndTimeline]
+  );
 
   const handleUndo = useCallback(() => {
     setHistory((h) => {
@@ -657,10 +686,11 @@ export function App() {
       const previous = h[h.length - 1];
       setRedoStack((r) => [...r, elementsRef.current]);
       setElements(previous);
+      syncBranchAndTimeline(previous, 'Undo');
       mpRef.current?.sendElementsBatch(previous, true);
       return h.slice(0, -1);
     });
-  }, []);
+  }, [syncBranchAndTimeline]);
 
   const handleRedo = useCallback(() => {
     setRedoStack((r) => {
@@ -668,10 +698,11 @@ export function App() {
       const restored = r[r.length - 1];
       setHistory((h) => [...h, elementsRef.current]);
       setElements(restored);
+      syncBranchAndTimeline(restored, 'Redo');
       mpRef.current?.sendElementsBatch(restored, true);
       return r.slice(0, -1);
     });
-  }, []);
+  }, [syncBranchAndTimeline]);
 
   const handleDuplicateSelected = useCallback(() => {
     if (selectedIds.length === 0) return;
@@ -1044,20 +1075,17 @@ export function App() {
         pixelRegions,
       });
 
-      const shifted = decompiled.elements.map((el) =>
-        el.type === 'connector'
-          ? el
-          : { ...el, x: el.x + imgEl.width + 44 }
-      );
+      const created = decompiled.elements;
       commitElements(
-        [...elementsRef.current, ...shifted],
-        shifted,
+        [...elementsRef.current, ...created],
+        created,
         false,
         `Decompiled ${imgEl.caption || 'image'}`
       );
-      setSelectedIds(shifted.filter((e) => e.type !== 'connector').map((e) => e.id));
+      const selectableIds = created.filter((e) => e.type !== 'connector').map((e) => e.id);
+      setSelectedIds(selectableIds);
       showToast(
-        `Decompiled into ${shifted.filter((e) => e.type !== 'connector').length} editable nodes!`
+        `Decompiled into ${selectableIds.length} editable nodes!`
       );
     },
     [activeProviderId, aiVault, authSession, commitElements, showToast]
@@ -1647,7 +1675,9 @@ export function App() {
         huddlePeerCount={huddlePeerCount}
         onVoiceTranscript={handleVoiceTranscript}
         onJoinHuddle={async () => {
-          const remoteIds = peersList.filter((p) => !p.isSimulated).map((p) => p.peerId);
+          const remoteIds = peersList
+            .filter((p) => !p.isSimulated && huddlePeerStates[p.peerId]?.inHuddle)
+            .map((p) => p.peerId);
           await huddleManagerRef.current?.join(remoteIds);
           setInHuddle(true);
           setHuddleMuted(false);
@@ -1972,6 +2002,39 @@ export function App() {
           const idx = loadWorkspaceIndex();
           setWorkspaceFolders(idx.folders);
           setWorkspaceBoards(idx.boards);
+          if (boardId === activeBoardId) {
+            const nextBoard = idx.boards[0];
+            if (nextBoard) {
+              const loaded =
+                loadBoardElementsFromWorkspace(nextBoard.id) || buildStarterElements();
+              setActiveBoardId(nextBoard.id);
+              setBoardTitle(nextBoard.title);
+              handleSwitchRoom(nextBoard.roomId);
+              setHistory([]);
+              setRedoStack([]);
+              setBranches([]);
+              setActiveBranchId('main');
+              setMainHeadElements(loaded);
+              setKeyframes(recordKeyframe([], loaded, `Opened ${nextBoard.title}`));
+              setActiveFrameIndex(0);
+              setElements(loaded);
+            } else {
+              const freshRoom = `studio-${Math.random().toString(36).slice(2, 6)}`;
+              const freshId = `brd-${freshRoom}`;
+              const starter = buildStarterElements();
+              setActiveBoardId(freshId);
+              setBoardTitle('Product Studio Sprint');
+              handleSwitchRoom(freshRoom);
+              setHistory([]);
+              setRedoStack([]);
+              setBranches([]);
+              setActiveBranchId('main');
+              setMainHeadElements(starter);
+              setKeyframes(recordKeyframe([], starter, 'Reset workspace board'));
+              setActiveFrameIndex(0);
+              setElements(starter);
+            }
+          }
           showToast('Removed board from workspace');
         }}
         onSaveSnapshot={(label) => {
