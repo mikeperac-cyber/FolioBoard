@@ -13,6 +13,11 @@ import {
   mergeCanvasBranch,
   recordKeyframe,
 } from '../services/timeTravel';
+import { createInitialAIVault } from '../data/aiProviders';
+import {
+  decompileImageToCanvasElements,
+  extractCanvasRegionsFromPixelGrid,
+} from '../services/visionDecompiler';
 
 function createMemoryStorage(): Storage {
   const map = new Map<string, string>();
@@ -126,5 +131,42 @@ describe('Atelier v3 Ten-Pillar Suite', () => {
     const merged = mergeCanvasBranch([elV2Main], updatedBranch.headElements);
     expect(merged).toHaveLength(2);
     expect((merged.find((e) => e.id === 'n1') as any).text).toBe('branch-newer-edit');
+  });
+
+  it('Task 3: segments colored patches from RGBA buffers & decompiles ImageElement into editable nodes', async () => {
+    const w = 80;
+    const h = 40;
+    const rgba = new Uint8ClampedArray(w * h * 4);
+    // Fill white background
+    for (let i = 0; i < w * h; i++) {
+      rgba[i * 4] = 250; rgba[i * 4 + 1] = 250; rgba[i * 4 + 2] = 252; rgba[i * 4 + 3] = 255;
+    }
+    // Paint two colored sticky/card blocks: yellow (8..28, 8..28) and indigo (48..70, 8..28)
+    for (let y = 8; y < 28; y++) {
+      for (let x = 8; x < 28; x++) {
+        const idx = (y * w + x) * 4;
+        rgba[idx] = 253; rgba[idx + 1] = 224; rgba[idx + 2] = 71;
+      }
+      for (let x = 48; x < 70; x++) {
+        const idx = (y * w + x) * 4;
+        rgba[idx] = 99; rgba[idx + 1] = 102; rgba[idx + 2] = 241;
+      }
+    }
+
+    const patches = extractCanvasRegionsFromPixelGrid(rgba, w, h);
+    expect(patches.length).toBeGreaterThanOrEqual(2);
+
+    const vault = createInitialAIVault();
+    const imgEl = {
+      id: 'img-1', type: 'image' as const, src: 'data:image/png;base64,iVBOR',
+      naturalWidth: 800, naturalHeight: 400, caption: 'Whiteboard Sprint Sketch',
+      x: 100, y: 100, width: 400, height: 200, color: '#6366f1', zIndex: 3, updatedAt: 100,
+    };
+    const res = await decompileImageToCanvasElements({
+      image: imgEl, providerId: 'openai', vault, pixelRegions: patches,
+    });
+    expect(res.elements.filter((e) => e.type !== 'connector').length).toBeGreaterThanOrEqual(2);
+    expect(res.elements.some((e) => e.type === 'connector')).toBe(true);
+    expect(res.elements.some((e) => e.type === 'frame')).toBe(false);
   });
 });
