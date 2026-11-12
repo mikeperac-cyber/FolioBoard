@@ -191,6 +191,25 @@ server.on('upgrade', (request, socket, head) => {
         } else if (msg.type === 'element-delete' && Array.isArray(msg.ids)) {
           for (const id of msg.ids) delete room.elements[id];
           broadcast(peerId, { type: 'element-delete', peerId, ids: msg.ids });
+        } else if (msg.type === 'rtc-signal' && typeof msg.targetPeerId === 'string') {
+          const targetPeer = room.peers.get(msg.targetPeerId);
+          if (targetPeer && targetPeer.ws.readyState === WebSocket.OPEN) {
+            targetPeer.ws.send(
+              JSON.stringify({
+                type: 'rtc-signal',
+                peerId,
+                targetPeerId: msg.targetPeerId,
+                signal: msg.signal,
+              })
+            );
+          }
+        } else if (msg.type === 'huddle-state') {
+          broadcast(peerId, {
+            type: 'huddle-state',
+            peerId,
+            inHuddle: Boolean(msg.inHuddle),
+            muted: Boolean(msg.muted),
+          });
         }
       } catch {}
     });

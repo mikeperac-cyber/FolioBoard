@@ -17,7 +17,9 @@ export type SyncMessage =
     }
   | { type: 'element-upsert'; peerId: string; element: CanvasElement }
   | { type: 'elements-batch'; peerId: string; elements: CanvasElement[]; replaceAll?: boolean }
-  | { type: 'element-delete'; peerId: string; ids: string[] };
+  | { type: 'element-delete'; peerId: string; ids: string[] }
+  | { type: 'rtc-signal'; peerId: string; targetPeerId: string; signal: any }
+  | { type: 'huddle-state'; peerId: string; inHuddle: boolean; muted: boolean };
 
 export interface MultiplayerCallbacks {
   onInitRoom: (elements: CanvasElement[], peers: RemotePeer[]) => void;
@@ -28,6 +30,8 @@ export interface MultiplayerCallbacks {
   onElementsBatch: (elements: CanvasElement[], replaceAll: boolean) => void;
   onElementDelete: (ids: string[]) => void;
   onConnectionChange: (status: 'connected' | 'local-tab-sync' | 'connecting') => void;
+  onRtcSignal?: (fromPeerId: string, signal: any) => void;
+  onHuddleState?: (peerId: string, inHuddle: boolean, muted: boolean) => void;
 }
 
 export class MultiplayerSessionClient {
@@ -165,6 +169,19 @@ export class MultiplayerSessionClient {
           this.callbacks.onElementDelete(msg.ids);
         }
         break;
+      case 'rtc-signal':
+        if (
+          msg.peerId !== this.profile.peerId &&
+          msg.targetPeerId === this.profile.peerId
+        ) {
+          this.callbacks.onRtcSignal?.(msg.peerId, msg.signal);
+        }
+        break;
+      case 'huddle-state':
+        if (msg.peerId !== this.profile.peerId) {
+          this.callbacks.onHuddleState?.(msg.peerId, msg.inHuddle, msg.muted);
+        }
+        break;
     }
   }
 
@@ -223,6 +240,24 @@ export class MultiplayerSessionClient {
       type: 'element-delete',
       peerId: this.profile.peerId,
       ids,
+    });
+  }
+
+  sendRtcSignal(targetPeerId: string, signal: any) {
+    this.sendRaw({
+      type: 'rtc-signal',
+      peerId: this.profile.peerId,
+      targetPeerId,
+      signal,
+    });
+  }
+
+  sendHuddleState(inHuddle: boolean, muted: boolean) {
+    this.sendRaw({
+      type: 'huddle-state',
+      peerId: this.profile.peerId,
+      inHuddle,
+      muted,
     });
   }
 

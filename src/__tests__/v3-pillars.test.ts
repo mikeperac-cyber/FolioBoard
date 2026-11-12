@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import http from 'node:http';
+import { WebSocket } from 'ws';
+import { attachMultiplayerWss } from '../../vite-multiplayer-plugin';
 import {
   createNamedSnapshot,
   createWorkspaceFolder,
@@ -35,6 +38,7 @@ import {
   togglePinReaction,
   togglePinResolved,
 } from '../services/commentThreads';
+import { parseVoiceCanvasCommand } from '../services/voiceAndHuddle';
 
 function createMemoryStorage(): Storage {
   const map = new Map<string, string>();
@@ -273,5 +277,32 @@ describe('Atelier v3 Ten-Pillar Suite', () => {
     expect(pin.reactions['🔥']).toBe(1);
     pin = togglePinResolved(pin);
     expect(pin.resolved).toBe(true);
+  });
+
+  it('Task 8: parses spoken voice-to-canvas commands and relays WebRTC huddle signaling across peers', async () => {
+    expect(parseVoiceCanvasCommand('Switch to pen tool').toolSwitch).toBe('pen');
+    expect(parseVoiceCanvasCommand('Draw a funnel chart for signup conversion').intent).toBe('chart-svg');
+    expect(parseVoiceCanvasCommand('Map out our checkout risks as a hierarchy tree').intent).toBe('create-visual');
+
+    const server = http.createServer();
+    attachMultiplayerWss(server);
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+    const port = (server.address() as any).port;
+
+    const msgsB: any[] = [];
+    const wsA = new WebSocket(`ws://127.0.0.1:${port}/ws-whiteboard?room=huddle-1&peerId=pA&name=A&color=%236366f1`);
+    const wsB = new WebSocket(`ws://127.0.0.1:${port}/ws-whiteboard?room=huddle-1&peerId=pB&name=B&color=%2310b981`);
+    wsB.on('message', (d) => msgsB.push(JSON.parse(d.toString())));
+    await Promise.all([
+      new Promise<void>((r) => wsA.once('open', () => r())),
+      new Promise<void>((r) => wsB.once('open', () => r())),
+    ]);
+
+    wsA.send(JSON.stringify({ type: 'rtc-signal', peerId: 'pA', targetPeerId: 'pB', signal: { type: 'offer', sdp: 'v=0' } }));
+    await new Promise((r) => setTimeout(r, 60));
+    expect(msgsB.some((m) => m.type === 'rtc-signal' && m.peerId === 'pA')).toBe(true);
+
+    wsA.close(); wsB.close();
+    await new Promise<void>((r) => server.close(() => r()));
   });
 });

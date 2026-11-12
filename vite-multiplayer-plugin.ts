@@ -352,6 +352,30 @@ export function attachMultiplayerWss(server: import('http').Server) {
               });
               break;
             }
+            case 'rtc-signal': {
+              const targetId = typeof msg.targetPeerId === 'string' ? msg.targetPeerId : '';
+              const targetPeer = room.peers.get(targetId);
+              if (targetPeer && targetPeer.ws.readyState === WebSocket.OPEN) {
+                targetPeer.ws.send(
+                  JSON.stringify({
+                    type: 'rtc-signal',
+                    peerId,
+                    targetPeerId: targetId,
+                    signal: msg.signal,
+                  })
+                );
+              }
+              break;
+            }
+            case 'huddle-state': {
+              broadcast(room, peerId, {
+                type: 'huddle-state',
+                peerId,
+                inHuddle: Boolean(msg.inHuddle),
+                muted: Boolean(msg.muted),
+              });
+              break;
+            }
           }
         } catch {
           // ignore
