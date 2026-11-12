@@ -192,6 +192,70 @@ export function exportCanvasToSvg(
       continue;
     }
 
+    if (el.type === 'swimlane') {
+      const cols = Math.max(1, el.columns.length);
+      const colW = el.width / cols;
+      const colSvg = el.columns
+        .map(
+          (col, idx) =>
+            `<line x1="${(el.x + idx * colW).toFixed(1)}" y1="${el.y + 42}" x2="${(
+              el.x +
+              idx * colW
+            ).toFixed(1)}" y2="${el.y + el.height}" stroke="rgba(99,102,241,0.22)" stroke-width="1"/>` +
+            `<text x="${(el.x + idx * colW + 14).toFixed(1)}" y="${
+              el.y + 62
+            }" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="${escapeXml(
+              el.color
+            )}">${escapeXml(col)}</text>`
+        )
+        .join('');
+      parts.push(
+        `<g><rect x="${el.x}" y="${el.y}" width="${el.width}" height="${el.height}" rx="18" fill="${
+          darkMode ? 'rgba(24,24,27,0.86)' : 'rgba(255,255,255,0.88)'
+        }" stroke="${escapeXml(el.color)}" stroke-width="2"/>` +
+          `<text x="${el.x + 16}" y="${
+            el.y + 26
+          }" font-family="Inter, sans-serif" font-size="13" font-weight="700" fill="${
+            darkMode ? '#f4f4f5' : '#18181b'
+          }">${escapeXml(el.title)} (${escapeXml(el.kind)})</text>` +
+          colSvg +
+          `</g>`
+      );
+      continue;
+    }
+
+    if (el.type === 'agent-node') {
+      parts.push(
+        `<g><rect x="${el.x}" y="${el.y}" width="${el.width}" height="${el.height}" rx="16" fill="${
+          darkMode ? '#18181b' : '#ffffff'
+        }" stroke="${escapeXml(el.color)}" stroke-width="2.2"/>` +
+          `<text x="${el.x + 16}" y="${
+            el.y + 28
+          }" font-family="Inter, sans-serif" font-size="13" font-weight="700" fill="${escapeXml(
+            el.color
+          )}">AI Agent · ${escapeXml(el.roleTitle)}</text>` +
+          `<text x="${el.x + 16}" y="${
+            el.y + 50
+          }" font-family="Inter, sans-serif" font-size="11" fill="${
+            darkMode ? '#a1a1aa' : '#52525b'
+          }">${escapeXml(el.providerId)} / ${escapeXml(el.model)}</text></g>`
+      );
+      continue;
+    }
+
+    if (el.type === 'comment-pin') {
+      const count = el.thread.length;
+      parts.push(
+        `<g><circle cx="${el.x + 18}" cy="${el.y + 18}" r="16" fill="${escapeXml(
+          el.resolved ? '#10b981' : el.color
+        )}" stroke="#ffffff" stroke-width="2"/>` +
+          `<text x="${el.x + 18}" y="${
+            el.y + 23
+          }" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#ffffff">${count}</text></g>`
+      );
+      continue;
+    }
+
     // Widget or UI Preview summary card
     const cardTitle =
       el.type === 'ui-preview' ? `UI Preview · ${el.headline}` : `Widget · ${el.widgetKind}`;

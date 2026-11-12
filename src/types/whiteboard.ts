@@ -14,7 +14,10 @@ export type ToolType =
   | 'diamond'
   | 'triangle'
   | 'arrow'
-  | 'text';
+  | 'text'
+  | 'agent'
+  | 'swimlane'
+  | 'comment';
 
 export type ShapeKind =
   | 'rect'
@@ -91,6 +94,7 @@ export interface ConnectorElement extends BaseElement {
   strokeWidth?: number;
   dashed?: boolean;
   animatedFlow?: boolean;
+  hotspotTrigger?: 'click' | 'primary-cta' | 'secondary-cta';
 }
 
 export interface ImageElement extends BaseElement {
@@ -131,6 +135,45 @@ export interface WidgetElement extends BaseElement {
   data: Record<string, any>;
 }
 
+export interface AgentNodeElement extends BaseElement {
+  type: 'agent-node';
+  roleTitle: string;
+  providerId: AIProviderId;
+  model: string;
+  systemInstruction: string;
+  promptTemplate: string;
+  outputMode: 'markdown' | 'visual' | 'stickies' | 'ui-card';
+  status: 'idle' | 'running' | 'done' | 'error';
+  lastOutput?: string;
+  errorMessage?: string;
+}
+
+export interface SwimlaneElement extends BaseElement {
+  type: 'swimlane';
+  kind: 'kanban' | 'table';
+  title: string;
+  columns: string[];
+  rows?: string[][];
+}
+
+export interface CommentReply {
+  id: string;
+  author: string;
+  color: string;
+  text: string;
+  mentions: string[];
+  audioDataUrl?: string;
+  createdAt: number;
+}
+
+export interface CommentPinElement extends BaseElement {
+  type: 'comment-pin';
+  targetElementId?: string;
+  resolved: boolean;
+  reactions: Record<string, number>;
+  thread: CommentReply[];
+}
+
 export type CanvasElement =
   | PenElement
   | StickyElement
@@ -139,7 +182,10 @@ export type CanvasElement =
   | ImageElement
   | FrameElement
   | UIPreviewElement
-  | WidgetElement;
+  | WidgetElement
+  | AgentNodeElement
+  | SwimlaneElement
+  | CommentPinElement;
 
 export interface Viewport {
   x: number;
@@ -287,4 +333,53 @@ export interface AIMessage {
   actionSummary?: string;
   suggestedNotes?: string[];
   timestamp: number;
+}
+
+export interface WorkspaceFolder {
+  id: string;
+  name: string;
+  color: string;
+  createdAt: number;
+}
+
+export interface BoardSnapshot {
+  id: string;
+  label: string;
+  createdAt: number;
+  author: string;
+  elements: CanvasElement[];
+}
+
+export interface WorkspaceBoardMeta {
+  id: string;
+  roomId: string;
+  title: string;
+  folderId: string | null;
+  updatedAt: number;
+  elementCount: number;
+  accentColor: string;
+  previewSvg?: string;
+  snapshots: BoardSnapshot[];
+}
+
+export interface TimelineKeyframe {
+  id: string;
+  label: string;
+  timestamp: number;
+  elements: CanvasElement[];
+}
+
+export interface CanvasBranch {
+  id: string;
+  name: string;
+  parentBranchId: string | null;
+  baseKeyframeId: string;
+  createdAt: number;
+  headElements: CanvasElement[];
+}
+
+export interface BranchDiffSummary {
+  addedIds: string[];
+  modifiedIds: string[];
+  removedIds: string[];
 }
