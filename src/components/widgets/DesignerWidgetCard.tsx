@@ -1,0 +1,927 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowLeftRight,
+  Check,
+  Copy,
+  Frame,
+  Pause,
+  Play,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Sparkles,
+  StickyNote,
+  Vote,
+} from 'lucide-react';
+import type {
+  AIAuthSession,
+  AIProviderId,
+  AIProvidersVault,
+  AIProviderUserConfig,
+  VoteOption,
+  WidgetElement,
+} from '../../types/whiteboard';
+import { generateHarmonyPalette, getContrastRatio } from '../../utils/geometry';
+import { AI_PROVIDERS, generateDesignStickies, isProviderReady } from '../../data/aiProviders';
+
+interface DesignerWidgetCardProps {
+  element: WidgetElement;
+  darkMode: boolean;
+  activeProviderId: AIProviderId;
+  aiVault: AIProvidersVault;
+  authSession?: AIAuthSession | null;
+  onChangeActiveProvider: (id: AIProviderId) => void;
+  onUpdateProviderConfig?: (id: AIProviderId, patch: Partial<AIProviderUserConfig>) => void;
+  onOpenAIModal: () => void;
+  onUpdateData: (id: string, patch: Record<string, any>) => void;
+  onSelectColor: (hex: string) => void;
+  onSpawnStickyCluster: (notes: string[], anchorX: number, anchorY: number, color?: string) => void;
+  onSpawnArtboardFrame: (w: number, h: number, label: string, anchorX: number, anchorY: number) => void;
+}
+
+const MICROCOPY_BANK: Record<string, string[]> = {
+  cta: [
+    'Start collaborating — free forever, zero setup.',
+    'Invite your team with a single instant link.',
+    'Ship pixel-accurate specs in half the sprint.',
+    'Try interactive canvas mode — no credit card.',
+  ],
+  headline: [
+    'Where product ideas take spatial form.',
+    'Think together at the speed of a sketch.',
+    'Crafted for designers who sweat every frame.',
+    'From messy brainstorm to crisp system tokens.',
+  ],
+  empty: [
+    'Your canvas is wide open — press S to drop your first sticky.',
+    'No critique notes yet. Share your room link to start!',
+    'Nothing selected — drag across elements to group-style.',
+  ],
+  persona: [
+    ' Elena, 29 · Staff Product Designer · Runs 3 async critiques/wk across timezones.',
+    ' Marcus, 34 · Design Systems Lead · Audits AA contrast & 8pt spacing daily.',
+    ' Priya, 26 · Founding Engineer · Needs unambiguous flow states & copy specs.',
+  ],
+};
+
+const EASING_PRESETS = [
+  { name: 'Snappy Out', bezier: 'cubic-bezier(0.16, 1, 0.3, 1)', pts: [0.16, 1, 0.3, 1] },
+  { name: 'Silk InOut', bezier: 'cubic-bezier(0.65, 0, 0.35, 1)', pts: [0.65, 0, 0.35, 1] },
+  { name: 'Overshoot', bezier: 'cubic-bezier(0.34, 1.56, 0.64, 1)', pts: [0.34, 1.35, 0.64, 1] },
+  { name: 'Crisp Fast', bezier: 'cubic-bezier(0.2, 0, 0, 1)', pts: [0.2, 0, 0, 1] },
+];
+
+export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
+  element,
+  darkMode,
+  activeProviderId,
+  aiVault,
+  authSession,
+  onChangeActiveProvider,
+  onUpdateProviderConfig,
+  onOpenAIModal,
+  onUpdateData,
+  onSelectColor,
+  onSpawnStickyCluster,
+  onSpawnArtboardFrame,
+}) => {
+  const { id, widgetKind, data, color } = element;
+  const [copiedText, setCopiedText] = useState<string | null>(null);
+  const [newOptionText, setNewOptionText] = useState('');
+  const [aiLoading, setAiLoading] = useState(false);
+  const [easingReplayKey, setEasingReplayKey] = useState(0);
+
+  const copyToClipboard = (val: string) => {
+    navigator.clipboard?.writeText(val).catch(() => {});
+    setCopiedText(val);
+    setTimeout(() => setCopiedText(null), 1400);
+  };
+
+  // Timer tick for pomodoro-timer widget
+  useEffect(() => {
+    if (widgetKind !== 'pomodoro-timer' || !data.running) return;
+    const interval = window.setInterval(() => {
+      const next = Math.max(0, (Number(data.remainingSec) || 0) - 1);
+      onUpdateData(id, {
+        remainingSec: next,
+        running: next > 0,
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [widgetKind, data.running, data.remainingSec, id, onUpdateData]);
+
+  const stopProp = (e: React.PointerEvent | React.MouseEvent | React.KeyboardEvent) => {
+    e.stopPropagation();
+  };
+
+  const surfaceCls = darkMode
+    ? 'bg-zinc-900/95 text-zinc-100 border-zinc-700/80'
+    : 'bg-white/95 text-zinc-900 border-zinc-200/90';
+  const mutedCls = darkMode ? 'text-zinc-400' : 'text-zinc-500';
+  const subSurfaceCls = darkMode ? 'bg-zinc-800/80 border-zinc-700' : 'bg-zinc-50 border-zinc-200';
+
+  return (
+    <div
+      className={`w-full h-full rounded-2xl border flex flex-col overflow-hidden backdrop-blur-md transition-colors ${surfaceCls}`}
+      style={{ borderTopWidth: 3, borderTopColor: color }}
+    >
+      {/* Header drag bar */}
+      <div className="px-3.5 py-2.5 flex items-center justify-between border-b border-inherit select-none cursor-grab active:cursor-grabbing">
+        <div className="flex items-center gap-2 min-w-0">
+          <span
+            className="w-2.5 h-2.5 rounded-full shrink-0"
+            style={{ backgroundColor: color }}
+          />
+          <span className="text-xs font-semibold tracking-tight truncate">
+            {widgetKind === 'contrast-checker' && 'WCAG Contrast Lab'}
+            {widgetKind === 'palette-generator' && 'Color Harmony Studio'}
+            {widgetKind === 'type-scale' && 'Modular Type Scale'}
+            {widgetKind === 'spacing-tokens' && 'Spatial 4/8pt Grid'}
+            {widgetKind === 'pomodoro-timer' && 'Critique & Sprint Timer'}
+            {widgetKind === 'dot-voting' && 'Team Dot Voting Poll'}
+            {widgetKind === 'aspect-ratio' && 'Artboard & Ratio Sizer'}
+            {widgetKind === 'easing-preview' && 'Motion & Bezier Lab'}
+            {widgetKind === 'microcopy-gen' && 'UX Microcopy Deck'}
+            {widgetKind === 'ai-codesigner' && 'AI Co-Designer'}
+          </span>
+        </div>
+        <span className={`text-[10px] font-mono uppercase tracking-wider ${mutedCls}`}>
+          Widget
+        </span>
+      </div>
+
+      {/* Interactive body */}
+      <div
+        className="flex-1 p-3.5 flex flex-col justify-between gap-2.5 overflow-y-auto text-xs cursor-default"
+        onPointerDown={stopProp}
+        onDoubleClick={stopProp}
+      >
+        {/* 1. WCAG Contrast Checker */}
+        {widgetKind === 'contrast-checker' && (() => {
+          const fg = data.fg || '#18181b';
+          const bg = data.bg || '#fde047';
+          const ratio = getContrastRatio(fg, bg);
+          const passAA = ratio >= 4.5;
+          const passAAA = ratio >= 7.0;
+          const passLarge = ratio >= 3.0;
+          return (
+            <>
+              <div
+                className="rounded-xl p-3 flex items-center justify-between border border-black/10 transition-colors"
+                style={{ backgroundColor: bg, color: fg }}
+              >
+                <div>
+                  <div className="text-sm font-bold leading-tight">Aa Studio Legibility</div>
+                  <div className="text-[11px] opacity-85">The quick brown fox jumps</div>
+                </div>
+                <div className="text-right">
+                  <div className="text-lg font-mono font-bold">{ratio}:1</div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                    passAA ? 'bg-emerald-500/15 text-emerald-500' : 'bg-rose-500/15 text-rose-500'
+                  }`}
+                >
+                  AA {passAA ? 'PASS' : 'FAIL'}
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                    passAAA ? 'bg-emerald-500/15 text-emerald-500' : 'bg-amber-500/15 text-amber-500'
+                  }`}
+                >
+                  AAA {passAAA ? 'PASS' : 'FAIL'}
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                    passLarge ? 'bg-emerald-500/15 text-emerald-500' : 'bg-rose-500/15 text-rose-500'
+                  }`}
+                >
+                  Large {passLarge ? 'PASS' : 'FAIL'}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <label className={`flex-1 flex items-center gap-1.5 px-2 py-1.5 rounded-lg border ${subSurfaceCls}`}>
+                  <input
+                    type="color"
+                    value={fg}
+                    onChange={(e) => onUpdateData(id, { fg: e.target.value })}
+                    className="w-4 h-4 rounded cursor-pointer border-0 bg-transparent"
+                  />
+                  <span className="font-mono text-[11px] uppercase">{fg}</span>
+                </label>
+                <button
+                  type="button"
+                  title="Swap Foreground & Background"
+                  onClick={() => onUpdateData(id, { fg: bg, bg: fg })}
+                  className={`p-1.5 rounded-lg border hover:opacity-80 ${subSurfaceCls}`}
+                >
+                  <ArrowLeftRight className="w-3.5 h-3.5" />
+                </button>
+                <label className={`flex-1 flex items-center gap-1.5 px-2 py-1.5 rounded-lg border ${subSurfaceCls}`}>
+                  <input
+                    type="color"
+                    value={bg}
+                    onChange={(e) => onUpdateData(id, { bg: e.target.value })}
+                    className="w-4 h-4 rounded cursor-pointer border-0 bg-transparent"
+                  />
+                  <span className="font-mono text-[11px] uppercase">{bg}</span>
+                </label>
+              </div>
+            </>
+          );
+        })()}
+
+        {/* 2. Palette Generator */}
+        {widgetKind === 'palette-generator' && (() => {
+          const seed = data.seed || '#6366f1';
+          const mode = data.mode || 'analogous';
+          const swatches = generateHarmonyPalette(seed, mode);
+          return (
+            <>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="color"
+                  value={seed}
+                  onChange={(e) => onUpdateData(id, { seed: e.target.value })}
+                  className="w-6 h-6 rounded cursor-pointer border-0 bg-transparent shrink-0"
+                />
+                <select
+                  value={mode}
+                  onChange={(e) => onUpdateData(id, { mode: e.target.value })}
+                  className={`flex-1 px-2 py-1 rounded-lg border text-[11px] font-medium outline-none ${subSurfaceCls}`}
+                >
+                  <option value="analogous">Analogous</option>
+                  <option value="complementary">Complementary</option>
+                  <option value="triadic">Triadic</option>
+                  <option value="monochromatic">Monochromatic</option>
+                  <option value="pastel">Pastel Studio</option>
+                </select>
+                <button
+                  type="button"
+                  title="Randomize Seed"
+                  onClick={() => {
+                    const rand = `#${Math.floor(Math.random() * 0xffffff)
+                      .toString(16)
+                      .padStart(6, '0')}`;
+                    onUpdateData(id, { seed: rand });
+                  }}
+                  className={`p-1.5 rounded-lg border hover:opacity-80 ${subSurfaceCls}`}
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-5 gap-1.5 flex-1 min-h-[92px]">
+                {swatches.map((hex) => (
+                  <button
+                    key={hex}
+                    type="button"
+                    onClick={() => {
+                      onSelectColor(hex);
+                      copyToClipboard(hex);
+                    }}
+                    className="group relative rounded-xl flex flex-col justify-end p-1.5 border border-black/10 transition-transform hover:scale-[1.04]"
+                    style={{ backgroundColor: hex }}
+                    title={`Use & Copy ${hex}`}
+                  >
+                    <span className="text-[9px] font-mono bg-black/55 text-white px-1 py-0.5 rounded truncate w-full text-center">
+                      {copiedText === hex ? 'Copied' : hex.toUpperCase()}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <div className={`text-[10px] ${mutedCls} flex justify-between`}>
+                <span>Click any swatch to set active brush/shape color</span>
+              </div>
+            </>
+          );
+        })()}
+
+        {/* 3. Modular Type Scale */}
+        {widgetKind === 'type-scale' && (() => {
+          const base = Number(data.basePx) || 16;
+          const ratio = Number(data.ratio) || 1.25;
+          const steps = [
+            { label: 'H1', pow: 3 },
+            { label: 'H2', pow: 2 },
+            { label: 'H3', pow: 1 },
+            { label: 'Body', pow: 0 },
+            { label: 'Small', pow: -1 },
+          ];
+          return (
+            <>
+              <div className="flex items-center gap-2">
+                <label className={`flex items-center gap-1 px-2 py-1 rounded-lg border ${subSurfaceCls}`}>
+                  <span className={mutedCls}>Base</span>
+                  <input
+                    type="number"
+                    min={12}
+                    max={24}
+                    value={base}
+                    onChange={(e) => onUpdateData(id, { basePx: Number(e.target.value) || 16 })}
+                    className="w-10 font-mono text-right bg-transparent outline-none"
+                  />
+                  <span className={mutedCls}>px</span>
+                </label>
+                <select
+                  value={String(ratio)}
+                  onChange={(e) => onUpdateData(id, { ratio: Number(e.target.value) })}
+                  className={`flex-1 px-2 py-1 rounded-lg border text-[11px] outline-none ${subSurfaceCls}`}
+                >
+                  <option value="1.125">1.125 · Major 2nd</option>
+                  <option value="1.2">1.200 · Minor 3rd</option>
+                  <option value="1.25">1.250 · Major 3rd</option>
+                  <option value="1.333">1.333 · Perfect 4th</option>
+                  <option value="1.618">1.618 · Golden Ratio</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                {steps.map((st) => {
+                  const px = Math.round(base * Math.pow(ratio, st.pow) * 10) / 10;
+                  const rem = (px / 16).toFixed(2);
+                  return (
+                    <div
+                      key={st.label}
+                      onClick={() => copyToClipboard(`${px}px`)}
+                      className={`flex items-center justify-between px-2 py-1 rounded-lg cursor-pointer hover:bg-indigo-500/10 transition-colors`}
+                    >
+                      <span className="font-semibold w-11 text-[11px]">{st.label}</span>
+                      <span
+                        className="truncate flex-1 font-medium"
+                        style={{ fontSize: `${Math.min(22, Math.max(10, px * 0.72))}px` }}
+                      >
+                        Atelier Studio
+                      </span>
+                      <span className={`font-mono text-[10px] ${mutedCls}`}>
+                        {copiedText === `${px}px` ? 'Copied!' : `${px}px · ${rem}rem`}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          );
+        })()}
+
+        {/* 4. Spatial 4/8pt Grid */}
+        {widgetKind === 'spacing-tokens' && (() => {
+          const unit = Number(data.unit) || 8;
+          const showRem = Boolean(data.showRem);
+          const multipliers = [
+            { token: 'xs', m: 0.5 },
+            { token: 'sm', m: 1 },
+            { token: 'md', m: 2 },
+            { token: 'lg', m: 3 },
+            { token: 'xl', m: 4 },
+            { token: '2xl', m: 6 },
+          ];
+          return (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <div className={`inline-flex rounded-lg p-0.5 border ${subSurfaceCls}`}>
+                  {[4, 8].map((u) => (
+                    <button
+                      key={u}
+                      type="button"
+                      onClick={() => onUpdateData(id, { unit: u })}
+                      className={`px-2.5 py-0.5 rounded-md text-[11px] font-medium transition ${
+                        unit === u ? 'bg-indigo-500 text-white' : ''
+                      }`}
+                    >
+                      {u}pt Base
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onUpdateData(id, { showRem: !showRem })}
+                  className={`px-2 py-1 rounded-lg border text-[10px] font-mono ${subSurfaceCls}`}
+                >
+                  {showRem ? 'REM' : 'PX'}
+                </button>
+              </div>
+              <div className="space-y-1.5">
+                {multipliers.map(({ token, m }) => {
+                  const px = unit * m;
+                  const label = showRem ? `${(px / 16).toFixed(2)}rem` : `${px}px`;
+                  return (
+                    <div
+                      key={token}
+                      onClick={() => copyToClipboard(label)}
+                      className="flex items-center gap-2 cursor-pointer group"
+                    >
+                      <span className="w-8 font-mono text-[10px] font-semibold uppercase">
+                        {token}
+                      </span>
+                      <div className="flex-1 h-3 rounded-full bg-indigo-500/10 overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all"
+                          style={{
+                            width: `${Math.min(100, (px / 48) * 100)}%`,
+                            backgroundColor: color,
+                          }}
+                        />
+                      </div>
+                      <span className={`w-14 text-right font-mono text-[10px] ${mutedCls}`}>
+                        {copiedText === label ? 'Copied' : label}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          );
+        })()}
+
+        {/* 5. Critique & Sprint Timer */}
+        {widgetKind === 'pomodoro-timer' && (() => {
+          const duration = Number(data.durationSec) || 1500;
+          const remaining = Number(data.remainingSec ?? duration);
+          const running = Boolean(data.running);
+          const mins = String(Math.floor(remaining / 60)).padStart(2, '0');
+          const secs = String(remaining % 60).padStart(2, '0');
+          const pct = duration > 0 ? ((duration - remaining) / duration) * 100 : 0;
+          return (
+            <>
+              <div className="flex items-center justify-center gap-1">
+                {[
+                  { label: 'Focus 25m', sec: 1500 },
+                  { label: 'Critique 10m', sec: 600 },
+                  { label: 'Break 5m', sec: 300 },
+                ].map((p) => (
+                  <button
+                    key={p.label}
+                    type="button"
+                    onClick={() =>
+                      onUpdateData(id, {
+                        durationSec: p.sec,
+                        remainingSec: p.sec,
+                        running: false,
+                        presetLabel: p.label,
+                      })
+                    }
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-medium border transition ${
+                      data.presetLabel === p.label
+                        ? 'bg-orange-500 text-white border-orange-500'
+                        : subSurfaceCls
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-between px-2 py-2">
+                <div>
+                  <div className="text-3xl font-mono font-bold tracking-tight">
+                    {mins}:{secs}
+                  </div>
+                  <div className={`text-[10px] ${mutedCls}`}>
+                    {running ? 'Live session timer syncing' : 'Paused · Ready for team'}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onUpdateData(id, { running: !running })}
+                    className="p-2.5 rounded-xl text-white shadow-sm transition hover:opacity-90"
+                    style={{ backgroundColor: color }}
+                  >
+                    {running ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateData(id, { remainingSec: duration, running: false })
+                    }
+                    className={`p-2.5 rounded-xl border ${subSurfaceCls}`}
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="w-full h-2 rounded-full bg-zinc-500/15 overflow-hidden">
+                <div
+                  className="h-full transition-all duration-500"
+                  style={{ width: `${pct}%`, backgroundColor: color }}
+                />
+              </div>
+            </>
+          );
+        })()}
+
+        {/* 6. Team Dot Voting Poll */}
+        {widgetKind === 'dot-voting' && (() => {
+          const options: VoteOption[] = Array.isArray(data.options) ? data.options : [];
+          const totalVotes = Math.max(
+            1,
+            options.reduce((sum, o) => sum + (o.votes || 0), 0)
+          );
+          return (
+            <>
+              <input
+                type="text"
+                value={data.question || ''}
+                onChange={(e) => onUpdateData(id, { question: e.target.value })}
+                placeholder="Poll question..."
+                className="font-semibold text-xs bg-transparent border-b border-transparent focus:border-indigo-500 outline-none pb-0.5"
+              />
+              <div className="space-y-1.5 max-h-[125px] overflow-y-auto pr-0.5">
+                {options.map((opt) => {
+                  const pct = Math.round(((opt.votes || 0) / totalVotes) * 100);
+                  return (
+                    <div
+                      key={opt.id}
+                      className={`relative rounded-lg border px-2.5 py-1.5 overflow-hidden ${subSurfaceCls}`}
+                    >
+                      <div
+                        className="absolute inset-y-0 left-0 opacity-15 transition-all"
+                        style={{ width: `${pct}%`, backgroundColor: color }}
+                      />
+                      <div className="relative flex items-center justify-between gap-2">
+                        <span className="truncate font-medium text-[11px]">{opt.label}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const updated = options.map((o) =>
+                              o.id === opt.id ? { ...o, votes: (o.votes || 0) + 1 } : o
+                            );
+                            onUpdateData(id, { options: updated });
+                          }}
+                          className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/25 shrink-0 flex items-center gap-1"
+                        >
+                          <Vote className="w-3 h-3" /> {opt.votes}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  value={newOptionText}
+                  onChange={(e) => setNewOptionText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && newOptionText.trim()) {
+                      onUpdateData(id, {
+                        options: [
+                          ...options,
+                          {
+                            id: `opt-${Date.now()}`,
+                            label: newOptionText.trim(),
+                            votes: 1,
+                          },
+                        ],
+                      });
+                      setNewOptionText('');
+                    }
+                  }}
+                  placeholder="Add option..."
+                  className={`flex-1 px-2 py-1 rounded-lg border text-[11px] outline-none ${subSurfaceCls}`}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!newOptionText.trim()) return;
+                    onUpdateData(id, {
+                      options: [
+                        ...options,
+                        { id: `opt-${Date.now()}`, label: newOptionText.trim(), votes: 1 },
+                      ],
+                    });
+                    setNewOptionText('');
+                  }}
+                  className={`p-1.5 rounded-lg border ${subSurfaceCls}`}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </>
+          );
+        })()}
+
+        {/* 7. Aspect Ratio & Frame Sizer */}
+        {widgetKind === 'aspect-ratio' && (() => {
+          const ratios: Record<string, number> = {
+            '16:9': 16 / 9,
+            '4:3': 4 / 3,
+            '1:1': 1,
+            '9:16': 9 / 16,
+          };
+          const preset = data.preset || '16:9';
+          const w = Number(data.w) || 1280;
+          const h = Number(data.h) || 720;
+          const r = ratios[preset] || 16 / 9;
+
+          return (
+            <>
+              <div className="grid grid-cols-4 gap-1">
+                {Object.keys(ratios).map((rp) => (
+                  <button
+                    key={rp}
+                    type="button"
+                    onClick={() => {
+                      const nextRatio = ratios[rp];
+                      onUpdateData(id, { preset: rp, h: Math.round(w / nextRatio) });
+                    }}
+                    className={`py-1 rounded-lg text-[11px] font-mono border transition ${
+                      preset === rp ? 'bg-sky-500 text-white border-sky-500' : subSurfaceCls
+                    }`}
+                  >
+                    {rp}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <label className={`flex-1 flex items-center justify-between px-2 py-1.5 rounded-lg border ${subSurfaceCls}`}>
+                  <span className={mutedCls}>W</span>
+                  <input
+                    type="number"
+                    value={w}
+                    onChange={(e) => {
+                      const nw = Math.max(64, Number(e.target.value) || 320);
+                      onUpdateData(id, { w: nw, h: Math.round(nw / r) });
+                    }}
+                    className="w-16 font-mono text-right bg-transparent outline-none"
+                  />
+                </label>
+                <span className={mutedCls}>×</span>
+                <label className={`flex-1 flex items-center justify-between px-2 py-1.5 rounded-lg border ${subSurfaceCls}`}>
+                  <span className={mutedCls}>H</span>
+                  <input
+                    type="number"
+                    value={h}
+                    onChange={(e) => {
+                      const nh = Math.max(64, Number(e.target.value) || 320);
+                      onUpdateData(id, { h: nh, w: Math.round(nh * r) });
+                    }}
+                    className="w-16 font-mono text-right bg-transparent outline-none"
+                  />
+                </label>
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  onSpawnArtboardFrame(
+                    Math.min(640, Math.round(w * 0.35)),
+                    Math.min(520, Math.round(h * 0.35)),
+                    `${preset} Frame · ${w}×${h}`,
+                    element.x + element.width + 40,
+                    element.y
+                  )
+                }
+                className="w-full py-2 rounded-xl text-white font-medium text-[11px] flex items-center justify-center gap-1.5 shadow-sm hover:opacity-95 transition"
+                style={{ backgroundColor: color }}
+              >
+                <Frame className="w-3.5 h-3.5" /> Spawn {preset} Frame on Canvas
+              </button>
+            </>
+          );
+        })()}
+
+        {/* 8. Motion & Bezier Lab */}
+        {widgetKind === 'easing-preview' && (() => {
+          const bezier = data.bezier || 'cubic-bezier(0.16, 1, 0.3, 1)';
+          const pts: number[] = Array.isArray(data.points) ? data.points : [0.16, 1, 0.3, 1];
+          return (
+            <>
+              <div className="grid grid-cols-2 gap-1">
+                {EASING_PRESETS.map((ep) => (
+                  <button
+                    key={ep.name}
+                    type="button"
+                    onClick={() => {
+                      onUpdateData(id, {
+                        preset: ep.name,
+                        bezier: ep.bezier,
+                        points: ep.pts,
+                      });
+                      setEasingReplayKey((k) => k + 1);
+                    }}
+                    className={`py-1 px-2 rounded-lg text-[10px] font-medium border truncate ${
+                      data.preset === ep.name
+                        ? 'bg-rose-500 text-white border-rose-500'
+                        : subSurfaceCls
+                    }`}
+                  >
+                    {ep.name}
+                  </button>
+                ))}
+              </div>
+
+              <div className={`rounded-xl border p-2.5 flex items-center gap-3 ${subSurfaceCls}`}>
+                <svg viewBox="0 0 60 60" className="w-12 h-12 shrink-0 overflow-visible">
+                  <line x1="6" y1="54" x2="54" y2="6" stroke="currentColor" strokeOpacity="0.18" strokeDasharray="2 2" />
+                  <path
+                    d={`M 6 54 C ${6 + pts[0] * 48} ${54 - pts[1] * 48}, ${6 + pts[2] * 48} ${54 - pts[3] * 48}, 54 6`}
+                    fill="none"
+                    stroke={color}
+                    strokeWidth="2.6"
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <div className="flex-1 space-y-2">
+                  <div
+                    className="w-full h-3 rounded-full bg-zinc-500/15 p-0.5 overflow-hidden cursor-pointer"
+                    onClick={() => setEasingReplayKey((k) => k + 1)}
+                    title="Click to replay curve"
+                  >
+                    <div
+                      key={easingReplayKey}
+                      className="w-2 h-2 rounded-full animate-[atelierSlide_1.5s_infinite_alternate]"
+                      style={{
+                        backgroundColor: color,
+                        animationTimingFunction: bezier,
+                      }}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => copyToClipboard(bezier)}
+                    className="flex items-center gap-1 text-[10px] font-mono hover:underline"
+                  >
+                    {copiedText === bezier ? (
+                      <>
+                        <Check className="w-3 h-3 text-emerald-500" /> Copied CSS
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" /> {bezier}
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </>
+          );
+        })()}
+
+        {/* 9. UX Microcopy Deck */}
+        {widgetKind === 'microcopy-gen' && (() => {
+          const cat = data.category || 'cta';
+          const text = data.currentText || MICROCOPY_BANK.cta[0];
+          return (
+            <>
+              <div className="flex items-center gap-1">
+                {(['cta', 'headline', 'empty', 'persona'] as const).map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => {
+                      const bank = MICROCOPY_BANK[c];
+                      onUpdateData(id, { category: c, currentText: bank[0] });
+                    }}
+                    className={`flex-1 py-1 rounded-lg text-[10px] font-semibold uppercase border ${
+                      cat === c ? 'bg-amber-500 text-white border-amber-500' : subSurfaceCls
+                    }`}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
+
+              <div className={`flex-1 rounded-xl border p-2.5 text-[11px] leading-relaxed ${subSurfaceCls}`}>
+                “{text}”
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const bank = MICROCOPY_BANK[cat] || MICROCOPY_BANK.cta;
+                    const idx = (bank.indexOf(text) + 1) % bank.length;
+                    onUpdateData(id, { currentText: bank[idx] });
+                  }}
+                  className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-medium flex items-center gap-1 ${subSurfaceCls}`}
+                >
+                  <RefreshCw className="w-3 h-3" /> Shuffle
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSpawnStickyCluster([text], element.x + element.width + 32, element.y, '#fde047')
+                  }
+                  className="flex-1 py-1.5 rounded-xl text-white font-medium text-[11px] flex items-center justify-center gap-1 shadow-sm"
+                  style={{ backgroundColor: color }}
+                >
+                  <StickyNote className="w-3.5 h-3.5" /> Drop as Sticky
+                </button>
+              </div>
+            </>
+          );
+        })()}
+
+        {/* 10. AI Co-Designer Prompt Widget */}
+        {widgetKind === 'ai-codesigner' && (() => {
+          const prompt = data.prompt || '';
+          const activeDef = AI_PROVIDERS.find((p) => p.id === activeProviderId) || AI_PROVIDERS[0];
+          const chosenModel = aiVault[activeDef.id]?.model || activeDef.defaultModel;
+          const hasKey = Boolean(authSession) || isProviderReady(activeDef.id, aiVault);
+
+          return (
+            <>
+              <div className="flex items-center gap-1">
+                <select
+                  value={activeDef.id}
+                  onChange={(e) => onChangeActiveProvider(e.target.value as AIProviderId)}
+                  aria-label="Widget AI Provider"
+                  className={`flex-1 min-w-0 px-1.5 py-1 rounded-lg border text-[10px] font-medium outline-none ${subSurfaceCls}`}
+                >
+                  {AI_PROVIDERS.map((p, idx) => {
+                    const configured = isProviderReady(p.id, aiVault) || Boolean(authSession);
+                    return (
+                      <option key={p.id} value={p.id}>
+                        {configured ? '● ' : '○ '}
+                        {idx + 1}. {p.name}
+                      </option>
+                    );
+                  })}
+                </select>
+                <select
+                  value={
+                    activeDef.models.includes(chosenModel)
+                      ? chosenModel
+                      : activeDef.defaultModel
+                  }
+                  onChange={(e) =>
+                    onUpdateProviderConfig?.(activeDef.id, { model: e.target.value })
+                  }
+                  aria-label="Widget AI Model"
+                  className={`w-28 px-1.5 py-1 rounded-lg border text-[10px] font-mono outline-none truncate ${subSurfaceCls}`}
+                >
+                  {activeDef.models.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={onOpenAIModal}
+                  className={`px-1.5 py-1 rounded-lg border text-[10px] font-semibold shrink-0 ${
+                    hasKey
+                      ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30'
+                      : subSurfaceCls
+                  }`}
+                >
+                  {authSession ? 'Signed' : hasKey ? 'Ready' : 'Keys'}
+                </button>
+              </div>
+
+              <textarea
+                rows={2}
+                value={prompt}
+                onChange={(e) => onUpdateData(id, { prompt: e.target.value })}
+                placeholder="Describe UX challenge, flow, or brainstorm prompt..."
+                className={`w-full rounded-xl border p-2 text-[11px] resize-none outline-none focus:ring-1 focus:ring-indigo-500 ${subSurfaceCls}`}
+              />
+
+              <div className="flex items-center justify-between gap-2">
+                <span className={`text-[10px] truncate flex-1 ${mutedCls}`}>
+                  {data.lastStatus || `${activeDef.name} · ${chosenModel}`}
+                </span>
+                <button
+                  type="button"
+                  disabled={aiLoading}
+                  onClick={async () => {
+                    setAiLoading(true);
+                    const res = await generateDesignStickies(
+                      prompt,
+                      activeDef.id,
+                      aiVault,
+                      authSession,
+                      chosenModel
+                    );
+                    onSpawnStickyCluster(
+                      res.notes,
+                      element.x + element.width + 36,
+                      element.y,
+                      '#c4b5fd'
+                    );
+                    onUpdateData(id, {
+                      lastStatus: `Spawned ${res.notes.length} stickies via ${res.providerName}`,
+                    });
+                    setAiLoading(false);
+                  }}
+                  className="px-3 py-1.5 rounded-xl text-white font-semibold text-[11px] flex items-center gap-1.5 shadow-sm disabled:opacity-50 shrink-0"
+                  style={{ backgroundColor: color }}
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  {aiLoading ? 'Thinking...' : 'Generate Stickies'}
+                </button>
+              </div>
+            </>
+          );
+        })()}
+      </div>
+    </div>
+  );
+};
