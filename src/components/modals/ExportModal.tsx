@@ -2,12 +2,15 @@ import React, { useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Check,
+  Code2,
   Copy,
   Download,
   FileCode2,
   FileJson,
   FolderOpen,
+  FolderSync,
   Image as ImageIcon,
+  Upload,
   X,
 } from 'lucide-react';
 import type { CanvasElement } from '../../types/whiteboard';
@@ -19,6 +22,10 @@ import {
   serializeAtelierDocument,
   triggerBrowserDownload,
 } from '../../utils/exportBoard';
+import {
+  compileBoardToReactTailwindProject,
+  parseReactJsxToCanvasElements,
+} from '../../services/codebaseSync';
 
 interface ExportModalProps {
   open: boolean;
@@ -28,6 +35,7 @@ interface ExportModalProps {
   darkMode: boolean;
   reducedMotion: boolean;
   onImportAtelierBoard: (title: string, elements: CanvasElement[]) => void;
+  onAppendElements?: (elements: CanvasElement[]) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -39,18 +47,77 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   darkMode,
   reducedMotion,
   onImportAtelierBoard,
+  onAppendElements,
   onNotify,
 }) => {
   const [busyPng, setBusyPng] = useState(false);
   const [copiedSvg, setCopiedSvg] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [selectedCodeFile, setSelectedCodeFile] = useState<string>('src/App.tsx');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const jsxInputRef = useRef<HTMLInputElement | null>(null);
 
   const safeSlug =
     boardTitle
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '') || 'atelier-board';
+
+  const generatedRepoFiles = React.useMemo(
+    () => (open ? compileBoardToReactTailwindProject(boardTitle, elements) : {}),
+    [open, boardTitle, elements]
+  );
+
+  const handleSyncReactTailwindBundle = async () => {
+    try {
+      const picker = (window as any).showDirectoryPicker;
+      if (typeof picker === 'function') {
+        const rootDir = await picker({ mode: 'readwrite' });
+        for (const [relPath, content] of Object.entries(generatedRepoFiles)) {
+          const segments = relPath.split('/');
+          const fileName = segments.pop()!;
+          let dir = rootDir;
+          for (const seg of segments) {
+            dir = await dir.getDirectoryHandle(seg, { create: true });
+          }
+          const fh = await dir.getFileHandle(fileName, { create: true });
+          const writable = await fh.createWritable();
+          await writable.write(content);
+          await writable.close();
+        }
+        onNotify(`Synced ${Object.keys(generatedRepoFiles).length} React/Tailwind files to local folder`);
+        return;
+      }
+    } catch {
+      // Fall back to bundle download if cancelled or unsupported
+    }
+
+    const blob = new Blob([JSON.stringify(generatedRepoFiles, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    triggerBrowserDownload(`${safeSlug}.atelier-codebundle.json`, url);
+    setTimeout(() => URL.revokeObjectURL(url), 2500);
+    onNotify(`Downloaded ${Object.keys(generatedRepoFiles).length}-file React + Tailwind code bundle`);
+  };
+
+  const handleImportJsxFiles = async (fileList: FileList) => {
+    const fileMap: Record<string, string> = {};
+    for (const file of Array.from(fileList)) {
+      fileMap[file.name] = await file.text();
+    }
+    const maxZ = elements.reduce((m, e) => Math.max(m, e.zIndex), 0) + 1;
+    const imported = parseReactJsxToCanvasElements(fileMap, { x: 180, y: 180 }, maxZ);
+    if (imported.length > 0) {
+      if (onAppendElements) {
+        onAppendElements(imported);
+      } else {
+        onImportAtelierBoard(boardTitle, [...elements, ...imported]);
+      }
+      onNotify(`Imported ${imported.length} React JSX component(s) onto canvas`);
+      onClose();
+    }
+  };
 
   const bounds = getBoardBounds(elements, 64);
 
@@ -150,7 +217,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               </button>
             </div>
 
-            <div className="p-6 space-y-4">
+            <div className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 {/* 2x Retina PNG */}
                 <button
@@ -273,6 +340,83 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               {errorMsg && (
                 <div className="text-xs text-rose-500 font-medium px-1">{errorMsg}</div>
               )}
+
+              {/* 2-Way React + Tailwind Codebase & Design-System Sync */}
+              <div
+                className={`p-4 rounded-2xl border space-y-3 ${
+                  darkMode ? 'bg-zinc-950/70 border-zinc-800' : 'bg-zinc-50 border-zinc-200'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 rounded-xl bg-fuchsia-500/15 text-fuchsia-500 flex items-center justify-center">
+                      <Code2 className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold">2-Way React + Tailwind Code Sync</div>
+                      <p className="text-[11px] text-zinc-500">
+                        Export tokens + wired screens to repo or import .tsx/.jsx back to canvas
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleSyncReactTailwindBundle}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 text-white text-xs font-semibold"
+                    >
+                      <FolderSync className="w-3.5 h-3.5" />
+                      Sync Codebase
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => jsxInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-zinc-500/30 hover:bg-zinc-500/10 text-xs font-semibold"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      Import .tsx/.jsx
+                    </button>
+                    <input
+                      ref={jsxInputRef}
+                      type="file"
+                      multiple
+                      accept=".tsx,.jsx,.ts,.js"
+                      className="hidden"
+                      onChange={(e) => {
+                        if (e.target.files && e.target.files.length > 0) {
+                          handleImportJsxFiles(e.target.files);
+                        }
+                        e.target.value = '';
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {Object.keys(generatedRepoFiles).length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                      {Object.keys(generatedRepoFiles).map((fname) => (
+                        <button
+                          key={fname}
+                          type="button"
+                          onClick={() => setSelectedCodeFile(fname)}
+                          className={`px-2 py-1 rounded-lg text-[10px] font-mono whitespace-nowrap transition ${
+                            selectedCodeFile === fname
+                              ? 'bg-fuchsia-600 text-white'
+                              : 'bg-zinc-500/15 hover:bg-zinc-500/25'
+                          }`}
+                        >
+                          {fname}
+                        </button>
+                      ))}
+                    </div>
+                    <pre className="max-h-36 overflow-auto rounded-xl bg-zinc-950 text-indigo-200 p-3 text-[10px] font-mono leading-relaxed">
+                      {generatedRepoFiles[selectedCodeFile] || generatedRepoFiles['src/App.tsx']}
+                    </pre>
+                  </div>
+                )}
+              </div>
             </div>
           </motion.div>
         </div>

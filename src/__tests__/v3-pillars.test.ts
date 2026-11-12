@@ -39,6 +39,11 @@ import {
   togglePinResolved,
 } from '../services/commentThreads';
 import { parseVoiceCanvasCommand } from '../services/voiceAndHuddle';
+import {
+  compileBoardToReactTailwindProject,
+  extractDesignTokensFromBoard,
+  parseReactJsxToCanvasElements,
+} from '../services/codebaseSync';
 
 function createMemoryStorage(): Storage {
   const map = new Map<string, string>();
@@ -304,5 +309,34 @@ describe('Atelier v3 Ten-Pillar Suite', () => {
 
     wsA.close(); wsB.close();
     await new Promise<void>((r) => server.close(() => r()));
+  });
+
+  it('Task 9: compiles board + widgets into multi-file React/Tailwind repo and imports JSX back to canvas', () => {
+    const paletteWidget = {
+      id: 'w-pal', type: 'widget' as const, widgetKind: 'palette-generator' as const,
+      x: 0, y: 0, width: 320, height: 250, color: '#6366f1', zIndex: 1, updatedAt: 1,
+      data: { seed: '#ec4899', mode: 'analogous' },
+    };
+    const uiCard = {
+      id: 'ui-hero', type: 'ui-preview' as const, x: 380, y: 0, width: 350, height: 270, color: '#6366f1',
+      title: 'Hero Screen', variant: 'onboarding' as const, headline: 'Ship Faster',
+      subheadline: 'Design & code in sync', primaryCta: 'Get Started', secondaryCta: 'Docs',
+      codeSnippet: '<section><h1>Ship Faster</h1></section>', zIndex: 2, updatedAt: 2,
+    };
+
+    const tokens = extractDesignTokensFromBoard([paletteWidget, uiCard]);
+    expect(Object.keys(tokens.colors).length).toBeGreaterThanOrEqual(5);
+
+    const files = compileBoardToReactTailwindProject('SaaS Launch', [paletteWidget, uiCard]);
+    expect(files['package.json']).toContain('"react"');
+    expect(files['src/tokens.css']).toContain('--color-brand-1');
+    expect(files['src/App.tsx']).toContain('Ship Faster');
+
+    const roundTrip = parseReactJsxToCanvasElements(
+      { 'src/components/PricingCard.tsx': '<section><h3>Team Plan</h3><p>$29 per seat</p><button>Upgrade Now</button></section>' },
+      { x: 200, y: 200 },
+      10
+    );
+    expect(roundTrip.some((e) => e.type === 'ui-preview' && e.headline === 'Team Plan')).toBe(true);
   });
 });
