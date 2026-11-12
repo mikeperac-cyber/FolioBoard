@@ -24,6 +24,10 @@ import {
   reflowCardsIntoSwimlane,
   swimlaneToCsv,
 } from '../services/autoLayoutEngine';
+import {
+  buildPrototypeFlowGraph,
+  resolveNextPrototypeTarget,
+} from '../services/prototypeGraph';
 
 function createMemoryStorage(): Storage {
   const map = new Map<string, string>();
@@ -225,5 +229,22 @@ describe('Atelier v3 Ten-Pillar Suite', () => {
     const imported = csvToSwimlane('Backlog,Shipped\nAuth Flow,Dark Mode', { x: 200, y: 200 }, 5);
     expect(imported.lane.columns).toEqual(['Backlog', 'Shipped']);
     expect(imported.cards).toHaveLength(2);
+  });
+
+  it('Task 6: builds interactive prototype screen graph and resolves CTA hotspot transitions', () => {
+    const screenA = {
+      id: 'ui-login', type: 'ui-preview' as const, x: 0, y: 0, width: 350, height: 270, color: '#6366f1',
+      title: 'Login', variant: 'onboarding' as const, headline: 'Sign In', subheadline: 'Magic link',
+      primaryCta: 'Continue →', secondaryCta: 'Pricing', codeSnippet: '<div/>', zIndex: 1, updatedAt: 1,
+    };
+    const screenB = { ...screenA, id: 'ui-dash', x: 500, title: 'Dashboard', variant: 'dashboard' as const, headline: 'Pulse' };
+    const screenC = { ...screenA, id: 'ui-price', x: 500, y: 340, title: 'Plans', variant: 'pricing' as const, headline: 'Pro' };
+    const wirePrimary = { id: 'w1', type: 'connector' as const, fromId: 'ui-login', toId: 'ui-dash', hotspotTrigger: 'primary-cta' as const, x: 350, y: 100, width: 150, height: 20, color: '#6366f1', zIndex: 2, updatedAt: 2 };
+    const wireSecondary = { id: 'w2', type: 'connector' as const, fromId: 'ui-login', toId: 'ui-price', hotspotTrigger: 'secondary-cta' as const, x: 350, y: 200, width: 150, height: 20, color: '#ec4899', zIndex: 3, updatedAt: 3 };
+
+    const graph = buildPrototypeFlowGraph([screenA, screenB, screenC, wirePrimary, wireSecondary]);
+    expect(graph.startScreenId).toBe('ui-login');
+    expect(resolveNextPrototypeTarget('ui-login', 'primary-cta', [screenA, screenB, screenC, wirePrimary, wireSecondary])?.id).toBe('ui-dash');
+    expect(resolveNextPrototypeTarget('ui-login', 'secondary-cta', [screenA, screenB, screenC, wirePrimary, wireSecondary])?.id).toBe('ui-price');
   });
 });
