@@ -270,7 +270,9 @@ export function isConnectableElement(el: CanvasElement): boolean {
     (el.type === 'shape' && el.shape !== 'arrow') ||
     el.type === 'widget' ||
     el.type === 'image' ||
-    el.type === 'ui-preview'
+    el.type === 'ui-preview' ||
+    el.type === 'agent-node' ||
+    el.type === 'frame'
   );
 }
 

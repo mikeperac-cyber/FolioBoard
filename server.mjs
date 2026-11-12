@@ -2,6 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import dns from 'node:dns';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
 
@@ -37,6 +38,116 @@ function readJsonBody(req) {
     });
     req.on('error', () => resolve({}));
   });
+}
+
+function isBlockedIpAddress(ipRaw) {
+  const ip = String(ipRaw || '').toLowerCase().replace(/^\[|\]$/g, '').trim();
+  if (!ip) return true;
+  if (ip.includes(':')) {
+    if (
+      ip === '::1' ||
+      ip === '::' ||
+      ip === '0:0:0:0:0:0:0:1' ||
+      ip === '0:0:0:0:0:0:0:0' ||
+      ip.startsWith('fe80:') ||
+      ip.startsWith('fc') ||
+      ip.startsWith('fd')
+    ) {
+      return true;
+    }
+    if (ip.includes('ffff:')) {
+      const v4Part = ip.split('ffff:').pop() || '';
+      return isBlockedIpAddress(v4Part);
+    }
+    return false;
+  }
+  const m = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (!m) return false;
+  const [a, b, c, d] = m.slice(1, 5).map(Number);
+  if ([a, b, c, d].some((n) => Number.isNaN(n) || n < 0 || n > 255)) return true;
+  return (
+    a === 0 ||
+    a === 10 ||
+    a === 127 ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    a >= 224
+  );
+}
+
+function validatePublicUrlForImport(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
+    return { valid: false, reason: 'URL is required' };
+  }
+  let parsed;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    return { valid: false, reason: 'Malformed URL' };
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return { valid: false, reason: 'Only http:// and https:// URLs are allowed' };
+  }
+  if (parsed.username || parsed.password) {
+    return { valid: false, reason: 'Embedded credentials are not allowed' };
+  }
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').trim();
+  if (
+    !host ||
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host.endsWith('.lan') ||
+    /^\d+$/.test(host) ||
+    /^0x[0-9a-f]+$/i.test(host) ||
+    (!host.includes(':') && !host.includes('.')) ||
+    isBlockedIpAddress(host)
+  ) {
+    return { valid: false, reason: 'Target host is blocked by SSRF policy' };
+  }
+  return { valid: true, parsed };
+}
+
+function decodeHtmlText(raw) {
+  return String(raw || '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function parseHtmlMetadata(html, finalUrl) {
+  const cleaned = html
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ');
+  const titleMatch = cleaned.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  const title = titleMatch ? decodeHtmlText(titleMatch[1]).slice(0, 90) : finalUrl;
+
+  const headings = [];
+  const headingRe = /<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/gi;
+  let hm;
+  while ((hm = headingRe.exec(cleaned)) !== null && headings.length < 6) {
+    const txt = decodeHtmlText(hm[1]).slice(0, 90);
+    if (txt && !headings.includes(txt)) headings.push(txt);
+  }
+
+  const ctas = [];
+  const ctaRe = /<(?:button|a)\b[^>]*>([\s\S]*?)<\/(?:button|a)>/gi;
+  let cm;
+  while ((cm = ctaRe.exec(cleaned)) !== null && ctas.length < 6) {
+    const txt = decodeHtmlText(cm[1]).slice(0, 44);
+    if (txt && txt.length >= 2 && !ctas.includes(txt)) ctas.push(txt);
+  }
+
+  return { url: finalUrl, title, headings, ctas };
 }
 
 const server = http.createServer(async (req, res) => {
@@ -97,6 +208,76 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ text, creditsRemaining: session.creditsRemaining }));
     return;
+  }
+
+  if (req.method === 'POST' && urlPath === '/api/import/url') {
+    const body = await readJsonBody(req);
+    let currentUrl = String(body.url || '').trim();
+    const initialCheck = validatePublicUrlForImport(currentUrl);
+    if (!initialCheck.valid || !initialCheck.parsed) {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: initialCheck.reason || 'Blocked URL' }));
+      return;
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    try {
+      let response = null;
+      for (let hop = 0; hop <= 3; hop++) {
+        const check = validatePublicUrlForImport(currentUrl);
+        if (!check.valid || !check.parsed) {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: check.reason || 'Blocked redirect target' }));
+          return;
+        }
+        const hostNoBrackets = check.parsed.hostname.replace(/^\[|\]$/g, '');
+        const resolved = await dns.promises.lookup(hostNoBrackets, { all: true });
+        if (
+          resolved.length === 0 ||
+          resolved.some((entry) => isBlockedIpAddress(entry.address))
+        ) {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: 'Resolved IP address is blocked by SSRF policy' }));
+          return;
+        }
+
+        response = await fetch(check.parsed.toString(), {
+          method: 'GET',
+          redirect: 'manual',
+          signal: controller.signal,
+          headers: {
+            'User-Agent': 'AtelierStudioImporter/3.0',
+            Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5',
+          },
+        });
+
+        if ([301, 302, 303, 307, 308].includes(response.status)) {
+          const loc = response.headers.get('location');
+          if (!loc) break;
+          currentUrl = new URL(loc, check.parsed).toString();
+          continue;
+        }
+        break;
+      }
+
+      if (!response || !response.ok) {
+        res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: 'Upstream URL returned a non-OK response' }));
+        return;
+      }
+
+      const html = (await response.text()).slice(0, 256000);
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(parseHtmlMetadata(html, currentUrl)));
+      return;
+    } catch {
+      res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: 'Unable to fetch public URL within timeout' }));
+      return;
+    } finally {
+      clearTimeout(timeout);
+    }
   }
 
   let filePath = path.join(distDir, urlPath === '/' ? 'index.html' : urlPath);

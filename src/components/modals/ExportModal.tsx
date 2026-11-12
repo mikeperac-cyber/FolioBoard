@@ -7,9 +7,12 @@ import {
   Download,
   FileCode2,
   FileJson,
+  FileText,
   FolderOpen,
   FolderSync,
+  Globe,
   Image as ImageIcon,
+  Table2,
   Upload,
   X,
 } from 'lucide-react';
@@ -26,6 +29,13 @@ import {
   compileBoardToReactTailwindProject,
   parseReactJsxToCanvasElements,
 } from '../../services/codebaseSync';
+import {
+  convertUrlMetadataToCanvas,
+  extractSlidesFromPdfBytes,
+  generateMultiPagePdfBytes,
+  validatePublicImportUrl,
+} from '../../services/documentDeckEngine';
+import { csvToSwimlane } from '../../services/autoLayoutEngine';
 
 interface ExportModalProps {
   open: boolean;
@@ -54,8 +64,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const [copiedSvg, setCopiedSvg] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [selectedCodeFile, setSelectedCodeFile] = useState<string>('src/App.tsx');
+  const [importUrl, setImportUrl] = useState('');
+  const [busyUrl, setBusyUrl] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const jsxInputRef = useRef<HTMLInputElement | null>(null);
+  const pdfInputRef = useRef<HTMLInputElement | null>(null);
+  const csvInputRef = useRef<HTMLInputElement | null>(null);
 
   const safeSlug =
     boardTitle
@@ -159,6 +173,88 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     triggerBrowserDownload(`${safeSlug}.atelier`, url);
     setTimeout(() => URL.revokeObjectURL(url), 2500);
     onNotify(`Saved ${safeSlug}.atelier project file`);
+  };
+
+  const handleExportPdfDeck = () => {
+    const pdfBytes = generateMultiPagePdfBytes(boardTitle, elements);
+    const blob = new Blob([pdfBytes.buffer as ArrayBuffer], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    triggerBrowserDownload(`${safeSlug}-deck.pdf`, url);
+    setTimeout(() => URL.revokeObjectURL(url), 2500);
+    const slideCount = Math.max(1, elements.filter((e) => e.type === 'frame').length);
+    onNotify(`Exported ${slideCount}-page PDF-1.4 slide deck`);
+  };
+
+  const handleImportPdfDeck = async (file: File) => {
+    setErrorMsg(null);
+    const buf = new Uint8Array(await file.arrayBuffer());
+    const maxZ = elements.reduce((m, e) => Math.max(m, e.zIndex), 0) + 1;
+    const imported = extractSlidesFromPdfBytes(buf, file.name, { x: 140, y: 140 }, maxZ);
+    if (onAppendElements) onAppendElements(imported);
+    else onImportAtelierBoard(boardTitle, [...elements, ...imported]);
+    onNotify(
+      `Imported ${imported.filter((e) => e.type === 'frame').length} slide frame(s) from ${file.name}`
+    );
+    onClose();
+  };
+
+  const handleImportCsvSwimlane = async (file: File) => {
+    setErrorMsg(null);
+    const csvText = await file.text();
+    const maxZ = elements.reduce((m, e) => Math.max(m, e.zIndex), 0) + 1;
+    const { lane, cards } = csvToSwimlane(csvText, { x: 160, y: 160 }, maxZ);
+    const batch = [lane, ...cards];
+    if (onAppendElements) onAppendElements(batch);
+    else onImportAtelierBoard(boardTitle, [...elements, ...batch]);
+    onNotify(`Imported CSV Swimlane (${lane.columns.length} cols, ${cards.length} cards)`);
+    onClose();
+  };
+
+  const handleImportPublicUrl = async () => {
+    setErrorMsg(null);
+    const check = validatePublicImportUrl(importUrl);
+    if (!check.valid) {
+      setErrorMsg(check.reason || 'Blocked URL');
+      return;
+    }
+    setBusyUrl(true);
+    try {
+      let meta = {
+        url: importUrl.trim(),
+        title: new URL(importUrl.trim()).hostname,
+        headings: [new URL(importUrl.trim()).pathname || 'Landing Experience'],
+        ctas: ['Explore', 'Get Started'],
+      };
+      try {
+        const resp = await fetch('/api/import/url', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: importUrl.trim() }),
+        });
+        if (resp.ok) {
+          const json = await resp.json();
+          if (json && typeof json.url === 'string') meta = json;
+        } else {
+          const errJson = await resp.json().catch(() => ({}));
+          if (resp.status === 400 && errJson?.error) {
+            setErrorMsg(errJson.error);
+            return;
+          }
+        }
+      } catch {
+        // Offline / desktop standalone fallback uses parsed public URL structure
+      }
+
+      const maxZ = elements.reduce((m, e) => Math.max(m, e.zIndex), 0) + 1;
+      const spawned = convertUrlMetadataToCanvas(meta, { x: 150, y: 150 }, maxZ);
+      if (onAppendElements) onAppendElements(spawned);
+      else onImportAtelierBoard(boardTitle, [...elements, ...spawned]);
+      setImportUrl('');
+      onNotify(`Imported live URL card & headings from ${meta.title}`);
+      onClose();
+    } finally {
+      setBusyUrl(false);
+    }
   };
 
   const handleOpenProjectFile = async (file: File) => {
@@ -340,6 +436,106 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               {errorMsg && (
                 <div className="text-xs text-rose-500 font-medium px-1">{errorMsg}</div>
               )}
+
+              {/* Multi-Page PDF Deck Export + PDF / CSV / Live Public URL Importer */}
+              <div
+                className={`p-4 rounded-2xl border space-y-3 ${
+                  darkMode ? 'bg-zinc-950/70 border-zinc-800' : 'bg-sky-50/40 border-sky-200/80'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 rounded-xl bg-sky-500/15 text-sky-500 flex items-center justify-center">
+                      <FileText className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold">
+                        Multi-Page PDF Slide Deck & Document / URL Importer
+                      </div>
+                      <p className="text-[11px] text-zinc-500">
+                        Export Section Frames as landscape PDF-1.4 slides, or import PDFs, CSVs & live URLs
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={handleExportPdfDeck}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Export PDF Deck
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => pdfInputRef.current?.click()}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-zinc-500/30 hover:bg-zinc-500/10 text-xs font-semibold"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      Import .pdf
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => csvInputRef.current?.click()}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-zinc-500/30 hover:bg-zinc-500/10 text-xs font-semibold"
+                    >
+                      <Table2 className="w-3.5 h-3.5" />
+                      Import .csv
+                    </button>
+                    <input
+                      ref={pdfInputRef}
+                      type="file"
+                      accept=".pdf,application/pdf"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) handleImportPdfDeck(f);
+                        e.target.value = '';
+                      }}
+                    />
+                    <input
+                      ref={csvInputRef}
+                      type="file"
+                      accept=".csv,text/csv"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) handleImportCsvSwimlane(f);
+                        e.target.value = '';
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <Globe className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="url"
+                      value={importUrl}
+                      onChange={(e) => setImportUrl(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleImportPublicUrl();
+                      }}
+                      placeholder="https://stripe.com/docs — import live page headings & CTAs…"
+                      className={`w-full pl-8 pr-3 py-1.5 rounded-xl border text-xs outline-none ${
+                        darkMode
+                          ? 'bg-zinc-900 border-zinc-700 text-zinc-100'
+                          : 'bg-white border-zinc-200 text-zinc-900'
+                      }`}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busyUrl || !importUrl.trim()}
+                    onClick={handleImportPublicUrl}
+                    className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-xs font-semibold shrink-0"
+                  >
+                    {busyUrl ? 'Importing…' : 'Import URL'}
+                  </button>
+                </div>
+              </div>
 
               {/* 2-Way React + Tailwind Codebase & Design-System Sync */}
               <div

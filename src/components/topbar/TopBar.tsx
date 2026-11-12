@@ -3,8 +3,11 @@ import {
   Check,
   Cpu,
   Download,
+  History,
+  LayoutGrid,
   LayoutTemplate,
   Link2,
+  Play,
   Presentation,
   ShieldCheck,
   SlidersHorizontal,
@@ -19,10 +22,13 @@ import type { AIAuthSession, RemotePeer, UserProfile } from '../../types/whitebo
 import { DESIGN_PALETTE } from '../../data/settingsRegistry';
 import { BOARD_TEMPLATES } from '../../data/templates';
 import { AI_PROVIDERS } from '../../data/aiProviders';
+import { VoiceHuddleBar } from './VoiceHuddleBar';
 
 interface TopBarProps {
   boardTitle: string;
   onChangeBoardTitle: (title: string) => void;
+  workspaceBoardCount: number;
+  onOpenWorkspace: () => void;
   roomId: string;
   connectionStatus: 'connected' | 'local-tab-sync' | 'connecting';
   profile: UserProfile;
@@ -35,6 +41,16 @@ interface TopBarProps {
   frameCount: number;
   isPresenting: boolean;
   onTogglePresentation: () => void;
+  onOpenPrototypePlayer: () => void;
+  isTimelineOpen: boolean;
+  onToggleTimeline: () => void;
+  inHuddle: boolean;
+  huddleMuted: boolean;
+  huddlePeerCount: number;
+  onVoiceTranscript: (transcript: string) => void;
+  onJoinHuddle: () => void;
+  onLeaveHuddle: () => void;
+  onToggleHuddleMute: () => void;
   activeSettingsCount: number;
   isAICopilotOpen: boolean;
   onToggleAICopilot: () => void;
@@ -55,6 +71,8 @@ interface TopBarProps {
 export const TopBar: React.FC<TopBarProps> = ({
   boardTitle,
   onChangeBoardTitle,
+  workspaceBoardCount,
+  onOpenWorkspace,
   roomId,
   connectionStatus,
   profile,
@@ -67,6 +85,16 @@ export const TopBar: React.FC<TopBarProps> = ({
   frameCount,
   isPresenting,
   onTogglePresentation,
+  onOpenPrototypePlayer,
+  isTimelineOpen,
+  onToggleTimeline,
+  inHuddle,
+  huddleMuted,
+  huddlePeerCount,
+  onVoiceTranscript,
+  onJoinHuddle,
+  onLeaveHuddle,
+  onToggleHuddleMute,
   activeSettingsCount,
   isAICopilotOpen,
   onToggleAICopilot,
@@ -110,7 +138,20 @@ export const TopBar: React.FC<TopBarProps> = ({
     <header className="fixed top-3.5 inset-x-4 z-40 pointer-events-none flex items-center justify-between gap-3 flex-wrap">
       {/* Left Brand + Board + AI Copilot + Templates + Sign-In/Keys + Present + Export Island */}
       <div className={islandCls}>
-        <div className="flex items-center gap-2 pl-1 pr-2.5 border-r border-zinc-500/15">
+        <button
+          type="button"
+          onClick={onOpenWorkspace}
+          title="Multi-Board Workspace, Folders & Named Snapshots"
+          className={`px-2 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition ${btnCls}`}
+        >
+          <LayoutGrid className="w-3.5 h-3.5 text-indigo-500" />
+          <span className="hidden xl:inline">Workspace</span>
+          <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-indigo-500/12 text-indigo-500">
+            {workspaceBoardCount}
+          </span>
+        </button>
+
+        <div className="flex items-center gap-2 pl-1 pr-2.5 border-l border-r border-zinc-500/15">
           <div className="w-7 h-7 rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 flex items-center justify-center text-white shadow-xs">
             <Sparkles className="w-3.5 h-3.5" />
           </div>
@@ -119,7 +160,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             value={boardTitle}
             onChange={(e) => onChangeBoardTitle(e.target.value)}
             aria-label="Board title"
-            className="text-xs font-semibold tracking-tight bg-transparent outline-none w-28 sm:w-40 truncate focus:underline"
+            className="text-xs font-semibold tracking-tight bg-transparent outline-none w-28 sm:w-36 truncate focus:underline"
           />
         </div>
 
@@ -212,11 +253,35 @@ export const TopBar: React.FC<TopBarProps> = ({
           )}
         </button>
 
+        {/* Interactive Multi-Screen Prototype Player */}
+        <button
+          type="button"
+          onClick={onOpenPrototypePlayer}
+          title="Play Interactive Multi-Screen Prototype"
+          className={`px-2.5 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 transition ${btnCls}`}
+        >
+          <Play className="w-3.5 h-3.5 text-fuchsia-500" />
+          <span className="hidden lg:inline">Prototype</span>
+        </button>
+
+        {/* Time-Travel Replay & Visual Branching */}
+        <button
+          type="button"
+          onClick={onToggleTimeline}
+          title="Time-Travel Replay Scrubber & Visual Canvas Branching"
+          className={`px-2.5 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 transition ${
+            isTimelineOpen ? 'bg-indigo-600 text-white shadow-xs' : btnCls
+          }`}
+        >
+          <History className={`w-3.5 h-3.5 ${isTimelineOpen ? 'text-white' : 'text-amber-500'}`} />
+          <span className="hidden xl:inline">Replay</span>
+        </button>
+
         {/* Export Studio */}
         <button
           type="button"
           onClick={onOpenExportModal}
-          title="Export PNG / SVG / .atelier Project File"
+          title="Export PNG / SVG / PDF Deck / React Code / .atelier"
           className={`px-2.5 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 transition ${btnCls}`}
         >
           <Download className="w-3.5 h-3.5 text-sky-500" />
@@ -224,8 +289,20 @@ export const TopBar: React.FC<TopBarProps> = ({
         </button>
       </div>
 
-      {/* Right Collaboration + Zoom + Settings Island */}
-      <div className="flex items-center gap-2 pointer-events-none">
+      {/* Right Collaboration + Voice/Huddle + Zoom + Settings Island */}
+      <div className="flex items-center gap-2 pointer-events-none flex-wrap">
+        <div className={islandCls}>
+          <VoiceHuddleBar
+            darkMode={darkMode}
+            inHuddle={inHuddle}
+            muted={huddleMuted}
+            huddlePeerCount={huddlePeerCount}
+            onVoiceTranscript={onVoiceTranscript}
+            onJoinHuddle={onJoinHuddle}
+            onLeaveHuddle={onLeaveHuddle}
+            onToggleMute={onToggleHuddleMute}
+          />
+        </div>
         {/* Zoom Pill */}
         <div className={`${islandCls} hidden sm:flex`}>
           <button

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { AppWindow, GitBranch, Lock, Plus, Unlock } from 'lucide-react';
+import { AppWindow, GitBranch, Lock, MousePointerClick, Plus, ScanSearch, Unlock } from 'lucide-react';
 import type {
+  AgentNodeElement,
   AIAuthSession,
   AIProviderId,
   AIProvidersVault,
@@ -9,6 +10,7 @@ import type {
   AnchorSide,
   AlignmentGuide,
   CanvasElement,
+  CommentPinElement,
   ConnectorElement,
   FeatureSettings,
   FrameElement,
@@ -18,6 +20,7 @@ import type {
   ShapeElement,
   ShapeKind,
   StickyElement,
+  SwimlaneElement,
   ToolType,
   UserProfile,
   Viewport,
@@ -42,6 +45,12 @@ import {
 } from '../../utils/geometry';
 import { DesignerWidgetCard } from '../widgets/DesignerWidgetCard';
 import { UIPreviewCard } from './UIPreviewCard';
+import { AgentNodeCard } from './AgentNodeCard';
+import { SwimlaneCard } from './SwimlaneCard';
+import { CommentPinMarker } from './CommentPinMarker';
+import { createCommentPin } from '../../services/commentThreads';
+import { reflowCardsIntoSwimlane, swimlaneToCsv } from '../../services/autoLayoutEngine';
+import { triggerBrowserDownload } from '../../utils/exportBoard';
 
 type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 
@@ -70,6 +79,8 @@ interface CanvasStageProps {
   onDeleteIds: (ids: string[]) => void;
   onAIBranchElement: (elementId: string) => void;
   onAISketchToUIElement: (elementId: string) => void;
+  onDecompileImage: (imageId: string) => void;
+  onRunAgentChain: (agentNodeId: string) => void;
   onDropFiles: (files: FileList | File[], worldPt: { x: number; y: number }) => void;
   onNotify: (msg: string) => void;
   activeProviderId: AIProviderId;
@@ -118,6 +129,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   onDeleteIds,
   onAIBranchElement,
   onAISketchToUIElement,
+  onDecompileImage,
+  onRunAgentChain,
   onDropFiles,
   onNotify,
   activeProviderId,
@@ -318,6 +331,84 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     if (activeTool === 'eraser') {
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       gestureRef.current = { kind: 'erase' };
+      return;
+    }
+
+    if (activeTool === 'agent') {
+      const sx = snapValue(world.x - 150, settings.snapToGrid);
+      const sy = snapValue(world.y - 120, settings.snapToGrid);
+      const node: AgentNodeElement = {
+        id: `agent-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        type: 'agent-node',
+        x: sx,
+        y: sy,
+        width: 300,
+        height: 245,
+        color: activeColor === '#18181b' ? '#6366f1' : activeColor,
+        roleTitle: 'Research Synthesizer',
+        providerId: activeProviderId,
+        model: aiVault[activeProviderId]?.model || 'gpt-4o-mini',
+        systemInstruction: 'Synthesize upstream canvas notes into crisp product insights.',
+        promptTemplate: 'Analyze connected notes and propose concrete UX improvements.',
+        outputMode: 'markdown',
+        status: 'idle',
+        zIndex: maxZ + 1,
+        updatedAt: Date.now(),
+      };
+      onCommitElements([...elements, node], [node]);
+      onSelectIds([node.id]);
+      if (settings.autoToolReset) onSelectTool('select');
+      onNotify('Added AI Agent Pipeline Node — wire notes into it and click Run Chain!');
+      return;
+    }
+
+    if (activeTool === 'swimlane') {
+      const sx = snapValue(world.x - 390, settings.snapToGrid);
+      const sy = snapValue(world.y - 210, settings.snapToGrid);
+      const lane: SwimlaneElement = {
+        id: `lane-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        type: 'swimlane',
+        kind: 'kanban',
+        title: 'Sprint Swimlane',
+        columns: ['Todo', 'In Progress', 'Done'],
+        x: sx,
+        y: sy,
+        width: 780,
+        height: 430,
+        color: activeColor === '#18181b' ? '#6366f1' : activeColor,
+        zIndex: 1,
+        updatedAt: Date.now(),
+      };
+      onCommitElements([...elements, lane], [lane]);
+      onSelectIds([lane.id]);
+      if (settings.autoToolReset) onSelectTool('select');
+      onNotify('Added Smart Kanban Swimlane — drag stickies inside to auto-snap!');
+      return;
+    }
+
+    if (activeTool === 'comment') {
+      const hitTarget = [...visibleNodeElements]
+        .reverse()
+        .find(
+          (el) =>
+            el.type !== 'comment-pin' &&
+            world.x >= el.x &&
+            world.x <= el.x + el.width &&
+            world.y >= el.y &&
+            world.y <= el.y + el.height
+        );
+      const pin: CommentPinElement = createCommentPin({
+        x: Math.round(world.x - 18),
+        y: Math.round(world.y - 18),
+        author: profile.name,
+        color: profile.color,
+        text: 'New comment…',
+        targetElementId: hitTarget?.id,
+        zIndex: maxZ + 2,
+      });
+      onCommitElements([...elements, pin], [pin]);
+      onSelectIds([pin.id]);
+      onSelectTool('select');
       return;
     }
 
@@ -949,8 +1040,36 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     }
 
     if (g.kind === 'drag-selection' && g.hasMoved) {
-      const movedItems = elements.filter((el) => g.initialSnapshots.has(el.id));
-      onCommitElements(elements, movedItems);
+      let finalElements = elements;
+      const changedMap = new Map<string, CanvasElement>();
+      for (const el of elements) {
+        if (g.initialSnapshots.has(el.id)) changedMap.set(el.id, el);
+      }
+
+      // Auto-reflow any Kanban swimlane that contains a newly moved card
+      const kanbanLanes = finalElements.filter(
+        (el): el is SwimlaneElement => el.type === 'swimlane' && el.kind === 'kanban'
+      );
+      for (const lane of kanbanLanes) {
+        const movedInsideLane = Array.from(changedMap.values()).some((m) => {
+          if (m.id === lane.id || m.type === 'swimlane' || m.type === 'frame' || m.type === 'connector') {
+            return false;
+          }
+          const cx = m.x + m.width / 2;
+          const cy = m.y + m.height / 2;
+          return cx >= lane.x && cx <= lane.x + lane.width && cy >= lane.y && cy <= lane.y + lane.height;
+        });
+        if (movedInsideLane) {
+          const { updatedCards } = reflowCardsIntoSwimlane(lane, finalElements);
+          if (updatedCards.length > 0) {
+            const byId = new Map(updatedCards.map((c) => [c.id, c]));
+            finalElements = finalElements.map((item) => byId.get(item.id) || item);
+            for (const c of updatedCards) changedMap.set(c.id, c);
+          }
+        }
+      }
+
+      onCommitElements(finalElements, Array.from(changedMap.values()));
       return;
     }
 
@@ -1121,16 +1240,16 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   />
                 </g>
 
-                {/* Inline Connector Label Pill (double-click curve to add/edit!) */}
-                {(conn.label || editingId === conn.id || isSelected) && (
+                {/* Inline Connector Label Pill & Prototype Hotspot Trigger */}
+                {(conn.label || conn.hotspotTrigger || editingId === conn.id || isSelected) && (
                   <foreignObject
-                    x={curve.mid.x - 68}
-                    y={curve.mid.y - 14}
-                    width={136}
-                    height={28}
+                    x={curve.mid.x - 95}
+                    y={curve.mid.y - 15}
+                    width={190}
+                    height={30}
                     className="overflow-visible pointer-events-auto"
                   >
-                    <div className="flex items-center justify-center">
+                    <div className="flex items-center justify-center gap-1">
                       {editingId === conn.id ? (
                         <input
                           autoFocus
@@ -1173,7 +1292,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         >
                           {conn.label}
                         </span>
-                      ) : (
+                      ) : isSelected ? (
                         <button
                           type="button"
                           onPointerDown={(e) => e.stopPropagation()}
@@ -1184,6 +1303,33 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                           className="px-2 py-0.5 rounded-full text-[9px] font-semibold bg-indigo-600 text-white shadow-xs hover:bg-indigo-500"
                         >
                           + Label
+                        </button>
+                      ) : null}
+
+                      {(isSelected || conn.hotspotTrigger) && (
+                        <button
+                          type="button"
+                          title="Cycle Prototype Hotspot Trigger (click → primary-cta → secondary-cta)"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const order: Array<'click' | 'primary-cta' | 'secondary-cta'> = [
+                              'click',
+                              'primary-cta',
+                              'secondary-cta',
+                            ];
+                            const cur = conn.hotspotTrigger || 'click';
+                            const nextTrig = order[(order.indexOf(cur) + 1) % order.length];
+                            updateSingleElement(conn.id, (prev) =>
+                              prev.type === 'connector'
+                                ? { ...prev, hotspotTrigger: nextTrig, updatedAt: Date.now() }
+                                : prev
+                            );
+                          }}
+                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-mono font-semibold bg-fuchsia-600 text-white shadow-xs hover:bg-fuchsia-500 whitespace-nowrap"
+                        >
+                          <MousePointerClick className="w-2.5 h-2.5" />
+                          {conn.hotspotTrigger || 'click'}
                         </button>
                       )}
                     </div>
@@ -1282,7 +1428,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 top: el.y,
                 width: el.width,
                 height: el.height,
-                zIndex: el.type === 'frame' ? 1 : el.zIndex + 10,
+                zIndex:
+                  el.type === 'frame'
+                    ? 1
+                    : el.type === 'swimlane'
+                    ? 2
+                    : el.type === 'comment-pin'
+                    ? el.zIndex + 60
+                    : el.zIndex + 10,
                 transform:
                   settings.sketchyHandDrawn && el.type === 'sticky'
                     ? `rotate(${((el.id.charCodeAt(el.id.length - 1) % 5) - 2) * 0.7}deg)`
@@ -1710,6 +1863,107 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 </div>
               )}
 
+              {/* 7. Chained AI Agent Pipeline Node */}
+              {el.type === 'agent-node' && (
+                <div
+                  className={`w-full h-full rounded-2xl ${
+                    settings.dropShadows
+                      ? 'shadow-[0_18px_38px_-10px_rgba(15,23,42,0.22)]'
+                      : ''
+                  }`}
+                >
+                  <AgentNodeCard
+                    element={el}
+                    darkMode={settings.darkMode}
+                    onChange={(patch) =>
+                      updateSingleElement(el.id, (prev) =>
+                        prev.type === 'agent-node'
+                          ? { ...prev, ...patch, updatedAt: Date.now() }
+                          : prev
+                      )
+                    }
+                    onRunChain={() => onRunAgentChain(el.id)}
+                  />
+                </div>
+              )}
+
+              {/* 8. Smart Kanban Swimlane / Data Table */}
+              {el.type === 'swimlane' && (
+                <div
+                  className={`w-full h-full rounded-2xl ${
+                    settings.dropShadows
+                      ? 'shadow-[0_14px_32px_-10px_rgba(15,23,42,0.16)]'
+                      : ''
+                  }`}
+                >
+                  <SwimlaneCard
+                    element={el}
+                    darkMode={settings.darkMode}
+                    onChange={(patch) =>
+                      updateSingleElement(el.id, (prev) =>
+                        prev.type === 'swimlane'
+                          ? { ...prev, ...patch, updatedAt: Date.now() }
+                          : prev
+                      )
+                    }
+                    onAddKanbanCard={(colIdx) => {
+                      const colCount = Math.max(1, el.columns.length);
+                      const colW = (el.width - 32) / colCount;
+                      const card: StickyElement = {
+                        id: `sticky-lane-${Date.now()}`,
+                        type: 'sticky',
+                        x: Math.round(el.x + 20 + colIdx * colW),
+                        y: Math.round(el.y + 92),
+                        width: Math.max(150, Math.round(colW - 20)),
+                        height: 135,
+                        color: colIdx % 2 === 0 ? '#fde047' : '#93c5fd',
+                        text: `New ${el.columns[colIdx] || 'Task'} card`,
+                        author: profile.name,
+                        zIndex: maxZ + 1,
+                        updatedAt: Date.now(),
+                      };
+                      const seeded = [...elements, card];
+                      const { updatedCards } = reflowCardsIntoSwimlane(el, seeded);
+                      const byId = new Map(updatedCards.map((c) => [c.id, c]));
+                      const finalList = seeded.map((item) => byId.get(item.id) || item);
+                      onCommitElements(finalList, updatedCards.length > 0 ? updatedCards : [card]);
+                    }}
+                    onReflowCards={() => {
+                      const { updatedCards } = reflowCardsIntoSwimlane(el, elements);
+                      if (updatedCards.length > 0) {
+                        const byId = new Map(updatedCards.map((c) => [c.id, c]));
+                        onCommitElements(
+                          elements.map((item) => byId.get(item.id) || item),
+                          updatedCards
+                        );
+                        onNotify(`Reflowed ${updatedCards.length} card(s) into "${el.title}"`);
+                      } else {
+                        onNotify('Drag sticky notes into this swimlane to reflow columns');
+                      }
+                    }}
+                    onExportCsv={() => {
+                      const csv = swimlaneToCsv(el, elements);
+                      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+                      const url = URL.createObjectURL(blob);
+                      triggerBrowserDownload(`${el.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'swimlane'}.csv`, url);
+                      setTimeout(() => URL.revokeObjectURL(url), 2000);
+                      onNotify(`Exported "${el.title}" as CSV`);
+                    }}
+                  />
+                </div>
+              )}
+
+              {/* 9. Spatial Pin Comment, @Mentions, Emoji Stamps & Voice Notes */}
+              {el.type === 'comment-pin' && (
+                <CommentPinMarker
+                  element={el}
+                  darkMode={settings.darkMode}
+                  currentAuthor={profile.name}
+                  currentColor={profile.color}
+                  onUpdate={(nextPin) => updateSingleElement(el.id, () => nextPin)}
+                />
+              )}
+
               {/* Magnetic Snap Target Ring */}
               {isSnapTarget && (
                 <div className="absolute -inset-2 rounded-2xl border-2 border-emerald-500 bg-emerald-500/5 pointer-events-none animate-pulse" />
@@ -1742,6 +1996,35 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     </button>
                   );
                 })}
+
+              {/* Floating Quick AI Action Pill above single selected Image */}
+              {isSelected &&
+                selectedIds.length === 1 &&
+                el.type === 'image' && (
+                  <div
+                    onPointerDown={(ev) => ev.stopPropagation()}
+                    className={`pointer-events-auto absolute -top-10 left-1/2 -translate-x-1/2 px-2 py-1 rounded-full border shadow-md flex items-center gap-1.5 whitespace-nowrap z-40 ${
+                      settings.darkMode
+                        ? 'bg-zinc-900 border-zinc-700 text-zinc-100'
+                        : 'bg-white border-zinc-200 text-zinc-800'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onDecompileImage(el.id)}
+                      className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:opacity-95 text-white text-[10px] font-semibold flex items-center gap-1"
+                    >
+                      <ScanSearch className="w-3 h-3" /> Decompile → Editable Nodes
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onAISketchToUIElement(el.id)}
+                      className="px-2 py-0.5 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:opacity-95 text-white text-[10px] font-semibold flex items-center gap-1"
+                    >
+                      <AppWindow className="w-3 h-3" /> Sketch → UI
+                    </button>
+                  </div>
+                )}
 
               {/* Floating Quick AI Action Pill above single selected Sticky/Shape */}
               {isSelected &&
@@ -1789,7 +2072,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               )}
 
               {/* Selection Frame & 8-Way Resize Handles */}
-              {isSelected && (
+              {isSelected && el.type !== 'comment-pin' && (
                 <div className="absolute -inset-1.5 rounded-2xl border-[1.5px] border-indigo-500 pointer-events-none">
                   {(['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as ResizeHandle[]).map(
                     (h) => {

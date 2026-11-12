@@ -13,7 +13,9 @@ import type {
   AIProviderId,
   AIProvidersVault,
   AIProviderUserConfig,
+  BoardSnapshot,
   BoardTemplate,
+  CanvasBranch,
   CanvasElement,
   ConnectorElement,
   FeatureSettingKey,
@@ -22,11 +24,14 @@ import type {
   ImageElement,
   RemotePeer,
   StickyElement,
+  TimelineKeyframe,
   ToolType,
   UserProfile,
   Viewport,
   WidgetElement,
   WidgetKind,
+  WorkspaceBoardMeta,
+  WorkspaceFolder,
 } from './types/whiteboard';
 import {
   DEFAULT_FEATURE_SETTINGS,
@@ -54,6 +59,33 @@ import { ExportModal } from './components/modals/ExportModal';
 import { ShareModal } from './components/modals/ShareModal';
 import { TemplatesModal } from './components/modals/TemplatesModal';
 import { AICopilotDrawer } from './components/modals/AICopilotDrawer';
+import { WorkspaceDrawer } from './components/modals/WorkspaceDrawer';
+import { PrototypePlayerModal } from './components/modals/PrototypePlayerModal';
+import { TimelineScrubberBar } from './components/canvas/TimelineScrubberBar';
+import {
+  createNamedSnapshot,
+  createWorkspaceFolder,
+  deleteWorkspaceBoard,
+  loadBoardElementsFromWorkspace,
+  loadWorkspaceIndex,
+  saveBoardToWorkspace,
+} from './services/workspaceStore';
+import {
+  forkCanvasBranch,
+  mergeCanvasBranch,
+  recordKeyframe,
+} from './services/timeTravel';
+import {
+  decompileImageToCanvasElements,
+  extractCanvasRegionsFromPixelGrid,
+} from './services/visionDecompiler';
+import { executeAgentPipeline } from './services/agentPipelineRunner';
+import { csvToSwimlane } from './services/autoLayoutEngine';
+import { extractSlidesFromPdfBytes } from './services/documentDeckEngine';
+import {
+  parseVoiceCanvasCommand,
+  RoomAudioHuddleManager,
+} from './services/voiceAndHuddle';
 
 const DESIGNER_NAMES = ['Alex', 'Maya', 'Kai', 'Elena', 'Julian', 'Sora', 'Nora', 'Leo'];
 
@@ -327,6 +359,35 @@ export function App() {
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [templatesModalOpen, setTemplatesModalOpen] = useState(false);
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
+  const [prototypeModalOpen, setPrototypeModalOpen] = useState(false);
+  const [timelineOpen, setTimelineOpen] = useState(false);
+
+  // Pillar 1: Multi-Board Workspace State
+  const [activeBoardId, setActiveBoardId] = useState<string>(() => `brd-${getRoomFromUrl()}`);
+  const [workspaceFolders, setWorkspaceFolders] = useState<WorkspaceFolder[]>(
+    () => loadWorkspaceIndex().folders
+  );
+  const [workspaceBoards, setWorkspaceBoards] = useState<WorkspaceBoardMeta[]>(
+    () => loadWorkspaceIndex().boards
+  );
+
+  // Pillar 2: Time-Travel Replay & Visual Canvas Branching State
+  const [keyframes, setKeyframes] = useState<TimelineKeyframe[]>(() =>
+    recordKeyframe([], elements, 'Initial session')
+  );
+  const [activeFrameIndex, setActiveFrameIndex] = useState<number>(0);
+  const [branches, setBranches] = useState<CanvasBranch[]>([]);
+  const [activeBranchId, setActiveBranchId] = useState<string>('main');
+  const [mainHeadElements, setMainHeadElements] = useState<CanvasElement[]>(elements);
+
+  // Pillar 8: Live Room Audio Huddle State
+  const [inHuddle, setInHuddle] = useState(false);
+  const [huddleMuted, setHuddleMuted] = useState(false);
+  const [huddlePeerStates, setHuddlePeerStates] = useState<
+    Record<string, { inHuddle: boolean; muted: boolean }>
+  >({});
+  const huddleManagerRef = useRef<RoomAudioHuddleManager | null>(null);
 
   const [followingPeerId, setFollowingPeerId] = useState<string | null>(null);
   const [isPresenting, setIsPresenting] = useState(false);
@@ -365,7 +426,29 @@ export function App() {
     try {
       localStorage.setItem(`atelier_board_v2_${roomId}`, JSON.stringify(elements));
     } catch {}
-  }, [elements, roomId, settings.autoSaveLocal]);
+    const timer = window.setTimeout(() => {
+      saveBoardToWorkspace(
+        { id: activeBoardId, roomId, title: boardTitle },
+        elements
+      );
+      const idx = loadWorkspaceIndex();
+      setWorkspaceFolders(idx.folders);
+      setWorkspaceBoards(idx.boards);
+    }, 320);
+    return () => window.clearTimeout(timer);
+  }, [elements, roomId, boardTitle, activeBoardId, settings.autoSaveLocal]);
+
+  useEffect(() => {
+    const mgr = new RoomAudioHuddleManager(
+      (targetPeerId, signal) => mpRef.current?.sendRtcSignal(targetPeerId, signal),
+      (joined, muted) => mpRef.current?.sendHuddleState(joined, muted)
+    );
+    huddleManagerRef.current = mgr;
+    return () => {
+      mgr.leave();
+      huddleManagerRef.current = null;
+    };
+  }, [roomId]);
 
   useEffect(() => {
     const client = new MultiplayerSessionClient(roomId, profile, {
@@ -412,6 +495,15 @@ export function App() {
       },
       onElementDelete: (ids) => {
         setElements((prev) => prev.filter((e) => !ids.includes(e.id)));
+      },
+      onRtcSignal: (fromPeerId, signal) => {
+        huddleManagerRef.current?.handleSignal(fromPeerId, signal);
+      },
+      onHuddleState: (peerId, joined, muted) => {
+        setHuddlePeerStates((prev) => ({
+          ...prev,
+          [peerId]: { inHuddle: joined, muted },
+        }));
       },
     });
 
@@ -495,10 +587,33 @@ export function App() {
   }, [followingPeerId, peersMap]);
 
   const commitElements = useCallback(
-    (next: CanvasElement[], syncUpserts?: CanvasElement[], replaceAllSync = false) => {
+    (
+      next: CanvasElement[],
+      syncUpserts?: CanvasElement[],
+      replaceAllSync = false,
+      actionLabel = 'Canvas edit'
+    ) => {
       setHistory((h) => [...h.slice(-49), elementsRef.current]);
       setRedoStack([]);
       setElements(next);
+
+      setKeyframes((prevKf) => {
+        const updatedKf = recordKeyframe(prevKf, next, actionLabel);
+        setActiveFrameIndex(Math.max(0, updatedKf.length - 1));
+        return updatedKf;
+      });
+
+      setActiveBranchId((curBranch) => {
+        if (curBranch === 'main') {
+          setMainHeadElements(next);
+        } else {
+          setBranches((prevB) =>
+            prevB.map((b) => (b.id === curBranch ? { ...b, headElements: next } : b))
+          );
+        }
+        return curBranch;
+      });
+
       if (replaceAllSync) {
         mpRef.current?.sendElementsBatch(next, true);
       } else if (syncUpserts && syncUpserts.length === 1) {
@@ -627,6 +742,47 @@ export function App() {
           showToast('Could not parse .atelier file');
           return;
         }
+      }
+
+      // Check for PDF Deck file
+      const pdfFile = list.find(
+        (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+      );
+      if (pdfFile) {
+        const bytes = new Uint8Array(await pdfFile.arrayBuffer());
+        const maxZ = elementsRef.current.reduce((m, e) => Math.max(m, e.zIndex), 0) + 1;
+        const imported = extractSlidesFromPdfBytes(bytes, pdfFile.name, anchor, maxZ);
+        commitElements(
+          [...elementsRef.current, ...imported],
+          imported,
+          false,
+          `Imported PDF ${pdfFile.name}`
+        );
+        setSelectedIds(imported.filter((e) => e.type === 'frame').map((e) => e.id));
+        showToast(
+          `Imported ${imported.filter((e) => e.type === 'frame').length} slide frame(s) from ${pdfFile.name}`
+        );
+        return;
+      }
+
+      // Check for CSV Swimlane file
+      const csvFile = list.find(
+        (f) => f.type === 'text/csv' || f.name.toLowerCase().endsWith('.csv')
+      );
+      if (csvFile) {
+        const csvText = await csvFile.text();
+        const maxZ = elementsRef.current.reduce((m, e) => Math.max(m, e.zIndex), 0) + 1;
+        const { lane, cards } = csvToSwimlane(csvText, anchor, maxZ);
+        const batch = [lane, ...cards];
+        commitElements(
+          [...elementsRef.current, ...batch],
+          batch,
+          false,
+          `Imported CSV ${csvFile.name}`
+        );
+        setSelectedIds([lane.id]);
+        showToast(`Imported CSV Swimlane (${lane.columns.length} columns)`);
+        return;
       }
 
       const imageFiles = list.filter((f) => f.type.startsWith('image/'));
@@ -847,6 +1003,167 @@ export function App() {
     ]
   );
 
+  // Pillar 3: 1-Click Vision Photo / Screenshot -> Editable Canvas Decompiler
+  const handleDecompileImage = useCallback(
+    async (imageId: string) => {
+      const imgEl = elementsRef.current.find(
+        (el): el is ImageElement => el.id === imageId && el.type === 'image'
+      );
+      if (!imgEl) return;
+
+      showToast('Vision Decompiler extracting editable canvas nodes…');
+      let pixelRegions;
+      try {
+        const domImg = new Image();
+        domImg.crossOrigin = 'anonymous';
+        await new Promise<void>((res, rej) => {
+          domImg.onload = () => res();
+          domImg.onerror = () => rej();
+          domImg.src = imgEl.src;
+        });
+        const sampleW = Math.min(160, Math.max(32, domImg.naturalWidth || 120));
+        const sampleH = Math.min(120, Math.max(24, domImg.naturalHeight || 90));
+        const offscreen = document.createElement('canvas');
+        offscreen.width = sampleW;
+        offscreen.height = sampleH;
+        const ctx = offscreen.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(domImg, 0, 0, sampleW, sampleH);
+          const imgData = ctx.getImageData(0, 0, sampleW, sampleH);
+          pixelRegions = extractCanvasRegionsFromPixelGrid(imgData.data, sampleW, sampleH);
+        }
+      } catch {
+        // Proceed with Vision LLM / heuristic decompile if canvas readback unavailable
+      }
+
+      const decompiled = await decompileImageToCanvasElements({
+        image: imgEl,
+        providerId: activeProviderId,
+        vault: aiVault,
+        authSession,
+        pixelRegions,
+      });
+
+      const shifted = decompiled.elements.map((el) =>
+        el.type === 'connector'
+          ? el
+          : { ...el, x: el.x + imgEl.width + 44 }
+      );
+      commitElements(
+        [...elementsRef.current, ...shifted],
+        shifted,
+        false,
+        `Decompiled ${imgEl.caption || 'image'}`
+      );
+      setSelectedIds(shifted.filter((e) => e.type !== 'connector').map((e) => e.id));
+      showToast(
+        `Decompiled into ${shifted.filter((e) => e.type !== 'connector').length} editable nodes!`
+      );
+    },
+    [activeProviderId, aiVault, authSession, commitElements, showToast]
+  );
+
+  // Pillar 4: Execute Chained AI Agent Pipeline on Canvas
+  const handleRunAgentChain = useCallback(
+    async (startNodeId: string) => {
+      liveMutateElements(
+        elementsRef.current.map((el) =>
+          el.id === startNodeId && el.type === 'agent-node'
+            ? { ...el, status: 'running', updatedAt: Date.now() }
+            : el
+        )
+      );
+      showToast('Running chained AI Agent pipeline…');
+
+      const res = await executeAgentPipeline(
+        startNodeId,
+        elementsRef.current,
+        aiVault,
+        authSession
+      );
+
+      const updatedById = new Map(res.updatedNodes.map((n) => [n.id, n]));
+      const merged = elementsRef.current.map((el) => updatedById.get(el.id) || el);
+      const finalElements = [...merged, ...res.spawnedOutputs];
+      commitElements(
+        finalElements,
+        [...res.updatedNodes, ...res.spawnedOutputs],
+        false,
+        'AI Agent Pipeline run'
+      );
+
+      if (res.hasCycle) {
+        showToast('Cycle detected in Agent Pipeline — loop halted safely');
+      } else {
+        showToast(
+          `Completed ${res.executedOrder.length} AI Agent node(s)${
+            res.spawnedOutputs.length > 0
+              ? ` · spawned ${res.spawnedOutputs.filter((s) => s.type !== 'connector').length} visuals`
+              : ''
+          }`
+        );
+      }
+    },
+    [aiVault, authSession, liveMutateElements, commitElements, showToast]
+  );
+
+  // Pillar 8: Voice-to-Canvas ("Speak to Draw") Dispatcher
+  const handleVoiceTranscript = useCallback(
+    async (transcript: string) => {
+      const parsed = parseVoiceCanvasCommand(transcript);
+      if (parsed.toolSwitch) {
+        setActiveTool(parsed.toolSwitch);
+        showToast(`Voice switched tool → ${parsed.toolSwitch}`);
+        return;
+      }
+
+      showToast(`Speak-to-Draw: "${parsed.cleanPrompt.slice(0, 40)}"…`);
+      const res = await runAIDesignAssistant({
+        intent: parsed.intent,
+        prompt: parsed.cleanPrompt,
+        elements: elementsRef.current,
+        selectedIds,
+        providerId: activeProviderId,
+        vault: aiVault,
+        authSession,
+        anchorWorld: getViewportCenterWorld(),
+        authorName: profile.name,
+      });
+
+      if (res.updatedElements && res.updatedElements.length > 0) {
+        const byId = new Map(res.updatedElements.map((u) => [u.id, u]));
+        const next = elementsRef.current.map((el) => byId.get(el.id) || el);
+        commitElements(next, res.updatedElements, false, `Voice: ${parsed.cleanPrompt}`);
+        showToast('Applied spoken layout command');
+        return;
+      }
+
+      if (res.spawnedElements && res.spawnedElements.length > 0) {
+        commitElements(
+          [...elementsRef.current, ...res.spawnedElements],
+          res.spawnedElements,
+          false,
+          `Voice: ${parsed.cleanPrompt}`
+        );
+        setSelectedIds(
+          res.spawnedElements.filter((s) => s.type !== 'connector').map((s) => s.id)
+        );
+        showToast('Drew spoken visual onto canvas!');
+      } else if (res.reply) {
+        showToast(res.reply.replace(/[*#`]/g, '').slice(0, 72));
+      }
+    },
+    [
+      selectedIds,
+      activeProviderId,
+      aiVault,
+      authSession,
+      getViewportCenterWorld,
+      profile.name,
+      commitElements,
+      showToast,
+    ]
+  );
   // 1-Click Multimodal Sketch -> Live UI Component Card
   const handleAISketchToUIFromElement = useCallback(
     async (targetId?: string) => {
@@ -1136,6 +1453,9 @@ export function App() {
         g: 'triangle',
         a: 'arrow',
         t: 'text',
+        n: 'agent',
+        b: 'swimlane',
+        q: 'comment',
       };
       const mapped = keyMap[e.key.toLowerCase()];
       if (mapped) {
@@ -1188,6 +1508,14 @@ export function App() {
   );
 
   const activeSlide = sortedFrames[presentSlideIndex] || sortedFrames[0];
+  const huddlePeerCount = useMemo(
+    () =>
+      (inHuddle ? 1 : 0) +
+      Object.entries(huddlePeerStates).filter(
+        ([pid, st]) => pid !== profile.peerId && st.inHuddle && peersMap[pid]
+      ).length,
+    [inHuddle, huddlePeerStates, profile.peerId, peersMap]
+  );
 
   return (
     <main className={settings.darkMode ? 'dark' : ''}>
@@ -1288,6 +1616,8 @@ export function App() {
       <TopBar
         boardTitle={boardTitle}
         onChangeBoardTitle={setBoardTitle}
+        workspaceBoardCount={Math.max(1, workspaceBoards.length)}
+        onOpenWorkspace={() => setWorkspaceOpen(true)}
         roomId={roomId}
         connectionStatus={connectionStatus}
         profile={profile}
@@ -1309,6 +1639,30 @@ export function App() {
         frameCount={sortedFrames.length}
         isPresenting={isPresenting}
         onTogglePresentation={handleTogglePresentation}
+        onOpenPrototypePlayer={() => setPrototypeModalOpen(true)}
+        isTimelineOpen={timelineOpen}
+        onToggleTimeline={() => setTimelineOpen((o) => !o)}
+        inHuddle={inHuddle}
+        huddleMuted={huddleMuted}
+        huddlePeerCount={huddlePeerCount}
+        onVoiceTranscript={handleVoiceTranscript}
+        onJoinHuddle={async () => {
+          const remoteIds = peersList.filter((p) => !p.isSimulated).map((p) => p.peerId);
+          await huddleManagerRef.current?.join(remoteIds);
+          setInHuddle(true);
+          setHuddleMuted(false);
+          showToast('Joined live Room Audio Huddle');
+        }}
+        onLeaveHuddle={() => {
+          huddleManagerRef.current?.leave();
+          setInHuddle(false);
+          setHuddleMuted(false);
+          showToast('Left Room Audio Huddle');
+        }}
+        onToggleHuddleMute={() => {
+          const nextMuted = huddleManagerRef.current?.toggleMute() ?? !huddleMuted;
+          setHuddleMuted(nextMuted);
+        }}
         activeSettingsCount={activeSettingsCount}
         isAICopilotOpen={aiCopilotOpen}
         onToggleAICopilot={() => setAiCopilotOpen((o) => !o)}
@@ -1383,6 +1737,8 @@ export function App() {
         onDeleteIds={deleteByIds}
         onAIBranchElement={(elId) => handleAIBranchFromElement(elId)}
         onAISketchToUIElement={(elId) => handleAISketchToUIFromElement(elId)}
+        onDecompileImage={handleDecompileImage}
+        onRunAgentChain={handleRunAgentChain}
         onDropFiles={(files, worldPt) => handleInsertFilesAtWorld(files, worldPt)}
         onNotify={showToast}
         activeProviderId={activeProviderId}
@@ -1534,10 +1890,171 @@ export function App() {
         reducedMotion={settings.reducedMotion}
         onImportAtelierBoard={(title, importedElements) => {
           setBoardTitle(title);
-          commitElements(importedElements, importedElements, true);
+          commitElements(importedElements, importedElements, true, `Loaded ${title}`);
           showToast(`Loaded "${title}"`);
         }}
+        onAppendElements={(spawned) => {
+          commitElements(
+            [...elementsRef.current, ...spawned],
+            spawned,
+            false,
+            'Imported items'
+          );
+          setSelectedIds(spawned.filter((s) => s.type !== 'connector').map((s) => s.id));
+        }}
         onNotify={showToast}
+      />
+
+      {/* Pillar 1: Multi-Board Workspace Home, Folders & Named Snapshots */}
+      <WorkspaceDrawer
+        open={workspaceOpen}
+        darkMode={settings.darkMode}
+        activeBoardId={activeBoardId}
+        folders={workspaceFolders}
+        boards={workspaceBoards}
+        currentElements={elements}
+        authorName={profile.name}
+        onClose={() => setWorkspaceOpen(false)}
+        onSelectBoard={(board) => {
+          const loaded = loadBoardElementsFromWorkspace(board.id) || buildStarterElements();
+          setActiveBoardId(board.id);
+          setBoardTitle(board.title);
+          handleSwitchRoom(board.roomId);
+          setHistory([]);
+          setRedoStack([]);
+          setBranches([]);
+          setActiveBranchId('main');
+          setMainHeadElements(loaded);
+          const initKf = recordKeyframe([], loaded, `Opened ${board.title}`);
+          setKeyframes(initKf);
+          setActiveFrameIndex(0);
+          setElements(loaded);
+          setWorkspaceOpen(false);
+          showToast(`Switched to "${board.title}"`);
+        }}
+        onCreateBoard={(title, folderId) => {
+          const slug =
+            title
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, '-')
+              .replace(/^-|-$/g, '')
+              .slice(0, 24) || 'board';
+          const newRoom = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
+          const newId = `brd-${newRoom}`;
+          const starter = buildStarterElements();
+          saveBoardToWorkspace({ id: newId, roomId: newRoom, title, folderId }, starter);
+          const idx = loadWorkspaceIndex();
+          setWorkspaceFolders(idx.folders);
+          setWorkspaceBoards(idx.boards);
+          setActiveBoardId(newId);
+          setBoardTitle(title);
+          handleSwitchRoom(newRoom);
+          setHistory([]);
+          setRedoStack([]);
+          setBranches([]);
+          setActiveBranchId('main');
+          setMainHeadElements(starter);
+          setKeyframes(recordKeyframe([], starter, `Created ${title}`));
+          setActiveFrameIndex(0);
+          setElements(starter);
+          setWorkspaceOpen(false);
+          showToast(`Created board "${title}"`);
+        }}
+        onCreateFolder={(name, color) => {
+          createWorkspaceFolder(name, color);
+          const idx = loadWorkspaceIndex();
+          setWorkspaceFolders(idx.folders);
+          setWorkspaceBoards(idx.boards);
+          showToast(`Created folder "${name}"`);
+        }}
+        onDeleteBoard={(boardId) => {
+          deleteWorkspaceBoard(boardId);
+          const idx = loadWorkspaceIndex();
+          setWorkspaceFolders(idx.folders);
+          setWorkspaceBoards(idx.boards);
+          showToast('Removed board from workspace');
+        }}
+        onSaveSnapshot={(label) => {
+          saveBoardToWorkspace(
+            { id: activeBoardId, roomId, title: boardTitle },
+            elementsRef.current
+          );
+          createNamedSnapshot(activeBoardId, label, profile.name, elementsRef.current);
+          const idx = loadWorkspaceIndex();
+          setWorkspaceFolders(idx.folders);
+          setWorkspaceBoards(idx.boards);
+          showToast(`Saved snapshot "${label}"`);
+        }}
+        onRestoreSnapshot={(snap: BoardSnapshot) => {
+          const cloned = structuredClone(snap.elements);
+          commitElements(cloned, cloned, true, `Restored snapshot: ${snap.label}`);
+          setWorkspaceOpen(false);
+          showToast(`Restored snapshot "${snap.label}"`);
+        }}
+      />
+
+      {/* Pillar 2: Time-Travel Replay Scrubber & Visual Canvas Branching */}
+      <TimelineScrubberBar
+        open={timelineOpen}
+        darkMode={settings.darkMode}
+        keyframes={keyframes}
+        activeFrameIndex={activeFrameIndex}
+        branches={branches}
+        activeBranchId={activeBranchId}
+        mainHeadElements={mainHeadElements}
+        onScrubFrame={(idx) => {
+          setActiveFrameIndex(idx);
+          const kf = keyframes[idx];
+          if (kf) {
+            setElements(structuredClone(kf.elements));
+          }
+        }}
+        onSelectBranch={(branchId) => {
+          setActiveBranchId(branchId);
+          if (branchId === 'main') {
+            const head = structuredClone(mainHeadElements);
+            setElements(head);
+            mpRef.current?.sendElementsBatch(head, true);
+            showToast('Switched to main canvas branch');
+          } else {
+            const found = branches.find((b) => b.id === branchId);
+            if (found) {
+              const head = structuredClone(found.headElements);
+              setElements(head);
+              mpRef.current?.sendElementsBatch(head, true);
+              showToast(`Switched to branch "${found.name}"`);
+            }
+          }
+        }}
+        onForkFromCurrent={(branchName) => {
+          const baseKf =
+            keyframes[activeFrameIndex] ||
+            recordKeyframe([], elementsRef.current, 'Fork base')[0];
+          const forked = forkCanvasBranch(branchName, activeBranchId, baseKf);
+          setBranches((prev) => [...prev, forked]);
+          setActiveBranchId(forked.id);
+          setElements(structuredClone(forked.headElements));
+          showToast(`Forked visual branch "${forked.name}"`);
+        }}
+        onMergeActiveBranchIntoMain={() => {
+          const activeBranch = branches.find((b) => b.id === activeBranchId);
+          if (!activeBranch) return;
+          const merged = mergeCanvasBranch(mainHeadElements, activeBranch.headElements);
+          setMainHeadElements(merged);
+          setActiveBranchId('main');
+          commitElements(merged, merged, true, `Merged branch ${activeBranch.name}`);
+          showToast(`Merged "${activeBranch.name}" into main!`);
+        }}
+        onClose={() => setTimelineOpen(false)}
+      />
+
+      {/* Pillar 6: Clickable Multi-Screen Prototype Player */}
+      <PrototypePlayerModal
+        open={prototypeModalOpen}
+        darkMode={settings.darkMode}
+        boardTitle={boardTitle}
+        elements={elements}
+        onClose={() => setPrototypeModalOpen(false)}
       />
 
       <ShareModal

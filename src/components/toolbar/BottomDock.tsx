@@ -3,8 +3,10 @@ import {
   AppWindow,
   ArrowUpRight,
   Blocks,
+  Bot,
   Cable,
   Circle,
+  Columns3,
   Copy,
   Diamond,
   Eraser,
@@ -13,6 +15,7 @@ import {
   Hand,
   Highlighter,
   ImagePlus,
+  MessageCircle,
   MousePointer2,
   Pencil,
   Redo2,
@@ -366,6 +369,21 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             label: 'Magnetic Sticky Connector (L)',
             icon: <Cable className="w-4 h-4" />,
           },
+          {
+            id: 'agent' as ToolType,
+            label: 'AI Agent Pipeline Node (N)',
+            icon: <Bot className="w-4 h-4" />,
+          },
+          {
+            id: 'swimlane' as ToolType,
+            label: 'Smart Kanban Swimlane / Table (B)',
+            icon: <Columns3 className="w-4 h-4" />,
+          },
+          {
+            id: 'comment' as ToolType,
+            label: 'Spatial Pin Comment (Q)',
+            icon: <MessageCircle className="w-4 h-4" />,
+          },
         ].map((item) => {
           const isActive = activeTool === item.id && !isWidgetsOpen;
           return (
@@ -456,7 +474,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
         <input
           ref={imageInputRef}
           type="file"
-          accept="image/*"
+          accept="image/*,.pdf,application/pdf,.csv,text/csv"
           multiple
           className="hidden"
           onChange={(e) => {

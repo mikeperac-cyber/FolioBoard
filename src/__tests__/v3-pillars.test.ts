@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import http from 'node:http';
 import { WebSocket } from 'ws';
-import { attachMultiplayerWss } from '../../vite-multiplayer-plugin';
+import { attachMultiplayerWss, handleAtelierApiRequest } from '../../vite-multiplayer-plugin';
 import {
   createNamedSnapshot,
   createWorkspaceFolder,
@@ -44,6 +44,12 @@ import {
   extractDesignTokensFromBoard,
   parseReactJsxToCanvasElements,
 } from '../services/codebaseSync';
+import {
+  convertUrlMetadataToCanvas,
+  extractSlidesFromPdfBytes,
+  generateMultiPagePdfBytes,
+  validatePublicImportUrl,
+} from '../services/documentDeckEngine';
 
 function createMemoryStorage(): Storage {
   const map = new Map<string, string>();
@@ -338,5 +344,60 @@ describe('Atelier v3 Ten-Pillar Suite', () => {
       10
     );
     expect(roundTrip.some((e) => e.type === 'ui-preview' && e.headline === 'Team Plan')).toBe(true);
+  });
+
+  it('Task 10: blocks SSRF URLs, safely handles malformed PDFs, imports PDF/URL decks & exports valid multi-page PDF-1.4', async () => {
+    expect(validatePublicImportUrl('http://127.0.0.1:8080/secret').valid).toBe(false);
+    expect(validatePublicImportUrl('http://169.254.169.254/latest/meta-data').valid).toBe(false);
+    expect(validatePublicImportUrl('http://[::1]:3000/admin').valid).toBe(false);
+    expect(validatePublicImportUrl('http://172.16.0.5/internal').valid).toBe(false);
+    expect(validatePublicImportUrl('http://printer.local/status').valid).toBe(false);
+    expect(validatePublicImportUrl('javascript:alert(1)').valid).toBe(false);
+    expect(validatePublicImportUrl('https://stripe.com/docs').valid).toBe(true);
+
+    // URL metadata to canvas
+    const urlEls = convertUrlMetadataToCanvas(
+      { url: 'https://stripe.com/docs', title: 'Stripe Docs', headings: ['Payments API', 'Webhooks'], ctas: ['Get API Keys'] },
+      { x: 100, y: 100 },
+      1
+    );
+    expect(urlEls.some((e) => e.type === 'frame')).toBe(true);
+    expect(urlEls.some((e) => e.type === 'ui-preview')).toBe(true);
+
+    // Malformed/encrypted PDF bytes must never throw
+    const badPdf = new TextEncoder().encode('not-a-valid-pdf-stream');
+    const fallbackEls = extractSlidesFromPdfBytes(badPdf, 'broken.pdf', { x: 100, y: 100 }, 1);
+    expect(fallbackEls.some((e) => e.type === 'frame')).toBe(true);
+
+    // Valid minimal PDF stream with 2 /Type /Page objects and text literal
+    const samplePdf = new TextEncoder().encode(
+      '%PDF-1.4\n1 0 obj << /Type /Page >> endobj\nBT (Q4 Strategy Overview) Tj ET\n2 0 obj << /Type /Page >> endobj\nBT (Key Launch Milestones) Tj ET'
+    );
+    const importedSlides = extractSlidesFromPdfBytes(samplePdf, 'strategy.pdf', { x: 100, y: 100 }, 5);
+    expect(importedSlides.filter((e) => e.type === 'frame')).toHaveLength(2);
+
+    // Multi-page PDF-1.4 export
+    const pdfBytes = generateMultiPagePdfBytes('Executive Deck', importedSlides);
+    const pdfHeader = new TextDecoder().decode(pdfBytes.slice(0, 8));
+    expect(pdfHeader).toBe('%PDF-1.4');
+    expect(new TextDecoder().decode(pdfBytes)).toContain('/Count 2');
+
+    // Verify server POST /api/import/url endpoint enforces 400 on SSRF URLs
+    const apiSrv = http.createServer(async (req, res) => {
+      const handled = await handleAtelierApiRequest(req, res);
+      if (!handled) {
+        res.writeHead(404);
+        res.end();
+      }
+    });
+    await new Promise<void>((r) => apiSrv.listen(0, '127.0.0.1', () => r()));
+    const apiPort = (apiSrv.address() as any).port;
+    const ssrfResp = await fetch(`http://127.0.0.1:${apiPort}/api/import/url`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: 'http://169.254.169.254/latest/meta-data' }),
+    });
+    expect(ssrfResp.status).toBe(400);
+    await new Promise<void>((r) => apiSrv.close(() => r()));
   });
 });
