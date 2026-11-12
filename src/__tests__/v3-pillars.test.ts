@@ -18,6 +18,7 @@ import {
   decompileImageToCanvasElements,
   extractCanvasRegionsFromPixelGrid,
 } from '../services/visionDecompiler';
+import { executeAgentPipeline } from '../services/agentPipelineRunner';
 
 function createMemoryStorage(): Storage {
   const map = new Map<string, string>();
@@ -168,5 +169,34 @@ describe('Atelier v3 Ten-Pillar Suite', () => {
     expect(res.elements.filter((e) => e.type !== 'connector').length).toBeGreaterThanOrEqual(2);
     expect(res.elements.some((e) => e.type === 'connector')).toBe(true);
     expect(res.elements.some((e) => e.type === 'frame')).toBe(false);
+  });
+
+  it('Task 4: executes multi-node AI agent chains in topological order and halts safely on cycles', async () => {
+    const vault = createInitialAIVault();
+    const seedSticky = { id: 's-seed', type: 'sticky' as const, x: 0, y: 100, width: 200, height: 150, color: '#fde047', text: 'Mobile checkout drop-off', zIndex: 1, updatedAt: 1 };
+    const agentA = {
+      id: 'ag-1', type: 'agent-node' as const, x: 280, y: 100, width: 290, height: 210, color: '#6366f1',
+      roleTitle: 'Research Synthesizer', providerId: 'groq' as const, model: 'llama-3.3-70b-versatile',
+      systemInstruction: 'Synthesize upstream notes', promptTemplate: 'Summarize key friction points',
+      outputMode: 'markdown' as const, status: 'idle' as const, zIndex: 2, updatedAt: 2,
+    };
+    const agentB = {
+      ...agentA, id: 'ag-2', x: 640, roleTitle: 'Visual Flow Builder', providerId: 'github-models' as const,
+      model: 'DeepSeek-R1', outputMode: 'visual' as const, zIndex: 3,
+    };
+    const c1 = { id: 'c1', type: 'connector' as const, fromId: 's-seed', toId: 'ag-1', x: 200, y: 140, width: 80, height: 20, color: '#6366f1', zIndex: 4, updatedAt: 3 };
+    const c2 = { id: 'c2', type: 'connector' as const, fromId: 'ag-1', toId: 'ag-2', x: 570, y: 140, width: 70, height: 20, color: '#6366f1', zIndex: 5, updatedAt: 4 };
+
+    const runRes = await executeAgentPipeline('ag-1', [seedSticky, agentA, agentB, c1, c2], vault);
+    expect(runRes.hasCycle).toBe(false);
+    expect(runRes.executedOrder).toEqual(['ag-1', 'ag-2']);
+    expect(runRes.updatedNodes.every((n) => n.status === 'done' && Boolean(n.lastOutput))).toBe(true);
+    expect(runRes.spawnedOutputs.length).toBeGreaterThan(0);
+
+    // Cycle check: ag-2 -> ag-1
+    const cLoop = { ...c2, id: 'c-loop', fromId: 'ag-2', toId: 'ag-1' };
+    const cycleRes = await executeAgentPipeline('ag-1', [agentA, agentB, c2, cLoop], vault);
+    expect(cycleRes.hasCycle).toBe(true);
+    expect(cycleRes.updatedNodes.some((n) => n.status === 'error')).toBe(true);
   });
 });
