@@ -28,7 +28,7 @@ interface WorkspaceDrawerProps {
   authorName: string;
   onClose: () => void;
   onSelectBoard: (board: WorkspaceBoardMeta) => void;
-  onCreateBoard: (title: string, folderId: string | null) => void;
+  onCreateBoard: (title: string, folderId: string | null, blank?: boolean) => void;
   onCreateFolder: (name: string, color: string) => void;
   onDeleteBoard: (boardId: string) => void;
   onSaveSnapshot: (label: string) => void;
@@ -74,7 +74,7 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
   }, [boards, selectedFolderId, query]);
 
   const activeBoard = useMemo(
-    () => boards.find((b) => b.id === activeBoardId) || boards[0] || null,
+    () => boards.find((b) => b.id === activeBoardId) || null,
     [boards, activeBoardId]
   );
 
@@ -160,13 +160,27 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
                 />
                 <button
                   onClick={() => {
-                    onCreateBoard(newBoardTitle.trim() || 'Untitled Studio Board', selectedFolderId);
+                    onCreateBoard(newBoardTitle.trim() || 'Untitled Studio Board', selectedFolderId, false);
                     setNewBoardTitle('');
                   }}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-500 transition"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-500 transition shrink-0"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  New Board
+                  New
+                </button>
+                <button
+                  onClick={() => {
+                    onCreateBoard(newBoardTitle.trim() || 'Blank Canvas', selectedFolderId, true);
+                    setNewBoardTitle('');
+                  }}
+                  title="Create an empty, distraction-free blank board"
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition shrink-0 ${
+                    darkMode
+                      ? 'border-zinc-700 hover:bg-zinc-800 text-zinc-200'
+                      : 'border-zinc-200 hover:bg-zinc-100 text-zinc-800'
+                  }`}
+                >
+                  Blank
                 </button>
               </div>
 

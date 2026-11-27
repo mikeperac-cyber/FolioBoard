@@ -17,7 +17,13 @@ export type ToolType =
   | 'text'
   | 'agent'
   | 'swimlane'
-  | 'comment';
+  | 'comment'
+  | 'laser'
+  | 'mindmap'
+  | 'code'
+  | 'embed'
+  | 'stamp'
+  | 'eyedropper';
 
 export type ShapeKind =
   | 'rect'
@@ -40,7 +46,13 @@ export type WidgetKind =
   | 'aspect-ratio'
   | 'easing-preview'
   | 'microcopy-gen'
-  | 'ai-codesigner';
+  | 'ai-codesigner'
+  | 'device-artboards'
+  | 'design-critique'
+  | 'lesson-flashcard'
+  | 'lesson-objectives'
+  | 'meeting-agenda'
+  | 'action-items';
 
 export interface Point {
   x: number;
@@ -57,6 +69,12 @@ export interface BaseElement {
   color: string;
   zIndex: number;
   rotation?: number;
+  groupId?: string;
+  locked?: boolean;
+  opacity?: number;
+  borderStyle?: 'solid' | 'dashed' | 'dotted';
+  cornerRadius?: number;
+  shadowPreset?: 'none' | 'soft' | 'elevated' | 'glow';
   createdBy?: string;
   updatedAt: number;
 }
@@ -84,6 +102,10 @@ export interface ShapeElement extends BaseElement {
   filled?: boolean;
 }
 
+export type ConnectorRouting = 'curved' | 'elbow' | 'straight';
+export type ConnectorStartCap = 'none' | 'dot' | 'arrow';
+export type ConnectorEndCap = 'arrow' | 'diamond' | 'dot' | 'none';
+
 export interface ConnectorElement extends BaseElement {
   type: 'connector';
   fromId: string;
@@ -94,6 +116,9 @@ export interface ConnectorElement extends BaseElement {
   strokeWidth?: number;
   dashed?: boolean;
   animatedFlow?: boolean;
+  routing?: ConnectorRouting;
+  startCap?: ConnectorStartCap;
+  endCap?: ConnectorEndCap;
   hotspotTrigger?: 'click' | 'primary-cta' | 'secondary-cta';
 }
 
@@ -174,6 +199,49 @@ export interface CommentPinElement extends BaseElement {
   thread: CommentReply[];
 }
 
+export type CodeLanguage = 'typescript' | 'python' | 'html' | 'sql' | 'json' | 'mermaid';
+
+export type StampKind =
+  | 'approved'
+  | 'priority-p0'
+  | 'question'
+  | 'idea'
+  | 'ship-it'
+  | 'blocked'
+  | 'perfect-100'
+  | 'star'
+  | 'fire'
+  | 'heart';
+
+export interface MindMapNodeElement extends BaseElement {
+  type: 'mindmap';
+  text: string;
+  level: 0 | 1 | 2;
+  collapsed?: boolean;
+}
+
+export interface CodeBlockElement extends BaseElement {
+  type: 'code-block';
+  title: string;
+  language: CodeLanguage;
+  code: string;
+  theme?: 'dark' | 'light';
+}
+
+export interface EmbedCardElement extends BaseElement {
+  type: 'embed-card';
+  url: string;
+  title: string;
+  notes?: string;
+  showIframe?: boolean;
+}
+
+export interface StampElement extends BaseElement {
+  type: 'stamp';
+  stampKind: StampKind;
+  label?: string;
+}
+
 export type CanvasElement =
   | PenElement
   | StickyElement
@@ -185,7 +253,11 @@ export type CanvasElement =
   | WidgetElement
   | AgentNodeElement
   | SwimlaneElement
-  | CommentPinElement;
+  | CommentPinElement
+  | MindMapNodeElement
+  | CodeBlockElement
+  | EmbedCardElement
+  | StampElement;
 
 export interface Viewport {
   x: number;
@@ -382,4 +454,58 @@ export interface BranchDiffSummary {
   addedIds: string[];
   modifiedIds: string[];
   removedIds: string[];
+}
+
+export type StudioThemeId =
+  | 'alabaster'
+  | 'obsidian'
+  | 'blueprint'
+  | 'parchment'
+  | 'sage'
+  | 'midnight'
+  | 'nordic'
+  | 'champagne';
+
+export type CanvasGridPattern = 'dots' | 'graph' | 'isometric' | 'ruled' | 'blank';
+export type DockPosition = 'bottom' | 'left';
+export type DockDensity = 'comfortable' | 'compact';
+
+export interface CameraBookmark {
+  id: string;
+  name: string;
+  viewport: Viewport;
+  createdAt: number;
+}
+
+export interface CustomColorPalette {
+  id: string;
+  name: string;
+  colors: string[];
+}
+
+export interface CopiedElementStyle {
+  color: string;
+  strokeWidth?: number;
+  filled?: boolean;
+  opacity?: number;
+  borderStyle?: 'solid' | 'dashed' | 'dotted';
+  cornerRadius?: number;
+  shadowPreset?: 'none' | 'soft' | 'elevated' | 'glow';
+  routing?: ConnectorRouting;
+}
+
+export interface StudioCustomizationConfig {
+  themeId: StudioThemeId;
+  accentColor: string;
+  gridPattern: CanvasGridPattern;
+  gridSpacing: 16 | 24 | 32 | 48;
+  gridOpacity: number;
+  showRulers: boolean;
+  dockPosition: DockPosition;
+  dockDensity: DockDensity;
+  pinnedTools: ToolType[];
+  zenMode: boolean;
+  soloMode: boolean;
+  customPalettes: CustomColorPalette[];
+  bookmarks: CameraBookmark[];
 }

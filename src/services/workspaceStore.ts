@@ -141,12 +141,15 @@ export function saveBoardToWorkspace(
     accentColor?: string;
   },
   elements: CanvasElement[],
-  storage?: Storage
+  storage?: Storage,
+  options?: { skipPreview?: boolean }
 ): WorkspaceBoardMeta {
   const store = resolveStorage(storage);
-  const previewSvg = exportCanvasToSvg(input.title || 'Untitled Board', elements, false);
 
   if (!store) {
+    const previewSvg = options?.skipPreview
+      ? undefined
+      : exportCanvasToSvg(input.title || 'Untitled Board', elements, false);
     return {
       id: input.id,
       roomId: input.roomId,
@@ -163,6 +166,9 @@ export function saveBoardToWorkspace(
   const index = loadWorkspaceIndex(store);
   const existingIdx = index.boards.findIndex((b) => b.id === input.id);
   const existing = existingIdx >= 0 ? index.boards[existingIdx] : undefined;
+  const previewSvg = options?.skipPreview
+    ? existing?.previewSvg
+    : exportCanvasToSvg(input.title || 'Untitled Board', elements, false);
 
   const meta: WorkspaceBoardMeta = {
     id: input.id,

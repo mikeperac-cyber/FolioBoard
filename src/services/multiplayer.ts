@@ -41,6 +41,8 @@ export class MultiplayerSessionClient {
   private ws: WebSocket | null = null;
   private channel: BroadcastChannel | null = null;
   private reconnectTimer: number | null = null;
+  private reconnectAttempts = 0;
+  private lastCursorSentAt = 0;
   private destroyed = false;
 
   constructor(roomId: string, profile: UserProfile, callbacks: MultiplayerCallbacks) {
@@ -76,7 +78,13 @@ export class MultiplayerSessionClient {
   }
 
   private connectWebSocket() {
-    if (this.destroyed || typeof window === 'undefined' || typeof WebSocket === 'undefined') {
+    if (
+      this.destroyed ||
+      typeof window === 'undefined' ||
+      typeof WebSocket === 'undefined' ||
+      window.location.protocol === 'tauri:' ||
+      window.location.protocol === 'file:'
+    ) {
       this.callbacks.onConnectionChange('local-tab-sync');
       return;
     }
@@ -95,6 +103,7 @@ export class MultiplayerSessionClient {
 
       ws.onopen = () => {
         if (!this.destroyed) {
+          this.reconnectAttempts = 0;
           this.callbacks.onConnectionChange('connected');
         }
       };
@@ -115,7 +124,12 @@ export class MultiplayerSessionClient {
       ws.onclose = () => {
         if (!this.destroyed) {
           this.callbacks.onConnectionChange('local-tab-sync');
-          this.reconnectTimer = window.setTimeout(() => this.connectWebSocket(), 3500);
+          if (this.reconnectAttempts < 3) {
+            const delay = 3000 * Math.pow(2, this.reconnectAttempts);
+            this.reconnectAttempts += 1;
+            if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+            this.reconnectTimer = window.setTimeout(() => this.connectWebSocket(), delay);
+          }
         }
       };
     } catch {
@@ -192,6 +206,7 @@ export class MultiplayerSessionClient {
   private sendRaw(msg: SyncMessage) {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify(msg));
+      return;
     }
     if (this.channel) {
       this.channel.postMessage(msg);
@@ -205,6 +220,9 @@ export class MultiplayerSessionClient {
     selectedIds?: string[],
     viewport?: Viewport
   ) {
+    const now = Date.now();
+    if (!chatText && now - this.lastCursorSentAt < 50) return;
+    this.lastCursorSentAt = now;
     this.sendRaw({
       type: 'cursor',
       peerId: this.profile.peerId,

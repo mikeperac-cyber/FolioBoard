@@ -1,17 +1,25 @@
 import React, { useState } from 'react';
 import {
   Check,
+  Command,
   Cpu,
   Download,
+  HelpCircle,
   History,
+  Layers,
   LayoutGrid,
   LayoutTemplate,
   Link2,
+  Maximize2,
+  Minimize2,
+  NotebookPen,
+  Palette,
   Play,
   Presentation,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  User,
   Users,
   WandSparkles,
   ZoomIn,
@@ -20,7 +28,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import type { AIAuthSession, RemotePeer, UserProfile } from '../../types/whiteboard';
 import { DESIGN_PALETTE } from '../../data/settingsRegistry';
-import { BOARD_TEMPLATES } from '../../data/templates';
+import { BOARD_TEMPLATE_COUNT } from '../../data/templateMeta';
 import { AI_PROVIDERS } from '../../data/aiProviders';
 import { VoiceHuddleBar } from './VoiceHuddleBar';
 
@@ -44,6 +52,13 @@ interface TopBarProps {
   onOpenPrototypePlayer: () => void;
   isTimelineOpen: boolean;
   onToggleTimeline: () => void;
+  isLayersOpen: boolean;
+  onToggleLayers: () => void;
+  onOpenCommandPalette: () => void;
+  onOpenCustomizeModal: () => void;
+  onOpenShortcutsModal: () => void;
+  onFitBoard: () => void;
+  onToggleZenMode: () => void;
   inHuddle: boolean;
   huddleMuted: boolean;
   huddlePeerCount: number;
@@ -66,9 +81,15 @@ interface TopBarProps {
   onOpenExportModal: () => void;
   onOpenShareModal: () => void;
   onOpenSettings: () => void;
+  showRulers?: boolean;
+  soloMode: boolean;
+  onToggleSoloMode: () => void;
+  isNotesOpen: boolean;
+  onToggleNotes: () => void;
+  focusTimerLabel?: string | null;
 }
 
-export const TopBar: React.FC<TopBarProps> = ({
+export const TopBar: React.FC<TopBarProps> = React.memo(({
   boardTitle,
   onChangeBoardTitle,
   workspaceBoardCount,
@@ -88,6 +109,13 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenPrototypePlayer,
   isTimelineOpen,
   onToggleTimeline,
+  isLayersOpen,
+  onToggleLayers,
+  onOpenCommandPalette,
+  onOpenCustomizeModal,
+  onOpenShortcutsModal,
+  onFitBoard,
+  onToggleZenMode,
   inHuddle,
   huddleMuted,
   huddlePeerCount,
@@ -110,16 +138,22 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenExportModal,
   onOpenShareModal,
   onOpenSettings,
+  showRulers = false,
+  soloMode,
+  onToggleSoloMode,
+  isNotesOpen,
+  onToggleNotes,
+  focusTimerLabel,
 }) => {
   const [editingProfile, setEditingProfile] = useState(false);
   const [quickCopied, setQuickCopied] = useState(false);
 
   const islandCls = [
-    'pointer-events-auto flex items-center gap-1 px-2 py-1.5 rounded-2xl border transition-all',
-    glassmorphism ? 'backdrop-blur-2xl' : '',
+    'pointer-events-auto flex items-center gap-0.5 px-1.5 py-1 rounded-2xl border transition-all shrink-0',
+    glassmorphism ? 'backdrop-blur-md' : '',
     darkMode
-      ? 'bg-zinc-900/88 border-zinc-800/90 text-zinc-100 shadow-[0_12px_34px_rgba(0,0,0,0.5)] ring-1 ring-white/5'
-      : 'bg-white/90 border-zinc-200/85 text-zinc-900 shadow-[0_10px_30px_rgba(15,23,42,0.07)] ring-1 ring-black/[0.02]',
+      ? 'bg-zinc-900/94 border-zinc-800/90 text-zinc-100 shadow-[0_10px_28px_rgba(0,0,0,0.45)] ring-1 ring-white/5'
+      : 'bg-white/94 border-zinc-200/85 text-zinc-900 shadow-[0_8px_24px_rgba(15,23,42,0.06)] ring-1 ring-black/[0.02]',
   ].join(' ');
 
   const btnCls = darkMode
@@ -135,32 +169,34 @@ export const TopBar: React.FC<TopBarProps> = ({
   };
 
   return (
-    <header className="fixed top-3.5 inset-x-4 z-40 pointer-events-none flex items-center justify-between gap-3 flex-wrap">
+    <header
+      className={`fixed ${showRulers ? 'top-6 left-6 right-3' : 'top-3 inset-x-3'} z-40 pointer-events-none flex items-center justify-between gap-1.5 overflow-x-auto no-scrollbar`}
+    >
       {/* Left Brand + Board + AI Copilot + Templates + Sign-In/Keys + Present + Export Island */}
       <div className={islandCls}>
         <button
           type="button"
           onClick={onOpenWorkspace}
           title="Multi-Board Workspace, Folders & Named Snapshots"
-          className={`px-2 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition ${btnCls}`}
+          className={`px-1.5 py-1 rounded-xl text-xs font-semibold flex items-center gap-1 transition ${btnCls}`}
         >
           <LayoutGrid className="w-3.5 h-3.5 text-indigo-500" />
-          <span className="hidden xl:inline">Workspace</span>
+          <span className="hidden 2xl:inline">Workspace</span>
           <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-indigo-500/12 text-indigo-500">
             {workspaceBoardCount}
           </span>
         </button>
 
-        <div className="flex items-center gap-2 pl-1 pr-2.5 border-l border-r border-zinc-500/15">
-          <div className="w-7 h-7 rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 flex items-center justify-center text-white shadow-xs">
-            <Sparkles className="w-3.5 h-3.5" />
+        <div className="flex items-center gap-1.5 pl-1 pr-2 border-l border-r border-zinc-500/15">
+          <div className="w-6 h-6 rounded-lg bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 flex items-center justify-center text-white shadow-xs shrink-0">
+            <Sparkles className="w-3 h-3" />
           </div>
           <input
             type="text"
             value={boardTitle}
             onChange={(e) => onChangeBoardTitle(e.target.value)}
             aria-label="Board title"
-            className="text-xs font-semibold tracking-tight bg-transparent outline-none w-28 sm:w-36 truncate focus:underline"
+            className="text-xs font-semibold tracking-tight bg-transparent outline-none w-20 sm:w-24 2xl:w-36 truncate focus:underline"
           />
         </div>
 
@@ -169,7 +205,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           type="button"
           onClick={onToggleAICopilot}
           title="Open AI Design & Ideation Copilot (Ctrl/Cmd + K)"
-          className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition ${
+          className={`px-2 py-1 rounded-xl text-xs font-semibold flex items-center gap-1 transition ${
             isAICopilotOpen
               ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-xs'
               : darkMode
@@ -178,9 +214,9 @@ export const TopBar: React.FC<TopBarProps> = ({
           }`}
         >
           <WandSparkles className="w-3.5 h-3.5" />
-          <span>AI Assist</span>
+          <span className="hidden xl:inline">AI</span>
           <kbd
-            className={`hidden md:inline text-[9px] font-mono px-1 py-0.2 rounded ${
+            className={`hidden 2xl:inline text-[9px] font-mono px-1 py-0.2 rounded ${
               isAICopilotOpen ? 'bg-white/20 text-white' : 'bg-indigo-500/12 text-indigo-500'
             }`}
           >
@@ -192,12 +228,13 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           type="button"
           onClick={onOpenTemplates}
-          className={`px-2.5 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 transition ${btnCls}`}
+          title="55 Starter Templates"
+          className={`px-1.5 py-1 rounded-xl text-xs font-medium flex items-center gap-1 transition ${btnCls}`}
         >
           <LayoutTemplate className="w-3.5 h-3.5 text-indigo-500" />
-          <span className="hidden lg:inline">Templates</span>
-          <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-indigo-500/12 text-indigo-500">
-            {BOARD_TEMPLATES.length}
+          <span className="hidden 2xl:inline">Templates</span>
+          <span className="text-[10px] font-mono px-1 rounded-full bg-indigo-500/12 text-indigo-500">
+            {BOARD_TEMPLATE_COUNT}
           </span>
         </button>
 
@@ -206,23 +243,19 @@ export const TopBar: React.FC<TopBarProps> = ({
           type="button"
           onClick={onOpenAIModal}
           title={`Quick Browser Sign-In (No Key) or ${AI_PROVIDERS.length}-Provider API Key Vault`}
-          className={`px-2.5 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 transition ${btnCls}`}
+          className={`px-1.5 py-1 rounded-xl text-xs font-medium flex items-center gap-1 transition ${btnCls}`}
         >
           {authSession ? (
             <>
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-              <span className="hidden xl:inline text-emerald-600 dark:text-emerald-400 font-semibold">
-                Signed In
-              </span>
-              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-emerald-500/15 text-emerald-500">
+              <span className="text-[10px] font-mono px-1 rounded-full bg-emerald-500/15 text-emerald-500">
                 {authSession.providerBadge}
               </span>
             </>
           ) : (
             <>
               <Cpu className="w-3.5 h-3.5 text-violet-500" />
-              <span className="hidden xl:inline">AI Sign-In</span>
-              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-violet-500/12 text-violet-500">
+              <span className="text-[10px] font-mono px-1 rounded-full bg-violet-500/12 text-violet-500">
                 {configuredAICount}/{AI_PROVIDERS.length}
               </span>
             </>
@@ -234,17 +267,17 @@ export const TopBar: React.FC<TopBarProps> = ({
           type="button"
           onClick={onTogglePresentation}
           title="Present Section Frames as Slides"
-          className={`px-2.5 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 transition ${
+          className={`px-1.5 py-1 rounded-xl text-xs font-medium flex items-center gap-1 transition ${
             isPresenting
               ? 'bg-emerald-600 text-white shadow-xs'
               : btnCls
           }`}
         >
           <Presentation className={`w-3.5 h-3.5 ${isPresenting ? 'text-white' : 'text-emerald-500'}`} />
-          <span className="hidden md:inline">{isPresenting ? 'Presenting' : 'Present'}</span>
+          <span className="hidden 2xl:inline">{isPresenting ? 'Presenting' : 'Present'}</span>
           {frameCount > 0 && (
             <span
-              className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+              className={`text-[10px] font-mono px-1 rounded-full ${
                 isPresenting ? 'bg-white/20 text-white' : 'bg-emerald-500/12 text-emerald-500'
               }`}
             >
@@ -258,10 +291,10 @@ export const TopBar: React.FC<TopBarProps> = ({
           type="button"
           onClick={onOpenPrototypePlayer}
           title="Play Interactive Multi-Screen Prototype"
-          className={`px-2.5 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 transition ${btnCls}`}
+          className={`p-1.5 rounded-xl text-xs font-medium flex items-center gap-1 transition ${btnCls}`}
         >
           <Play className="w-3.5 h-3.5 text-fuchsia-500" />
-          <span className="hidden lg:inline">Prototype</span>
+          <span className="hidden 2xl:inline">Prototype</span>
         </button>
 
         {/* Time-Travel Replay & Visual Branching */}
@@ -269,12 +302,12 @@ export const TopBar: React.FC<TopBarProps> = ({
           type="button"
           onClick={onToggleTimeline}
           title="Time-Travel Replay Scrubber & Visual Canvas Branching"
-          className={`px-2.5 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 transition ${
+          className={`p-1.5 rounded-xl text-xs font-medium flex items-center gap-1 transition ${
             isTimelineOpen ? 'bg-indigo-600 text-white shadow-xs' : btnCls
           }`}
         >
           <History className={`w-3.5 h-3.5 ${isTimelineOpen ? 'text-white' : 'text-amber-500'}`} />
-          <span className="hidden xl:inline">Replay</span>
+          <span className="hidden 2xl:inline">Replay</span>
         </button>
 
         {/* Export Studio */}
@@ -282,34 +315,68 @@ export const TopBar: React.FC<TopBarProps> = ({
           type="button"
           onClick={onOpenExportModal}
           title="Export PNG / SVG / PDF Deck / React Code / .atelier"
-          className={`px-2.5 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 transition ${btnCls}`}
+          className={`p-1.5 rounded-xl text-xs font-medium flex items-center gap-1 transition ${btnCls}`}
         >
           <Download className="w-3.5 h-3.5 text-sky-500" />
-          <span className="hidden xl:inline">Export</span>
+          <span className="hidden 2xl:inline">Export</span>
         </button>
+
+        {/* v4 Studio Quick Launchers */}
+        <div className="flex items-center gap-0.5 pl-1 border-l border-zinc-500/15">
+          <button
+            type="button"
+            onClick={onOpenCommandPalette}
+            title="Spotlight Command Palette (Ctrl/Cmd + P)"
+            className={`p-1.5 rounded-xl text-xs font-medium flex items-center gap-1 transition ${btnCls}`}
+          >
+            <Command className="w-3.5 h-3.5 text-indigo-500" />
+            <kbd className="hidden 2xl:inline text-[9px] font-mono opacity-70">⌘P</kbd>
+          </button>
+          <button
+            type="button"
+            onClick={onToggleLayers}
+            title="Layers & Camera Bookmarks (Ctrl+Shift+O)"
+            className={`p-1.5 rounded-xl text-xs font-medium transition ${
+              isLayersOpen ? 'bg-indigo-600 text-white' : btnCls
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={onOpenCustomizeModal}
+            title="Customize Studio Themes, Grids, Rulers & Dock"
+            className={`p-1.5 rounded-xl text-xs font-medium transition ${btnCls}`}
+          >
+            <Palette className="w-3.5 h-3.5 text-pink-500" />
+          </button>
+        </div>
       </div>
 
-      {/* Right Collaboration + Voice/Huddle + Zoom + Settings Island */}
-      <div className="flex items-center gap-2 pointer-events-none flex-wrap">
-        <div className={islandCls}>
-          <VoiceHuddleBar
-            darkMode={darkMode}
-            inHuddle={inHuddle}
-            muted={huddleMuted}
-            huddlePeerCount={huddlePeerCount}
-            onVoiceTranscript={onVoiceTranscript}
-            onJoinHuddle={onJoinHuddle}
-            onLeaveHuddle={onLeaveHuddle}
-            onToggleMute={onToggleHuddleMute}
-          />
-        </div>
+      {/* Right Solo/Collab + Zoom + Settings Island */}
+      <div className="flex items-center gap-1.5 pointer-events-none shrink-0">
+        {!soloMode && (
+          <div className={islandCls}>
+            <VoiceHuddleBar
+              darkMode={darkMode}
+              inHuddle={inHuddle}
+              muted={huddleMuted}
+              huddlePeerCount={huddlePeerCount}
+              onVoiceTranscript={onVoiceTranscript}
+              onJoinHuddle={onJoinHuddle}
+              onLeaveHuddle={onLeaveHuddle}
+              onToggleMute={onToggleHuddleMute}
+            />
+          </div>
+        )}
+
         {/* Zoom Pill */}
         <div className={`${islandCls} hidden sm:flex`}>
           <button
             type="button"
             onClick={onZoomOut}
             title="Zoom Out"
-            className={`p-1.5 rounded-lg transition ${btnCls}`}
+            className={`hidden xl:inline-flex p-1.5 rounded-lg transition ${btnCls}`}
           >
             <ZoomOut className="w-3.5 h-3.5" />
           </button>
@@ -325,146 +392,240 @@ export const TopBar: React.FC<TopBarProps> = ({
             type="button"
             onClick={onZoomIn}
             title="Zoom In"
-            className={`p-1.5 rounded-lg transition ${btnCls}`}
+            className={`hidden xl:inline-flex p-1.5 rounded-lg transition ${btnCls}`}
           >
             <ZoomIn className="w-3.5 h-3.5" />
           </button>
-        </div>
-
-        {/* Collaborators (Click Avatar to Follow!) + Named Cursor Profile + Share + Settings */}
-        <div className={`${islandCls} relative`}>
-          <div className="flex items-center -space-x-1.5 pr-0.5">
-            {peers.slice(0, 4).map((peer) => {
-              const isFollowing = followingPeerId === peer.peerId;
-              return (
-                <button
-                  key={peer.peerId}
-                  type="button"
-                  onClick={() => onToggleFollowPeer(peer.peerId)}
-                  title={
-                    isFollowing
-                      ? `Following ${peer.name} — click to stop following`
-                      : `Click to follow ${peer.name}'s viewport`
-                  }
-                  className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold text-white transition-transform hover:scale-115 shadow-xs ${
-                    isFollowing
-                      ? 'ring-2 ring-offset-1 ring-emerald-400 scale-115 z-10'
-                      : 'ring-2 ring-white dark:ring-zinc-900'
-                  }`}
-                  style={{ backgroundColor: peer.color }}
-                >
-                  {peer.name.slice(0, 1).toUpperCase()}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Own Named Cursor Badge */}
           <button
             type="button"
-            onClick={() => setEditingProfile((v) => !v)}
-            className={`px-2.5 py-1 rounded-xl text-xs font-medium flex items-center gap-1.5 transition ${btnCls}`}
-            title="Customize your named cursor"
+            onClick={onFitBoard}
+            title="Fit All Elements (Shift+1)"
+            className={`p-1.5 rounded-lg transition ${btnCls}`}
           >
-            <span
-              className="w-2.5 h-2.5 rounded-full ring-2 ring-offset-1 ring-offset-transparent"
-              style={{ backgroundColor: profile.color }}
-            />
-            <span className="max-w-[92px] truncate font-medium">{profile.name}</span>
+            <Maximize2 className="w-3.5 h-3.5" />
           </button>
+          <button
+            type="button"
+            onClick={onToggleZenMode}
+            title="Zen Focus Mode (Shift+Z)"
+            className={`p-1.5 rounded-lg transition ${btnCls}`}
+          >
+            <Minimize2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
 
-          {/* Profile Popover */}
-          <AnimatePresence>
-            {editingProfile && (
-              <motion.div
-                initial={reducedMotion ? { opacity: 1 } : { opacity: 0, y: -6, scale: 0.97 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.97 }}
-                transition={{ duration: 0.16 }}
-                className={`absolute right-12 top-12 w-64 p-3.5 rounded-2xl border z-50 ${
-                  darkMode
-                    ? 'bg-zinc-900 border-zinc-700 text-zinc-100 shadow-2xl'
-                    : 'bg-white border-zinc-200 text-zinc-900 shadow-xl'
+        {/* Solo Personal Workspace / Live Collab + Settings */}
+        <div className={`${islandCls} relative`}>
+          {soloMode ? (
+            <>
+              <span
+                className="hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-xl text-[10px] font-semibold text-emerald-500"
+                title="Saved automatically to this device"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                Saved
+              </span>
+
+              <button
+                type="button"
+                onClick={onToggleNotes}
+                title="Personal Scratchpad, Checklist & Focus Timer"
+                className={`px-2 py-1 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition ${
+                  isNotesOpen
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : btnCls
                 }`}
               >
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-2">
-                  Your Named Cursor
-                </div>
-                <input
-                  type="text"
-                  value={profile.name}
-                  maxLength={24}
-                  onChange={(e) => onUpdateProfile({ name: e.target.value })}
-                  placeholder="Your display name..."
-                  className={`w-full px-2.5 py-1.5 rounded-xl border text-xs font-medium outline-none mb-2.5 ${
-                    darkMode
-                      ? 'bg-zinc-800 border-zinc-700 text-white'
-                      : 'bg-zinc-50 border-zinc-200 text-zinc-900'
-                  }`}
-                />
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {DESIGN_PALETTE.slice(1).map((sw) => (
-                    <button
-                      key={sw.hex}
-                      type="button"
-                      onClick={() => onUpdateProfile({ color: sw.hex })}
-                      className={`w-5 h-5 rounded-full transition-transform ${
-                        profile.color === sw.hex
-                          ? 'scale-125 ring-2 ring-offset-1 ring-indigo-500'
-                          : 'hover:scale-110'
-                      }`}
-                      style={{ backgroundColor: sw.hex }}
-                    />
-                  ))}
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+                <NotebookPen className="w-3.5 h-3.5 text-amber-500" style={isNotesOpen ? { color: '#fff' } : undefined} />
+                {focusTimerLabel ? (
+                  <span
+                    className={`font-mono text-[11px] tabular-nums font-bold ${
+                      isNotesOpen ? 'text-white' : 'text-amber-600 dark:text-amber-400'
+                    }`}
+                  >
+                    {focusTimerLabel}
+                  </span>
+                ) : (
+                  <span className="hidden lg:inline">Notes</span>
+                )}
+              </button>
 
-          {/* Share Session Link Button */}
-          <div className="flex items-center">
-            <button
-              type="button"
-              onClick={onOpenShareModal}
-              className="px-3 py-1.5 rounded-l-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1.5 transition shadow-xs"
-            >
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  connectionStatus === 'connected'
-                    ? 'bg-emerald-300 animate-pulse'
-                    : 'bg-amber-300'
+              <button
+                type="button"
+                onClick={onToggleSoloMode}
+                title="Personal Solo Mode — click to switch to Live Multiplayer Collab"
+                className={`px-2 py-1 rounded-xl text-xs font-semibold flex items-center gap-1 transition ${
+                  darkMode
+                    ? 'bg-zinc-800 text-zinc-200 hover:bg-zinc-700'
+                    : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200/80'
                 }`}
-              />
-              <Users className="w-3.5 h-3.5" />
-              <span>Share</span>
-              {peers.length > 0 && (
-                <span className="px-1.5 rounded-full bg-white/20 text-[10px] font-mono">
-                  +{peers.length}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={copyInviteQuick}
-              title="Copy session invite URL"
-              className="px-2 py-1.5 rounded-r-xl bg-indigo-700 hover:bg-indigo-600 text-white text-xs border-l border-white/15 transition"
-            >
-              {quickCopied ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
-            </button>
-          </div>
+              >
+                <User className="w-3 h-3 text-indigo-500" />
+                <span>Solo</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center -space-x-1.5 pr-0.5">
+                {peers.slice(0, 4).map((peer) => {
+                  const isFollowing = followingPeerId === peer.peerId;
+                  return (
+                    <button
+                      key={peer.peerId}
+                      type="button"
+                      onClick={() => onToggleFollowPeer(peer.peerId)}
+                      title={
+                        isFollowing
+                          ? `Following ${peer.name} — click to stop following`
+                          : `Click to follow ${peer.name}'s viewport`
+                      }
+                      className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold text-white transition-transform hover:scale-115 shadow-xs ${
+                        isFollowing
+                          ? 'ring-2 ring-offset-1 ring-emerald-400 scale-115 z-10'
+                          : 'ring-2 ring-white dark:ring-zinc-900'
+                      }`}
+                      style={{ backgroundColor: peer.color }}
+                    >
+                      {peer.name.slice(0, 1).toUpperCase()}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setEditingProfile((v) => !v)}
+                className={`px-2 py-1 rounded-xl text-xs font-medium flex items-center gap-1.5 transition ${btnCls}`}
+                title="Customize your named cursor"
+              >
+                <span
+                  className="w-2.5 h-2.5 rounded-full ring-2 ring-offset-1 ring-offset-transparent"
+                  style={{ backgroundColor: profile.color }}
+                />
+                <span className="max-w-[82px] truncate font-medium">{profile.name}</span>
+              </button>
+
+              <AnimatePresence>
+                {editingProfile && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40 pointer-events-auto"
+                      onPointerDown={() => setEditingProfile(false)}
+                    />
+                    <motion.div
+                      initial={reducedMotion ? { opacity: 1 } : { opacity: 0, y: -6, scale: 0.97 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.97 }}
+                      transition={{ duration: 0.16 }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') setEditingProfile(false);
+                      }}
+                      className={`fixed right-12 top-16 w-64 p-3.5 rounded-2xl border z-50 pointer-events-auto ${
+                        darkMode
+                          ? 'bg-zinc-900 border-zinc-700 text-zinc-100 shadow-2xl'
+                          : 'bg-white border-zinc-200 text-zinc-900 shadow-xl'
+                      }`}
+                    >
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-2">
+                        Your Named Cursor
+                      </div>
+                      <input
+                        autoFocus
+                        type="text"
+                        value={profile.name}
+                        maxLength={24}
+                        onChange={(e) => onUpdateProfile({ name: e.target.value })}
+                        placeholder="Your display name..."
+                        className={`w-full px-2.5 py-1.5 rounded-xl border text-xs font-medium outline-none mb-2.5 ${
+                          darkMode
+                            ? 'bg-zinc-800 border-zinc-700 text-white'
+                            : 'bg-zinc-50 border-zinc-200 text-zinc-900'
+                        }`}
+                      />
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {DESIGN_PALETTE.slice(1).map((sw) => (
+                          <button
+                            key={sw.hex}
+                            type="button"
+                            onClick={() => onUpdateProfile({ color: sw.hex })}
+                            className={`w-5 h-5 rounded-full transition-transform ${
+                              profile.color === sw.hex
+                                ? 'scale-125 ring-2 ring-offset-1 ring-indigo-500'
+                                : 'hover:scale-110'
+                            }`}
+                            style={{ backgroundColor: sw.hex }}
+                          />
+                        ))}
+                      </div>
+                    </motion.div>
+                  </>
+                )}
+              </AnimatePresence>
+
+              <div className="flex items-center">
+                <button
+                  type="button"
+                  onClick={onOpenShareModal}
+                  className="px-2.5 py-1 rounded-l-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1 transition shadow-xs"
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      connectionStatus === 'connected'
+                        ? 'bg-emerald-300 animate-pulse'
+                        : 'bg-amber-300'
+                    }`}
+                  />
+                  <Users className="w-3.5 h-3.5" />
+                  <span>Share</span>
+                  {peers.length > 0 && (
+                    <span className="px-1 rounded-full bg-white/20 text-[10px] font-mono">
+                      +{peers.length}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={copyInviteQuick}
+                  title="Copy session invite URL"
+                  className="px-2 py-1 rounded-r-xl bg-indigo-700 hover:bg-indigo-600 text-white text-xs border-l border-white/15 transition"
+                >
+                  {quickCopied ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={onToggleSoloMode}
+                title="Switch back to distraction-free Personal Solo Mode"
+                className={`px-2 py-1 rounded-xl text-[11px] font-semibold transition ${btnCls}`}
+              >
+                Solo
+              </button>
+            </>
+          )}
 
           {/* Settings (20 Feature Toggles) Button */}
           <button
             type="button"
             onClick={onOpenSettings}
             title="Studio Settings (20 Feature Toggles)"
-            className={`px-2.5 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1 transition ${btnCls}`}
+            className={`px-2 py-1 rounded-xl text-xs font-medium flex items-center gap-1 transition ${btnCls}`}
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
             <span className="text-[10px] font-mono opacity-75">{activeSettingsCount}</span>
+          </button>
+
+          {/* Shortcuts & Analytics */}
+          <button
+            type="button"
+            onClick={onOpenShortcutsModal}
+            title="Keyboard Shortcuts & Live Board Analytics (?)"
+            className={`p-1.5 rounded-xl text-xs font-medium transition ${btnCls}`}
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
     </header>
   );
-};
+});

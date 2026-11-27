@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+:root {
+  --atelier-accent: #6366f1;
+}
+
 @layer base {
   html,
   body,

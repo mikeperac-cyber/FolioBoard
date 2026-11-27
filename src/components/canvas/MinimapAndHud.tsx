@@ -1,28 +1,50 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Maximize2 } from 'lucide-react';
 import type { CanvasElement, Viewport } from '../../types/whiteboard';
+import { computeDynamicMinimapBounds } from '../../utils/geometry';
 
 interface MinimapAndHudProps {
   elements: CanvasElement[];
   renderedCount: number;
   viewport: Viewport;
   onJumpToWorld: (worldX: number, worldY: number) => void;
+  onFitBoard?: () => void;
   showMinimap: boolean;
   showFps: boolean;
   darkMode: boolean;
   glassmorphism: boolean;
 }
 
-export const MinimapAndHud: React.FC<MinimapAndHudProps> = ({
+export const MinimapAndHud: React.FC<MinimapAndHudProps> = React.memo(({
   elements,
   renderedCount,
   viewport,
   onJumpToWorld,
+  onFitBoard,
   showMinimap,
   showFps,
   darkMode,
   glassmorphism,
 }) => {
   const [fps, setFps] = useState(60);
+  const [draggingMap, setDraggingMap] = useState(false);
+  const [screenSize, setScreenSize] = useState(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    h: typeof window !== 'undefined' ? window.innerHeight : 800,
+  }));
+  const dragBoundsRef = useRef<{
+    originX: number;
+    originY: number;
+    spanX: number;
+    spanY: number;
+  } | null>(null);
+
+  useEffect(() => {
+    const onResize = () =>
+      setScreenSize({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   useEffect(() => {
     if (!showFps) return;
@@ -43,28 +65,47 @@ export const MinimapAndHud: React.FC<MinimapAndHudProps> = ({
     return () => cancelAnimationFrame(raf);
   }, [showFps]);
 
-  const mapW = 176;
-  const mapH = 116;
-  const worldSpanX = 2400;
-  const worldSpanY = 1600;
-  const worldOriginX = -400;
-  const worldOriginY = -300;
+  const mapW = 188;
+  const mapH = 122;
+  const screenW = screenSize.w;
+  const screenH = screenSize.h;
+
+  const liveBounds = computeDynamicMinimapBounds(elements, viewport, screenW, screenH);
+  const activeBounds = draggingMap && dragBoundsRef.current ? dragBoundsRef.current : liveBounds;
+  const {
+    originX: worldOriginX,
+    originY: worldOriginY,
+    spanX: worldSpanX,
+    spanY: worldSpanY,
+  } = activeBounds;
 
   const toMapX = (wx: number) => ((wx - worldOriginX) / worldSpanX) * mapW;
   const toMapY = (wy: number) => ((wy - worldOriginY) / worldSpanY) * mapH;
 
   const camWorldX = -viewport.x / viewport.zoom;
   const camWorldY = -viewport.y / viewport.zoom;
-  const camWorldW = (typeof window !== 'undefined' ? window.innerWidth : 1280) / viewport.zoom;
-  const camWorldH = (typeof window !== 'undefined' ? window.innerHeight : 800) / viewport.zoom;
+  const camWorldW = screenW / viewport.zoom;
+  const camWorldH = screenH / viewport.zoom;
+
+  const jumpFromPointer = (
+    e: React.PointerEvent<HTMLDivElement>,
+    bounds = activeBounds
+  ) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const rx = Math.max(0, Math.min(1, (e.clientX - rect.left) / mapW));
+    const ry = Math.max(0, Math.min(1, (e.clientY - rect.top) / mapH));
+    onJumpToWorld(
+      bounds.originX + rx * bounds.spanX,
+      bounds.originY + ry * bounds.spanY
+    );
+  };
 
   return (
     <>
-      {/* Live FPS & Telemetry HUD */}
       {showFps && (
         <div
-          className={`fixed left-4 bottom-5 z-30 px-3 py-1.5 rounded-xl border text-[11px] font-mono flex items-center gap-3 pointer-events-none ${
-            glassmorphism ? 'backdrop-blur-xl' : ''
+          className={`fixed left-6 bottom-5 z-30 px-3 py-1.5 rounded-xl border text-[11px] font-mono flex items-center gap-3 pointer-events-none ${
+            glassmorphism ? 'backdrop-blur-md' : ''
           } ${
             darkMode
               ? 'bg-zinc-900/85 border-zinc-800 text-emerald-400'
@@ -81,20 +122,10 @@ export const MinimapAndHud: React.FC<MinimapAndHudProps> = ({
         </div>
       )}
 
-      {/* Interactive Radar Minimap */}
       {showMinimap && (
         <div
-          onClick={(e) => {
-            const rect = e.currentTarget.getBoundingClientRect();
-            const rx = (e.clientX - rect.left) / mapW;
-            const ry = (e.clientY - rect.top) / mapH;
-            const targetWorldX = worldOriginX + rx * worldSpanX;
-            const targetWorldY = worldOriginY + ry * worldSpanY;
-            onJumpToWorld(targetWorldX, targetWorldY);
-          }}
-          title="Click to jump camera"
-          className={`fixed right-4 bottom-5 z-30 hidden lg:block rounded-2xl border overflow-hidden cursor-crosshair transition ${
-            glassmorphism ? 'backdrop-blur-xl' : ''
+          className={`fixed right-4 bottom-5 z-30 hidden lg:block rounded-2xl border overflow-hidden transition ${
+            glassmorphism ? 'backdrop-blur-md' : ''
           } ${
             darkMode
               ? 'bg-zinc-900/85 border-zinc-800 shadow-xl'
@@ -102,37 +133,74 @@ export const MinimapAndHud: React.FC<MinimapAndHudProps> = ({
           }`}
           style={{ width: mapW, height: mapH }}
         >
-          <svg width={mapW} height={mapH} className="block">
-            {elements
-              .filter((el) => el.type !== 'connector')
-              .map((el) => (
-                <rect
-                  key={el.id}
-                  x={toMapX(el.x)}
-                  y={toMapY(el.y)}
-                  width={Math.max(3, (el.width / worldSpanX) * mapW)}
-                  height={Math.max(3, (el.height / worldSpanY) * mapH)}
-                  rx={1.5}
-                  fill={el.type === 'frame' ? 'none' : el.color}
-                  fillOpacity={el.type === 'frame' ? 0 : 0.78}
-                  stroke={el.type === 'frame' ? el.color : 'none'}
-                  strokeWidth={el.type === 'frame' ? 1 : 0}
-                  strokeDasharray={el.type === 'frame' ? '2 2' : undefined}
-                />
-              ))}
-            <rect
-              x={toMapX(camWorldX)}
-              y={toMapY(camWorldY)}
-              width={Math.max(14, (camWorldW / worldSpanX) * mapW)}
-              height={Math.max(10, (camWorldH / worldSpanY) * mapH)}
-              fill="rgba(99,102,241,0.12)"
-              stroke="#6366f1"
-              strokeWidth={1.5}
-              rx={3}
-            />
-          </svg>
+          <div
+            onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              dragBoundsRef.current = liveBounds;
+              setDraggingMap(true);
+              jumpFromPointer(e, liveBounds);
+            }}
+            onPointerMove={(e) => {
+              if (draggingMap) jumpFromPointer(e);
+            }}
+            onPointerUp={() => {
+              setDraggingMap(false);
+              dragBoundsRef.current = null;
+            }}
+            onPointerCancel={() => {
+              setDraggingMap(false);
+              dragBoundsRef.current = null;
+            }}
+            title="Click or drag to pan camera"
+            className="w-full h-full cursor-crosshair"
+          >
+            <svg width={mapW} height={mapH} className="block">
+              {elements
+                .filter((el) => el.type !== 'connector')
+                .map((el) => (
+                  <rect
+                    key={el.id}
+                    x={toMapX(el.x)}
+                    y={toMapY(el.y)}
+                    width={Math.max(3, (el.width / worldSpanX) * mapW)}
+                    height={Math.max(3, (el.height / worldSpanY) * mapH)}
+                    rx={1.5}
+                    fill={el.type === 'frame' ? 'none' : el.color}
+                    fillOpacity={el.type === 'frame' ? 0 : 0.78}
+                    stroke={el.type === 'frame' ? el.color : 'none'}
+                    strokeWidth={el.type === 'frame' ? 1 : 0}
+                    strokeDasharray={el.type === 'frame' ? '2 2' : undefined}
+                  />
+                ))}
+              <rect
+                x={toMapX(camWorldX)}
+                y={toMapY(camWorldY)}
+                width={Math.max(14, (camWorldW / worldSpanX) * mapW)}
+                height={Math.max(10, (camWorldH / worldSpanY) * mapH)}
+                fill="rgba(99,102,241,0.14)"
+                stroke="#6366f1"
+                strokeWidth={1.5}
+                rx={3}
+              />
+            </svg>
+          </div>
+          {onFitBoard && (
+            <button
+              type="button"
+              onClick={onFitBoard}
+              title="Fit all elements to view (Shift+1)"
+              className={`absolute top-1.5 right-1.5 p-1 rounded-lg border text-[10px] transition ${
+                darkMode
+                  ? 'bg-zinc-900/90 border-zinc-700 text-zinc-300 hover:text-white'
+                  : 'bg-white/90 border-zinc-200 text-zinc-700 hover:text-zinc-950'
+              }`}
+            >
+              <Maximize2 className="w-3 h-3" />
+            </button>
+          )}
         </div>
       )}
     </>
   );
-};
+});

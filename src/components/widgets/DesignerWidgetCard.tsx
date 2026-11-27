@@ -23,6 +23,7 @@ import type {
 } from '../../types/whiteboard';
 import { generateHarmonyPalette, getContrastRatio } from '../../utils/geometry';
 import { AI_PROVIDERS, generateDesignStickies, isProviderReady } from '../../data/aiProviders';
+import { DEVICE_ARTBOARD_PRESETS } from '../../services/studioWorkflows';
 
 interface DesignerWidgetCardProps {
   element: WidgetElement;
@@ -88,6 +89,8 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
   const { id, widgetKind, data, color } = element;
   const [copiedText, setCopiedText] = useState<string | null>(null);
   const [newOptionText, setNewOptionText] = useState('');
+  const [newOwnerText, setNewOwnerText] = useState('');
+  const [newCardAnswer, setNewCardAnswer] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [easingReplayKey, setEasingReplayKey] = useState(0);
 
@@ -97,9 +100,11 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
     setTimeout(() => setCopiedText(null), 1400);
   };
 
-  // Timer tick for pomodoro-timer widget
+  // Timer tick for pomodoro-timer and meeting-agenda widgets
   useEffect(() => {
-    if (widgetKind !== 'pomodoro-timer' || !data.running) return;
+    if ((widgetKind !== 'pomodoro-timer' && widgetKind !== 'meeting-agenda') || !data.running) {
+      return;
+    }
     const interval = window.setInterval(() => {
       const next = Math.max(0, (Number(data.remainingSec) || 0) - 1);
       onUpdateData(id, {
@@ -143,6 +148,12 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
             {widgetKind === 'easing-preview' && 'Motion & Bezier Lab'}
             {widgetKind === 'microcopy-gen' && 'UX Microcopy Deck'}
             {widgetKind === 'ai-codesigner' && 'AI Co-Designer'}
+            {widgetKind === 'device-artboards' && 'Device Artboard Spawner'}
+            {widgetKind === 'design-critique' && 'Design Critique Scorecard'}
+            {widgetKind === 'lesson-flashcard' && 'Interactive Flashcards'}
+            {widgetKind === 'lesson-objectives' && 'Lesson Objectives & Rubric'}
+            {widgetKind === 'meeting-agenda' && 'Meeting Agenda & Timeboxer'}
+            {widgetKind === 'action-items' && 'Action Items & Owners'}
           </span>
         </div>
         <span className={`text-[10px] font-mono uppercase tracking-wider ${mutedCls}`}>
@@ -919,6 +930,533 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                 </button>
               </div>
             </>
+          );
+        })()}
+
+        {/* 11. Design: Device Artboard Spawner */}
+        {widgetKind === 'device-artboards' && (
+          <div className="space-y-2">
+            <div className={`text-[11px] ${mutedCls}`}>
+              Spawn pixel-accurate Section Frames onto the canvas:
+            </div>
+            <div className="space-y-1.5">
+              {DEVICE_ARTBOARD_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => {
+                    onSpawnArtboardFrame(
+                      preset.width,
+                      preset.height,
+                      `${preset.label} (${preset.width}×${preset.height})`,
+                      element.x + element.width + 44,
+                      element.y
+                    );
+                    onUpdateData(id, { lastSpawned: preset.label });
+                  }}
+                  className={`w-full px-2.5 py-1.5 rounded-xl border flex items-center justify-between transition hover:border-indigo-500 ${subSurfaceCls}`}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Frame className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                    <span className="font-semibold text-[11px] truncate">{preset.label}</span>
+                  </div>
+                  <span className="text-[10px] font-mono opacity-65 shrink-0">
+                    {preset.width}×{preset.height}
+                  </span>
+                </button>
+              ))}
+            </div>
+            {data.lastSpawned && (
+              <div className="text-[10px] text-emerald-500 font-medium">
+                Spawned {data.lastSpawned} frame
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 12. Design: Design Critique Scorecard */}
+        {widgetKind === 'design-critique' && (() => {
+          const scores: Record<string, number> = data.scores || {
+            Clarity: 4,
+            Hierarchy: 4,
+            Contrast: 5,
+            Consistency: 4,
+          };
+          const entries = Object.entries(scores);
+          const avg =
+            entries.length > 0
+              ? (entries.reduce((s, [, v]) => s + Number(v || 0), 0) / entries.length).toFixed(1)
+              : '0.0';
+          return (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-xs">{data.title || 'UI Review Scorecard'}</span>
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-fuchsia-500/15 text-fuchsia-500">
+                  {avg} / 5.0
+                </span>
+              </div>
+              <div className="space-y-1.5">
+                {entries.map(([metric, val]) => (
+                  <div key={metric} className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium w-24 truncate">{metric}</span>
+                    <div className="flex items-center gap-1">
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          onClick={() =>
+                            onUpdateData(id, { scores: { ...scores, [metric]: n } })
+                          }
+                          className={`w-6 h-5 rounded-md text-[10px] font-mono font-bold transition ${
+                            n <= val
+                              ? 'bg-fuchsia-600 text-white'
+                              : darkMode
+                              ? 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700'
+                              : 'bg-zinc-100 text-zinc-500 hover:bg-zinc-200'
+                          }`}
+                        >
+                          {n}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  onSpawnStickyCluster(
+                    entries.map(([m, v]) => `Critique · ${m}: ${v}/5`),
+                    element.x + element.width + 36,
+                    element.y,
+                    '#f5d0fe'
+                  )
+                }
+                className="w-full py-1.5 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 text-white text-[11px] font-semibold flex items-center justify-center gap-1.5"
+              >
+                <StickyNote className="w-3.5 h-3.5" /> Drop Critique Stickies
+              </button>
+            </div>
+          );
+        })()}
+
+        {/* 13. Lesson: Interactive Flashcards */}
+        {widgetKind === 'lesson-flashcard' && (() => {
+          const cards: { id: string; q: string; a: string; mastered?: boolean }[] =
+            Array.isArray(data.cards) && data.cards.length > 0
+              ? data.cards
+              : [{ id: 'fc-0', q: 'Add your first study question below', a: 'Reveal answer here' }];
+          const idx = Math.max(0, Math.min(cards.length - 1, Number(data.index) || 0));
+          const card = cards[idx];
+          const flipped = Boolean(data.flipped);
+          const masteredCount = cards.filter((c) => c.mastered).length;
+          return (
+            <div className="space-y-2 flex flex-col h-full justify-between">
+              <div className="flex items-center justify-between text-[10px] font-mono">
+                <span className={mutedCls}>
+                  Card {idx + 1}/{cards.length}
+                </span>
+                <span className="text-emerald-500 font-semibold">
+                  {masteredCount}/{cards.length} Mastered
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onUpdateData(id, { flipped: !flipped })}
+                className={`flex-1 min-h-[82px] p-3 rounded-xl border text-left transition flex flex-col justify-between ${
+                  flipped
+                    ? 'bg-teal-500/12 border-teal-500/40'
+                    : subSurfaceCls
+                }`}
+              >
+                <span className="text-[9px] font-mono uppercase tracking-wider opacity-60">
+                  {flipped ? 'Answer · click to hide' : 'Question · click to reveal'}
+                </span>
+                <span className="text-xs font-semibold leading-snug mt-1">
+                  {flipped ? card.a : card.q}
+                </span>
+              </button>
+
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateData(id, {
+                      index: (idx - 1 + cards.length) % cards.length,
+                      flipped: false,
+                    })
+                  }
+                  className={`px-2 py-1 rounded-lg border text-[10px] font-semibold ${subSurfaceCls}`}
+                >
+                  Prev
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateData(id, {
+                      cards: cards.map((c, i) =>
+                        i === idx ? { ...c, mastered: !c.mastered } : c
+                      ),
+                    })
+                  }
+                  className={`flex-1 py-1 rounded-lg text-[10px] font-semibold border transition ${
+                    card.mastered
+                      ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-500'
+                      : subSurfaceCls
+                  }`}
+                >
+                  {card.mastered ? '✓ Mastered' : 'Mark Mastered'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateData(id, {
+                      index: (idx + 1) % cards.length,
+                      flipped: false,
+                    })
+                  }
+                  className={`px-2 py-1 rounded-lg border text-[10px] font-semibold ${subSurfaceCls}`}
+                >
+                  Next
+                </button>
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const q = newOptionText.trim();
+                  const a = newCardAnswer.trim();
+                  if (!q || !a) return;
+                  const nextCards = [
+                    ...cards,
+                    { id: `fc-${Date.now()}`, q, a, mastered: false },
+                  ];
+                  onUpdateData(id, { cards: nextCards, index: nextCards.length - 1, flipped: false });
+                  setNewOptionText('');
+                  setNewCardAnswer('');
+                }}
+                className="flex items-center gap-1"
+              >
+                <input
+                  type="text"
+                  value={newOptionText}
+                  onChange={(e) => setNewOptionText(e.target.value)}
+                  placeholder="Question..."
+                  className={`flex-1 min-w-0 px-2 py-1 rounded-lg border text-[10px] outline-none ${subSurfaceCls}`}
+                />
+                <input
+                  type="text"
+                  value={newCardAnswer}
+                  onChange={(e) => setNewCardAnswer(e.target.value)}
+                  placeholder="Answer..."
+                  className={`flex-1 min-w-0 px-2 py-1 rounded-lg border text-[10px] outline-none ${subSurfaceCls}`}
+                />
+                <button
+                  type="submit"
+                  className="p-1.5 rounded-lg bg-teal-600 text-white hover:bg-teal-500 shrink-0"
+                  title="Add Flashcard"
+                >
+                  <Plus className="w-3 h-3" />
+                </button>
+              </form>
+            </div>
+          );
+        })()}
+
+        {/* 14. Lesson: Objectives & Rubric Checklist */}
+        {widgetKind === 'lesson-objectives' && (() => {
+          const items: { id: string; text: string; done: boolean }[] = Array.isArray(data.items)
+            ? data.items
+            : [];
+          const doneCount = items.filter((i) => i.done).length;
+          const pct = items.length > 0 ? Math.round((doneCount / items.length) * 100) : 0;
+          return (
+            <div className="space-y-2 flex flex-col h-full justify-between">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <input
+                    type="text"
+                    value={data.lessonTitle || 'Lesson Objectives'}
+                    onChange={(e) => onUpdateData(id, { lessonTitle: e.target.value })}
+                    className="bg-transparent font-semibold text-xs outline-none flex-1 min-w-0"
+                  />
+                  <span className="text-[10px] font-mono font-bold text-emerald-500 shrink-0">
+                    {pct}%
+                  </span>
+                </div>
+                <div className="h-1.5 rounded-full bg-zinc-500/20 overflow-hidden">
+                  <div
+                    className="h-full bg-emerald-500 transition-all"
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1 flex-1 overflow-y-auto max-h-28">
+                {items.map((item) => (
+                  <label
+                    key={item.id}
+                    className="flex items-center gap-2 text-[11px] cursor-pointer py-0.5"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={item.done}
+                      onChange={() =>
+                        onUpdateData(id, {
+                          items: items.map((x) =>
+                            x.id === item.id ? { ...x, done: !x.done } : x
+                          ),
+                        })
+                      }
+                      className="accent-emerald-600 shrink-0"
+                    />
+                    <span className={item.done ? 'line-through opacity-55' : ''}>{item.text}</span>
+                  </label>
+                ))}
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const txt = newOptionText.trim();
+                  if (!txt) return;
+                  onUpdateData(id, {
+                    items: [...items, { id: `lo-${Date.now()}`, text: txt, done: false }],
+                  });
+                  setNewOptionText('');
+                }}
+                className="flex items-center gap-1"
+              >
+                <input
+                  type="text"
+                  value={newOptionText}
+                  onChange={(e) => setNewOptionText(e.target.value)}
+                  placeholder="Add learning goal..."
+                  className={`flex-1 px-2 py-1 rounded-lg border text-[11px] outline-none ${subSurfaceCls}`}
+                />
+                <button
+                  type="submit"
+                  className="p-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-500"
+                >
+                  <Plus className="w-3 h-3" />
+                </button>
+              </form>
+            </div>
+          );
+        })()}
+
+        {/* 15. Meeting: Agenda & Timeboxer */}
+        {widgetKind === 'meeting-agenda' && (() => {
+          const items: { id: string; title: string; minutes: number; done: boolean }[] =
+            Array.isArray(data.items) ? data.items : [];
+          const activeIndex = Math.max(0, Math.min(items.length - 1, Number(data.activeIndex) || 0));
+          const rem = Math.max(0, Number(data.remainingSec) || 0);
+          const mm = String(Math.floor(rem / 60)).padStart(2, '0');
+          const ss = String(rem % 60).padStart(2, '0');
+          return (
+            <div className="space-y-2 flex flex-col h-full justify-between">
+              <div className="flex items-center justify-between gap-2 p-2 rounded-xl bg-orange-500/12 border border-orange-500/30">
+                <div className="min-w-0">
+                  <div className="text-[9px] font-mono uppercase text-orange-500">Active Topic</div>
+                  <div className="text-[11px] font-semibold truncate">
+                    {items[activeIndex]?.title || 'Agenda Complete'}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="font-mono text-sm font-bold tabular-nums">
+                    {mm}:{ss}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onUpdateData(id, { running: !data.running })}
+                    className="p-1.5 rounded-lg bg-orange-600 text-white hover:bg-orange-500"
+                    title={data.running ? 'Pause timer' : 'Start topic timer'}
+                  >
+                    {data.running ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1 flex-1 overflow-y-auto max-h-28">
+                {items.map((item, idx) => (
+                  <div
+                    key={item.id}
+                    className={`flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg text-[11px] ${
+                      idx === activeIndex ? 'bg-orange-500/10 font-semibold' : ''
+                    }`}
+                  >
+                    <label className="flex items-center gap-1.5 min-w-0 flex-1 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={item.done}
+                        onChange={() =>
+                          onUpdateData(id, {
+                            items: items.map((x) =>
+                              x.id === item.id ? { ...x, done: !x.done } : x
+                            ),
+                          })
+                        }
+                        className="accent-orange-600 shrink-0"
+                      />
+                      <span className={`truncate ${item.done ? 'line-through opacity-50' : ''}`}>
+                        {item.title}
+                      </span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateData(id, {
+                          activeIndex: idx,
+                          remainingSec: (item.minutes || 5) * 60,
+                          running: false,
+                        })
+                      }
+                      className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-500/15 hover:bg-orange-500/20 shrink-0"
+                    >
+                      {item.minutes}m
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const title = newOptionText.trim();
+                  if (!title) return;
+                  onUpdateData(id, {
+                    items: [...items, { id: `ag-${Date.now()}`, title, minutes: 5, done: false }],
+                  });
+                  setNewOptionText('');
+                }}
+                className="flex items-center gap-1"
+              >
+                <input
+                  type="text"
+                  value={newOptionText}
+                  onChange={(e) => setNewOptionText(e.target.value)}
+                  placeholder="Add agenda topic (5m)..."
+                  className={`flex-1 px-2 py-1 rounded-lg border text-[11px] outline-none ${subSurfaceCls}`}
+                />
+                <button
+                  type="submit"
+                  className="p-1.5 rounded-lg bg-orange-600 text-white hover:bg-orange-500"
+                >
+                  <Plus className="w-3 h-3" />
+                </button>
+              </form>
+            </div>
+          );
+        })()}
+
+        {/* 16. Meeting: Action Items & Owners */}
+        {widgetKind === 'action-items' && (() => {
+          const items: {
+            id: string;
+            text: string;
+            owner: string;
+            priority: string;
+            done: boolean;
+          }[] = Array.isArray(data.items) ? data.items : [];
+          const md = items
+            .map(
+              (i) =>
+                `- [${i.done ? 'x' : ' '}] ${i.text}${i.owner ? ` (@${i.owner})` : ''} [${i.priority}]`
+            )
+            .join('\n');
+          return (
+            <div className="space-y-2 flex flex-col h-full justify-between">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-mono uppercase opacity-65">
+                  {items.filter((i) => !i.done).length} open action(s)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => copyToClipboard(md || 'No action items')}
+                  className="px-2 py-0.5 rounded-lg bg-sky-500/15 text-sky-500 hover:bg-sky-500/25 text-[10px] font-semibold flex items-center gap-1"
+                >
+                  {copiedText === md ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                  Copy MD
+                </button>
+              </div>
+
+              <div className="space-y-1 flex-1 overflow-y-auto max-h-32">
+                {items.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between gap-1.5 text-[11px] py-0.5"
+                  >
+                    <label className="flex items-center gap-1.5 min-w-0 flex-1 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={item.done}
+                        onChange={() =>
+                          onUpdateData(id, {
+                            items: items.map((x) =>
+                              x.id === item.id ? { ...x, done: !x.done } : x
+                            ),
+                          })
+                        }
+                        className="accent-sky-600 shrink-0"
+                      />
+                      <span className={`truncate ${item.done ? 'line-through opacity-50' : ''}`}>
+                        {item.text}
+                      </span>
+                    </label>
+                    {item.owner && (
+                      <span className="text-[9px] font-mono px-1.5 py-0.5 rounded-full bg-sky-500/15 text-sky-500 shrink-0">
+                        @{item.owner}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const text = newOptionText.trim();
+                  if (!text) return;
+                  onUpdateData(id, {
+                    items: [
+                      ...items,
+                      {
+                        id: `ai-${Date.now()}`,
+                        text,
+                        owner: newOwnerText.trim() || 'Team',
+                        priority: 'P1',
+                        done: false,
+                      },
+                    ],
+                  });
+                  setNewOptionText('');
+                  setNewOwnerText('');
+                }}
+                className="flex items-center gap-1"
+              >
+                <input
+                  type="text"
+                  value={newOptionText}
+                  onChange={(e) => setNewOptionText(e.target.value)}
+                  placeholder="Action item..."
+                  className={`flex-1 min-w-0 px-2 py-1 rounded-lg border text-[10px] outline-none ${subSurfaceCls}`}
+                />
+                <input
+                  type="text"
+                  value={newOwnerText}
+                  onChange={(e) => setNewOwnerText(e.target.value)}
+                  placeholder="@owner"
+                  className={`w-20 px-2 py-1 rounded-lg border text-[10px] outline-none ${subSurfaceCls}`}
+                />
+                <button
+                  type="submit"
+                  className="p-1.5 rounded-lg bg-sky-600 text-white hover:bg-sky-500 shrink-0"
+                >
+                  <Plus className="w-3 h-3" />
+                </button>
+              </form>
+            </div>
           );
         })()}
       </div>

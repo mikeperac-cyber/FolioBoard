@@ -2,6 +2,8 @@ import type {
   AnchorSide,
   AlignmentGuide,
   CanvasElement,
+  ConnectorElement,
+  ConnectorRouting,
   FrameElement,
   Point,
   Viewport,
@@ -101,19 +103,38 @@ export function getPortNormal(side: AnchorSide): Point {
 }
 
 export function getElementPortPoint(
-  el: Pick<CanvasElement, 'x' | 'y' | 'width' | 'height'>,
+  el: Pick<CanvasElement, 'x' | 'y' | 'width' | 'height' | 'rotation'>,
   side: AnchorSide
 ): Point {
+  const cx = el.x + el.width / 2;
+  const cy = el.y + el.height / 2;
+  let px = cx;
+  let py = cy;
   switch (side) {
     case 'top':
-      return { x: el.x + el.width / 2, y: el.y };
+      py = el.y;
+      break;
     case 'right':
-      return { x: el.x + el.width, y: el.y + el.height / 2 };
+      px = el.x + el.width;
+      break;
     case 'bottom':
-      return { x: el.x + el.width / 2, y: el.y + el.height };
+      py = el.y + el.height;
+      break;
     case 'left':
-      return { x: el.x, y: el.y + el.height / 2 };
+      px = el.x;
+      break;
   }
+  const rot = el.rotation || 0;
+  if (rot === 0) return { x: px, y: py };
+  const rad = (rot * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const dx = px - cx;
+  const dy = py - cy;
+  return {
+    x: cx + dx * cos - dy * sin,
+    y: cy + dx * sin + dy * cos,
+  };
 }
 
 export function chooseOptimalFacingPorts(
@@ -182,10 +203,11 @@ export interface ComputedConnectorCurve {
 }
 
 export function computeConnectorCurve(
-  fromEl: Pick<CanvasElement, 'x' | 'y' | 'width' | 'height'>,
-  toEl: Pick<CanvasElement, 'x' | 'y' | 'width' | 'height'>,
+  fromEl: Pick<CanvasElement, 'x' | 'y' | 'width' | 'height' | 'rotation'>,
+  toEl: Pick<CanvasElement, 'x' | 'y' | 'width' | 'height' | 'rotation'>,
   preferredFrom?: AnchorSide,
-  preferredTo?: AnchorSide
+  preferredTo?: AnchorSide,
+  routing: ConnectorRouting = 'curved'
 ): ComputedConnectorCurve {
   const { fromPort, toPort } = chooseOptimalFacingPorts(
     fromEl,
@@ -195,14 +217,15 @@ export function computeConnectorCurve(
   );
   const start = getElementPortPoint(fromEl, fromPort);
   const end = getElementPortPoint(toEl, toPort);
-  return buildCurveBetweenPortAndPoint(start, fromPort, end, toPort);
+  return buildCurveBetweenPortAndPoint(start, fromPort, end, toPort, routing);
 }
 
 export function buildCurveBetweenPortAndPoint(
   start: Point,
   fromPort: AnchorSide,
   end: Point,
-  toPort?: AnchorSide
+  toPort?: AnchorSide,
+  routing: ConnectorRouting = 'curved'
 ): ComputedConnectorCurve {
   const resolvedToPort: AnchorSide =
     toPort ||
@@ -213,6 +236,99 @@ export function buildCurveBetweenPortAndPoint(
       : end.y >= start.y
       ? 'top'
       : 'bottom');
+
+  if (routing === 'straight') {
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const endAngleDeg =
+      Math.hypot(dx, dy) > 0.5 ? (Math.atan2(dy, dx) * 180) / Math.PI : 0;
+    const mid = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+    const minX = Math.min(start.x, end.x) - 16;
+    const minY = Math.min(start.y, end.y) - 16;
+    const maxX = Math.max(start.x, end.x) + 16;
+    const maxY = Math.max(start.y, end.y) + 16;
+    return {
+      path: `M ${start.x.toFixed(1)} ${start.y.toFixed(1)} L ${end.x.toFixed(1)} ${end.y.toFixed(1)}`,
+      start,
+      end,
+      mid,
+      endAngleDeg,
+      fromPort,
+      toPort: resolvedToPort,
+      bounds: {
+        x: minX,
+        y: minY,
+        width: Math.max(24, maxX - minX),
+        height: Math.max(24, maxY - minY),
+      },
+    };
+  }
+
+  if (routing === 'elbow') {
+    const n1 = getPortNormal(fromPort);
+    const n2 = getPortNormal(resolvedToPort);
+    const stub = 24;
+    const p1 = { x: start.x + n1.x * stub, y: start.y + n1.y * stub };
+    const p2 = { x: end.x + n2.x * stub, y: end.y + n2.y * stub };
+    const horizStart = fromPort === 'left' || fromPort === 'right';
+    const horizEnd = resolvedToPort === 'left' || resolvedToPort === 'right';
+
+    const pts: Point[] = [start, p1];
+    if (horizStart && horizEnd) {
+      const midX = (p1.x + p2.x) / 2;
+      pts.push({ x: midX, y: p1.y }, { x: midX, y: p2.y });
+    } else if (!horizStart && !horizEnd) {
+      const midY = (p1.y + p2.y) / 2;
+      pts.push({ x: p1.x, y: midY }, { x: p2.x, y: midY });
+    } else if (horizStart) {
+      pts.push({ x: p2.x, y: p1.y });
+    } else {
+      pts.push({ x: p1.x, y: p2.y });
+    }
+    pts.push(p2, end);
+
+    const path = pts
+      .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
+      .join(' ');
+    const midIdx = Math.floor(pts.length / 2);
+    const a = pts[midIdx - 1] || start;
+    const b = pts[midIdx] || end;
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+
+    const tx = end.x - p2.x;
+    const ty = end.y - p2.y;
+    const endAngleDeg =
+      Math.hypot(tx, ty) > 0.5
+        ? (Math.atan2(ty, tx) * 180) / Math.PI
+        : 0;
+
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const pt of pts) {
+      minX = Math.min(minX, pt.x);
+      minY = Math.min(minY, pt.y);
+      maxX = Math.max(maxX, pt.x);
+      maxY = Math.max(maxY, pt.y);
+    }
+
+    return {
+      path,
+      start,
+      end,
+      mid,
+      endAngleDeg,
+      fromPort,
+      toPort: resolvedToPort,
+      bounds: {
+        x: minX - 16,
+        y: minY - 16,
+        width: Math.max(24, maxX - minX + 32),
+        height: Math.max(24, maxY - minY + 32),
+      },
+    };
+  }
 
   const n1 = getPortNormal(fromPort);
   const n2 = getPortNormal(resolvedToPort);
@@ -238,7 +354,9 @@ export function buildCurveBetweenPortAndPoint(
   const endAngleDeg =
     Math.hypot(tx, ty) > 0.5
       ? (Math.atan2(ty, tx) * 180) / Math.PI
-      : (Math.atan2(end.y - start.y, end.x - start.x) * 180) / Math.PI;
+      : Math.hypot(end.x - start.x, end.y - start.y) > 0.5
+      ? (Math.atan2(end.y - start.y, end.x - start.x) * 180) / Math.PI
+      : 0;
 
   const path = `M ${start.x.toFixed(1)} ${start.y.toFixed(1)} C ${cp1.x.toFixed(1)} ${cp1.y.toFixed(1)}, ${cp2.x.toFixed(1)} ${cp2.y.toFixed(1)}, ${end.x.toFixed(1)} ${end.y.toFixed(1)}`;
 
@@ -272,7 +390,10 @@ export function isConnectableElement(el: CanvasElement): boolean {
     el.type === 'image' ||
     el.type === 'ui-preview' ||
     el.type === 'agent-node' ||
-    el.type === 'frame'
+    el.type === 'frame' ||
+    el.type === 'mindmap' ||
+    el.type === 'code-block' ||
+    el.type === 'embed-card'
   );
 }
 
@@ -343,12 +464,129 @@ export function isElementInViewport(
   const maxWorldX = (screenWidth - viewport.x + margin) / viewport.zoom;
   const maxWorldY = (screenHeight - viewport.y + margin) / viewport.zoom;
 
-  const elMinX = Math.min(el.x, el.x + el.width);
-  const elMaxX = Math.max(el.x, el.x + el.width);
-  const elMinY = Math.min(el.y, el.y + el.height);
-  const elMaxY = Math.max(el.y, el.y + el.height);
+  const rot = el.rotation || 0;
+  let elMinX = Math.min(el.x, el.x + el.width);
+  let elMaxX = Math.max(el.x, el.x + el.width);
+  let elMinY = Math.min(el.y, el.y + el.height);
+  let elMaxY = Math.max(el.y, el.y + el.height);
+
+  if (rot !== 0) {
+    const cx = el.x + el.width / 2;
+    const cy = el.y + el.height / 2;
+    const rad = (rot * Math.PI) / 180;
+    const absCos = Math.abs(Math.cos(rad));
+    const absSin = Math.abs(Math.sin(rad));
+    const halfW = (Math.abs(el.width) * absCos + Math.abs(el.height) * absSin) / 2;
+    const halfH = (Math.abs(el.width) * absSin + Math.abs(el.height) * absCos) / 2;
+    elMinX = cx - halfW;
+    elMaxX = cx + halfW;
+    elMinY = cy - halfH;
+    elMaxY = cy + halfH;
+  }
 
   return !(elMaxX < minWorldX || elMinX > maxWorldX || elMaxY < minWorldY || elMinY > maxWorldY);
+}
+
+export function isConnectorInViewport(
+  _conn: ConnectorElement,
+  fromEl: CanvasElement,
+  toEl: CanvasElement,
+  viewport: Viewport,
+  screenWidth: number,
+  screenHeight: number,
+  margin = 340
+): boolean {
+  const minWorldX = (-viewport.x - margin) / viewport.zoom;
+  const minWorldY = (-viewport.y - margin) / viewport.zoom;
+  const maxWorldX = (screenWidth - viewport.x + margin) / viewport.zoom;
+  const maxWorldY = (screenHeight - viewport.y + margin) / viewport.zoom;
+
+  // Include Bezier handle bulge (up to 180 world units) so curves never pop out at high zoom
+  const curvePad = 190;
+  const minX = Math.min(fromEl.x, toEl.x) - curvePad;
+  const minY = Math.min(fromEl.y, toEl.y) - curvePad;
+  const maxX = Math.max(fromEl.x + fromEl.width, toEl.x + toEl.width) + curvePad;
+  const maxY = Math.max(fromEl.y + fromEl.height, toEl.y + toEl.height) + curvePad;
+
+  return !(maxX < minWorldX || minX > maxWorldX || maxY < minWorldY || minY > maxWorldY);
+}
+
+export function fitBoundsToViewport(
+  elements: CanvasElement[],
+  screenWidth: number,
+  screenHeight: number,
+  padding = 96
+): Viewport {
+  const nodes = elements.filter((e) => e.type !== 'connector');
+  const sw = Math.max(320, screenWidth || 1280);
+  const sh = Math.max(240, screenHeight || 800);
+  if (nodes.length === 0) {
+    return { x: 0, y: 0, zoom: 1 };
+  }
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const el of nodes) {
+    minX = Math.min(minX, el.x);
+    minY = Math.min(minY, el.y);
+    maxX = Math.max(maxX, el.x + Math.max(24, el.width));
+    maxY = Math.max(maxY, el.y + Math.max(24, el.height));
+  }
+  const spanW = Math.max(80, maxX - minX);
+  const spanH = Math.max(80, maxY - minY);
+  const availW = Math.max(120, sw - padding * 2);
+  const availH = Math.max(120, sh - padding * 2);
+  const rawZoom = Math.min(availW / spanW, availH / spanH);
+  const zoom = Number(Math.min(1.6, Math.max(0.18, rawZoom)).toFixed(3));
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+  return {
+    zoom,
+    x: Math.round(sw / 2 - cx * zoom),
+    y: Math.round(sh / 2 - cy * zoom),
+  };
+}
+
+export function computeDynamicMinimapBounds(
+  elements: CanvasElement[],
+  viewport: Viewport,
+  screenWidth: number,
+  screenHeight: number
+): { originX: number; originY: number; spanX: number; spanY: number } {
+  const camX = -viewport.x / Math.max(0.1, viewport.zoom);
+  const camY = -viewport.y / Math.max(0.1, viewport.zoom);
+  const camW = Math.max(320, screenWidth) / Math.max(0.1, viewport.zoom);
+  const camH = Math.max(240, screenHeight) / Math.max(0.1, viewport.zoom);
+
+  let minX = camX;
+  let minY = camY;
+  let maxX = camX + camW;
+  let maxY = camY + camH;
+
+  for (const el of elements) {
+    if (el.type === 'connector') continue;
+    minX = Math.min(minX, el.x);
+    minY = Math.min(minY, el.y);
+    maxX = Math.max(maxX, el.x + Math.max(20, el.width));
+    maxY = Math.max(maxY, el.y + Math.max(20, el.height));
+  }
+
+  const pad = 260;
+  return {
+    originX: minX - pad,
+    originY: minY - pad,
+    spanX: Math.max(800, maxX - minX + pad * 2),
+    spanY: Math.max(540, maxY - minY + pad * 2),
+  };
+}
+
+export function snapRotationAngle(deg: number, shiftKey: boolean): number {
+  let normalized = ((deg + 180) % 360 + 360) % 360 - 180;
+  if (shiftKey) {
+    normalized = Math.round(normalized / 15) * 15;
+  }
+  return Math.round(normalized);
 }
 
 export function computeSmartGuides(

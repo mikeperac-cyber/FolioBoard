@@ -43,6 +43,7 @@ interface ExportModalProps {
   boardTitle: string;
   elements: CanvasElement[];
   darkMode: boolean;
+  canvasBg?: string;
   reducedMotion: boolean;
   onImportAtelierBoard: (title: string, elements: CanvasElement[]) => void;
   onAppendElements?: (elements: CanvasElement[]) => void;
@@ -55,6 +56,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   boardTitle,
   elements,
   darkMode,
+  canvasBg,
   reducedMotion,
   onImportAtelierBoard,
   onAppendElements,
@@ -102,8 +104,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         onNotify(`Synced ${Object.keys(generatedRepoFiles).length} React/Tailwind files to local folder`);
         return;
       }
-    } catch {
-      // Fall back to bundle download if cancelled or unsupported
+    } catch (err) {
+      if ((err as DOMException)?.name === 'AbortError') return;
+      // Fall back to bundle download if unsupported
     }
 
     const blob = new Blob([JSON.stringify(generatedRepoFiles, null, 2)], {
@@ -116,27 +119,34 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   };
 
   const handleImportJsxFiles = async (fileList: FileList) => {
-    const fileMap: Record<string, string> = {};
-    for (const file of Array.from(fileList)) {
-      fileMap[file.name] = await file.text();
-    }
-    const maxZ = elements.reduce((m, e) => Math.max(m, e.zIndex), 0) + 1;
-    const imported = parseReactJsxToCanvasElements(fileMap, { x: 180, y: 180 }, maxZ);
-    if (imported.length > 0) {
-      if (onAppendElements) {
-        onAppendElements(imported);
-      } else {
-        onImportAtelierBoard(boardTitle, [...elements, ...imported]);
+    setErrorMsg(null);
+    try {
+      const fileMap: Record<string, string> = {};
+      for (const file of Array.from(fileList)) {
+        fileMap[file.name] = await file.text();
       }
-      onNotify(`Imported ${imported.length} React JSX component(s) onto canvas`);
-      onClose();
+      const maxZ = elements.reduce((m, e) => Math.max(m, e.zIndex), 0) + 1;
+      const imported = parseReactJsxToCanvasElements(fileMap, { x: 180, y: 180 }, maxZ);
+      if (imported.length > 0) {
+        if (onAppendElements) {
+          onAppendElements(imported);
+        } else {
+          onImportAtelierBoard(boardTitle, [...elements, ...imported]);
+        }
+        onNotify(`Imported ${imported.length} React JSX component(s) onto canvas`);
+        onClose();
+      } else {
+        setErrorMsg('No parseable JSX components found in selected file(s).');
+      }
+    } catch {
+      setErrorMsg('Could not read or parse selected JSX file(s).');
     }
   };
 
   const bounds = getBoardBounds(elements, 64);
 
   const handleDownloadSvg = () => {
-    const svg = exportCanvasToSvg(boardTitle, elements, darkMode);
+    const svg = exportCanvasToSvg(boardTitle, elements, darkMode, canvasBg);
     const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     triggerBrowserDownload(`${safeSlug}.svg`, url);
@@ -145,18 +155,28 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   };
 
   const handleCopySvg = () => {
-    const svg = exportCanvasToSvg(boardTitle, elements, darkMode);
-    navigator.clipboard?.writeText(svg).catch(() => {});
-    setCopiedSvg(true);
-    setTimeout(() => setCopiedSvg(false), 1800);
-    onNotify('Copied SVG markup to clipboard');
+    const svg = exportCanvasToSvg(boardTitle, elements, darkMode, canvasBg);
+    if (!navigator.clipboard?.writeText) {
+      setErrorMsg('Clipboard API unavailable in this browser context.');
+      return;
+    }
+    navigator.clipboard
+      .writeText(svg)
+      .then(() => {
+        setCopiedSvg(true);
+        setTimeout(() => setCopiedSvg(false), 1800);
+        onNotify('Copied SVG markup to clipboard');
+      })
+      .catch(() => {
+        setErrorMsg('Could not copy SVG to clipboard.');
+      });
   };
 
   const handleDownloadPng = async () => {
     setBusyPng(true);
     setErrorMsg(null);
     try {
-      const dataUrl = await exportCanvasToPngDataUrl(boardTitle, elements, darkMode, 2);
+      const dataUrl = await exportCanvasToPngDataUrl(boardTitle, elements, darkMode, 2, canvasBg);
       triggerBrowserDownload(`${safeSlug}@2x.png`, dataUrl);
       onNotify('Exported 2x Retina PNG');
     } catch {
@@ -187,27 +207,35 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   const handleImportPdfDeck = async (file: File) => {
     setErrorMsg(null);
-    const buf = new Uint8Array(await file.arrayBuffer());
-    const maxZ = elements.reduce((m, e) => Math.max(m, e.zIndex), 0) + 1;
-    const imported = extractSlidesFromPdfBytes(buf, file.name, { x: 140, y: 140 }, maxZ);
-    if (onAppendElements) onAppendElements(imported);
-    else onImportAtelierBoard(boardTitle, [...elements, ...imported]);
-    onNotify(
-      `Imported ${imported.filter((e) => e.type === 'frame').length} slide frame(s) from ${file.name}`
-    );
-    onClose();
+    try {
+      const buf = new Uint8Array(await file.arrayBuffer());
+      const maxZ = elements.reduce((m, e) => Math.max(m, e.zIndex), 0) + 1;
+      const imported = extractSlidesFromPdfBytes(buf, file.name, { x: 140, y: 140 }, maxZ);
+      if (onAppendElements) onAppendElements(imported);
+      else onImportAtelierBoard(boardTitle, [...elements, ...imported]);
+      onNotify(
+        `Imported ${imported.filter((e) => e.type === 'frame').length} slide frame(s) from ${file.name}`
+      );
+      onClose();
+    } catch {
+      setErrorMsg(`Could not import PDF "${file.name}".`);
+    }
   };
 
   const handleImportCsvSwimlane = async (file: File) => {
     setErrorMsg(null);
-    const csvText = await file.text();
-    const maxZ = elements.reduce((m, e) => Math.max(m, e.zIndex), 0) + 1;
-    const { lane, cards } = csvToSwimlane(csvText, { x: 160, y: 160 }, maxZ);
-    const batch = [lane, ...cards];
-    if (onAppendElements) onAppendElements(batch);
-    else onImportAtelierBoard(boardTitle, [...elements, ...batch]);
-    onNotify(`Imported CSV Swimlane (${lane.columns.length} cols, ${cards.length} cards)`);
-    onClose();
+    try {
+      const csvText = await file.text();
+      const maxZ = elements.reduce((m, e) => Math.max(m, e.zIndex), 0) + 1;
+      const { lane, cards } = csvToSwimlane(csvText, { x: 160, y: 160 }, maxZ);
+      const batch = [lane, ...cards];
+      if (onAppendElements) onAppendElements(batch);
+      else onImportAtelierBoard(boardTitle, [...elements, ...batch]);
+      onNotify(`Imported CSV Swimlane (${lane.columns.length} cols, ${cards.length} cards)`);
+      onClose();
+    } catch {
+      setErrorMsg(`Could not import CSV "${file.name}".`);
+    }
   };
 
   const handleImportPublicUrl = async () => {

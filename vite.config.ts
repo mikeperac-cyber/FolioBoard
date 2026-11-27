@@ -14,7 +14,29 @@ export default defineConfig({
     },
   },
   build: {
-    chunkSizeWarningLimit: 800,
+    chunkSizeWarningLimit: 600,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/react') || id.includes('node_modules/react-dom')) {
+            return 'vendor-react';
+          }
+          if (id.includes('node_modules/framer-motion')) {
+            return 'vendor-motion';
+          }
+          if (id.includes('node_modules/lucide-react')) {
+            return 'vendor-icons';
+          }
+          if (
+            id.includes('templateCatalogPart1') ||
+            id.includes('templateCatalogPart2') ||
+            id.includes('templateBuilders')
+          ) {
+            return 'templates-catalog';
+          }
+        },
+      },
+    },
   },
   test: {
     environment: 'jsdom',
