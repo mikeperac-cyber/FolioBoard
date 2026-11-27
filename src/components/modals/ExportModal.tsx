@@ -2,12 +2,18 @@ import React, { useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Check,
+  Code2,
   Copy,
   Download,
   FileCode2,
   FileJson,
+  FileText,
   FolderOpen,
+  FolderSync,
+  Globe,
   Image as ImageIcon,
+  Table2,
+  Upload,
   X,
 } from 'lucide-react';
 import type { CanvasElement } from '../../types/whiteboard';
@@ -19,6 +25,17 @@ import {
   serializeAtelierDocument,
   triggerBrowserDownload,
 } from '../../utils/exportBoard';
+import {
+  compileBoardToReactTailwindProject,
+  parseReactJsxToCanvasElements,
+} from '../../services/codebaseSync';
+import {
+  convertUrlMetadataToCanvas,
+  extractSlidesFromPdfBytes,
+  generateMultiPagePdfBytes,
+  validatePublicImportUrl,
+} from '../../services/documentDeckEngine';
+import { csvToSwimlane } from '../../services/autoLayoutEngine';
 
 interface ExportModalProps {
   open: boolean;
@@ -26,8 +43,10 @@ interface ExportModalProps {
   boardTitle: string;
   elements: CanvasElement[];
   darkMode: boolean;
+  canvasBg?: string;
   reducedMotion: boolean;
   onImportAtelierBoard: (title: string, elements: CanvasElement[]) => void;
+  onAppendElements?: (elements: CanvasElement[]) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -37,14 +56,22 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   boardTitle,
   elements,
   darkMode,
+  canvasBg,
   reducedMotion,
   onImportAtelierBoard,
+  onAppendElements,
   onNotify,
 }) => {
   const [busyPng, setBusyPng] = useState(false);
   const [copiedSvg, setCopiedSvg] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [selectedCodeFile, setSelectedCodeFile] = useState<string>('src/App.tsx');
+  const [importUrl, setImportUrl] = useState('');
+  const [busyUrl, setBusyUrl] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const jsxInputRef = useRef<HTMLInputElement | null>(null);
+  const pdfInputRef = useRef<HTMLInputElement | null>(null);
+  const csvInputRef = useRef<HTMLInputElement | null>(null);
 
   const safeSlug =
     boardTitle
@@ -52,10 +79,74 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '') || 'atelier-board';
 
+  const generatedRepoFiles = React.useMemo(
+    () => (open ? compileBoardToReactTailwindProject(boardTitle, elements) : {}),
+    [open, boardTitle, elements]
+  );
+
+  const handleSyncReactTailwindBundle = async () => {
+    try {
+      const picker = (window as any).showDirectoryPicker;
+      if (typeof picker === 'function') {
+        const rootDir = await picker({ mode: 'readwrite' });
+        for (const [relPath, content] of Object.entries(generatedRepoFiles)) {
+          const segments = relPath.split('/');
+          const fileName = segments.pop()!;
+          let dir = rootDir;
+          for (const seg of segments) {
+            dir = await dir.getDirectoryHandle(seg, { create: true });
+          }
+          const fh = await dir.getFileHandle(fileName, { create: true });
+          const writable = await fh.createWritable();
+          await writable.write(content);
+          await writable.close();
+        }
+        onNotify(`Synced ${Object.keys(generatedRepoFiles).length} React/Tailwind files to local folder`);
+        return;
+      }
+    } catch (err) {
+      if ((err as DOMException)?.name === 'AbortError') return;
+      // Fall back to bundle download if unsupported
+    }
+
+    const blob = new Blob([JSON.stringify(generatedRepoFiles, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    triggerBrowserDownload(`${safeSlug}.atelier-codebundle.json`, url);
+    setTimeout(() => URL.revokeObjectURL(url), 2500);
+    onNotify(`Downloaded ${Object.keys(generatedRepoFiles).length}-file React + Tailwind code bundle`);
+  };
+
+  const handleImportJsxFiles = async (fileList: FileList) => {
+    setErrorMsg(null);
+    try {
+      const fileMap: Record<string, string> = {};
+      for (const file of Array.from(fileList)) {
+        fileMap[file.name] = await file.text();
+      }
+      const maxZ = elements.reduce((m, e) => Math.max(m, e.zIndex), 0) + 1;
+      const imported = parseReactJsxToCanvasElements(fileMap, { x: 180, y: 180 }, maxZ);
+      if (imported.length > 0) {
+        if (onAppendElements) {
+          onAppendElements(imported);
+        } else {
+          onImportAtelierBoard(boardTitle, [...elements, ...imported]);
+        }
+        onNotify(`Imported ${imported.length} React JSX component(s) onto canvas`);
+        onClose();
+      } else {
+        setErrorMsg('No parseable JSX components found in selected file(s).');
+      }
+    } catch {
+      setErrorMsg('Could not read or parse selected JSX file(s).');
+    }
+  };
+
   const bounds = getBoardBounds(elements, 64);
 
   const handleDownloadSvg = () => {
-    const svg = exportCanvasToSvg(boardTitle, elements, darkMode);
+    const svg = exportCanvasToSvg(boardTitle, elements, darkMode, canvasBg);
     const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     triggerBrowserDownload(`${safeSlug}.svg`, url);
@@ -64,18 +155,28 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   };
 
   const handleCopySvg = () => {
-    const svg = exportCanvasToSvg(boardTitle, elements, darkMode);
-    navigator.clipboard?.writeText(svg).catch(() => {});
-    setCopiedSvg(true);
-    setTimeout(() => setCopiedSvg(false), 1800);
-    onNotify('Copied SVG markup to clipboard');
+    const svg = exportCanvasToSvg(boardTitle, elements, darkMode, canvasBg);
+    if (!navigator.clipboard?.writeText) {
+      setErrorMsg('Clipboard API unavailable in this browser context.');
+      return;
+    }
+    navigator.clipboard
+      .writeText(svg)
+      .then(() => {
+        setCopiedSvg(true);
+        setTimeout(() => setCopiedSvg(false), 1800);
+        onNotify('Copied SVG markup to clipboard');
+      })
+      .catch(() => {
+        setErrorMsg('Could not copy SVG to clipboard.');
+      });
   };
 
   const handleDownloadPng = async () => {
     setBusyPng(true);
     setErrorMsg(null);
     try {
-      const dataUrl = await exportCanvasToPngDataUrl(boardTitle, elements, darkMode, 2);
+      const dataUrl = await exportCanvasToPngDataUrl(boardTitle, elements, darkMode, 2, canvasBg);
       triggerBrowserDownload(`${safeSlug}@2x.png`, dataUrl);
       onNotify('Exported 2x Retina PNG');
     } catch {
@@ -92,6 +193,96 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     triggerBrowserDownload(`${safeSlug}.atelier`, url);
     setTimeout(() => URL.revokeObjectURL(url), 2500);
     onNotify(`Saved ${safeSlug}.atelier project file`);
+  };
+
+  const handleExportPdfDeck = () => {
+    const pdfBytes = generateMultiPagePdfBytes(boardTitle, elements);
+    const blob = new Blob([pdfBytes.buffer as ArrayBuffer], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    triggerBrowserDownload(`${safeSlug}-deck.pdf`, url);
+    setTimeout(() => URL.revokeObjectURL(url), 2500);
+    const slideCount = Math.max(1, elements.filter((e) => e.type === 'frame').length);
+    onNotify(`Exported ${slideCount}-page PDF-1.4 slide deck`);
+  };
+
+  const handleImportPdfDeck = async (file: File) => {
+    setErrorMsg(null);
+    try {
+      const buf = new Uint8Array(await file.arrayBuffer());
+      const maxZ = elements.reduce((m, e) => Math.max(m, e.zIndex), 0) + 1;
+      const imported = extractSlidesFromPdfBytes(buf, file.name, { x: 140, y: 140 }, maxZ);
+      if (onAppendElements) onAppendElements(imported);
+      else onImportAtelierBoard(boardTitle, [...elements, ...imported]);
+      onNotify(
+        `Imported ${imported.filter((e) => e.type === 'frame').length} slide frame(s) from ${file.name}`
+      );
+      onClose();
+    } catch {
+      setErrorMsg(`Could not import PDF "${file.name}".`);
+    }
+  };
+
+  const handleImportCsvSwimlane = async (file: File) => {
+    setErrorMsg(null);
+    try {
+      const csvText = await file.text();
+      const maxZ = elements.reduce((m, e) => Math.max(m, e.zIndex), 0) + 1;
+      const { lane, cards } = csvToSwimlane(csvText, { x: 160, y: 160 }, maxZ);
+      const batch = [lane, ...cards];
+      if (onAppendElements) onAppendElements(batch);
+      else onImportAtelierBoard(boardTitle, [...elements, ...batch]);
+      onNotify(`Imported CSV Swimlane (${lane.columns.length} cols, ${cards.length} cards)`);
+      onClose();
+    } catch {
+      setErrorMsg(`Could not import CSV "${file.name}".`);
+    }
+  };
+
+  const handleImportPublicUrl = async () => {
+    setErrorMsg(null);
+    const check = validatePublicImportUrl(importUrl);
+    if (!check.valid) {
+      setErrorMsg(check.reason || 'Blocked URL');
+      return;
+    }
+    setBusyUrl(true);
+    try {
+      let meta = {
+        url: importUrl.trim(),
+        title: new URL(importUrl.trim()).hostname,
+        headings: [new URL(importUrl.trim()).pathname || 'Landing Experience'],
+        ctas: ['Explore', 'Get Started'],
+      };
+      try {
+        const resp = await fetch('/api/import/url', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: importUrl.trim() }),
+        });
+        if (resp.ok) {
+          const json = await resp.json();
+          if (json && typeof json.url === 'string') meta = json;
+        } else {
+          const errJson = await resp.json().catch(() => ({}));
+          if (resp.status === 400 && errJson?.error) {
+            setErrorMsg(errJson.error);
+            return;
+          }
+        }
+      } catch {
+        // Offline / desktop standalone fallback uses parsed public URL structure
+      }
+
+      const maxZ = elements.reduce((m, e) => Math.max(m, e.zIndex), 0) + 1;
+      const spawned = convertUrlMetadataToCanvas(meta, { x: 150, y: 150 }, maxZ);
+      if (onAppendElements) onAppendElements(spawned);
+      else onImportAtelierBoard(boardTitle, [...elements, ...spawned]);
+      setImportUrl('');
+      onNotify(`Imported live URL card & headings from ${meta.title}`);
+      onClose();
+    } finally {
+      setBusyUrl(false);
+    }
   };
 
   const handleOpenProjectFile = async (file: File) => {
@@ -150,7 +341,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               </button>
             </div>
 
-            <div className="p-6 space-y-4">
+            <div className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 {/* 2x Retina PNG */}
                 <button
@@ -273,6 +464,183 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               {errorMsg && (
                 <div className="text-xs text-rose-500 font-medium px-1">{errorMsg}</div>
               )}
+
+              {/* Multi-Page PDF Deck Export + PDF / CSV / Live Public URL Importer */}
+              <div
+                className={`p-4 rounded-2xl border space-y-3 ${
+                  darkMode ? 'bg-zinc-950/70 border-zinc-800' : 'bg-sky-50/40 border-sky-200/80'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 rounded-xl bg-sky-500/15 text-sky-500 flex items-center justify-center">
+                      <FileText className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold">
+                        Multi-Page PDF Slide Deck & Document / URL Importer
+                      </div>
+                      <p className="text-[11px] text-zinc-500">
+                        Export Section Frames as landscape PDF-1.4 slides, or import PDFs, CSVs & live URLs
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={handleExportPdfDeck}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Export PDF Deck
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => pdfInputRef.current?.click()}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-zinc-500/30 hover:bg-zinc-500/10 text-xs font-semibold"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      Import .pdf
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => csvInputRef.current?.click()}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-zinc-500/30 hover:bg-zinc-500/10 text-xs font-semibold"
+                    >
+                      <Table2 className="w-3.5 h-3.5" />
+                      Import .csv
+                    </button>
+                    <input
+                      ref={pdfInputRef}
+                      type="file"
+                      accept=".pdf,application/pdf"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) handleImportPdfDeck(f);
+                        e.target.value = '';
+                      }}
+                    />
+                    <input
+                      ref={csvInputRef}
+                      type="file"
+                      accept=".csv,text/csv"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) handleImportCsvSwimlane(f);
+                        e.target.value = '';
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <Globe className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="url"
+                      value={importUrl}
+                      onChange={(e) => setImportUrl(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleImportPublicUrl();
+                      }}
+                      placeholder="https://stripe.com/docs — import live page headings & CTAs…"
+                      className={`w-full pl-8 pr-3 py-1.5 rounded-xl border text-xs outline-none ${
+                        darkMode
+                          ? 'bg-zinc-900 border-zinc-700 text-zinc-100'
+                          : 'bg-white border-zinc-200 text-zinc-900'
+                      }`}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busyUrl || !importUrl.trim()}
+                    onClick={handleImportPublicUrl}
+                    className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-xs font-semibold shrink-0"
+                  >
+                    {busyUrl ? 'Importing…' : 'Import URL'}
+                  </button>
+                </div>
+              </div>
+
+              {/* 2-Way React + Tailwind Codebase & Design-System Sync */}
+              <div
+                className={`p-4 rounded-2xl border space-y-3 ${
+                  darkMode ? 'bg-zinc-950/70 border-zinc-800' : 'bg-zinc-50 border-zinc-200'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 rounded-xl bg-fuchsia-500/15 text-fuchsia-500 flex items-center justify-center">
+                      <Code2 className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold">2-Way React + Tailwind Code Sync</div>
+                      <p className="text-[11px] text-zinc-500">
+                        Export tokens + wired screens to repo or import .tsx/.jsx back to canvas
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleSyncReactTailwindBundle}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 text-white text-xs font-semibold"
+                    >
+                      <FolderSync className="w-3.5 h-3.5" />
+                      Sync Codebase
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => jsxInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-zinc-500/30 hover:bg-zinc-500/10 text-xs font-semibold"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      Import .tsx/.jsx
+                    </button>
+                    <input
+                      ref={jsxInputRef}
+                      type="file"
+                      multiple
+                      accept=".tsx,.jsx,.ts,.js"
+                      className="hidden"
+                      onChange={(e) => {
+                        if (e.target.files && e.target.files.length > 0) {
+                          handleImportJsxFiles(e.target.files);
+                        }
+                        e.target.value = '';
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {Object.keys(generatedRepoFiles).length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                      {Object.keys(generatedRepoFiles).map((fname) => (
+                        <button
+                          key={fname}
+                          type="button"
+                          onClick={() => setSelectedCodeFile(fname)}
+                          className={`px-2 py-1 rounded-lg text-[10px] font-mono whitespace-nowrap transition ${
+                            selectedCodeFile === fname
+                              ? 'bg-fuchsia-600 text-white'
+                              : 'bg-zinc-500/15 hover:bg-zinc-500/25'
+                          }`}
+                        >
+                          {fname}
+                        </button>
+                      ))}
+                    </div>
+                    <pre className="max-h-36 overflow-auto rounded-xl bg-zinc-950 text-indigo-200 p-3 text-[10px] font-mono leading-relaxed">
+                      {generatedRepoFiles[selectedCodeFile] || generatedRepoFiles['src/App.tsx']}
+                    </pre>
+                  </div>
+                )}
+              </div>
             </div>
           </motion.div>
         </div>

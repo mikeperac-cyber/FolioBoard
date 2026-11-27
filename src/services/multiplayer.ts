@@ -17,7 +17,9 @@ export type SyncMessage =
     }
   | { type: 'element-upsert'; peerId: string; element: CanvasElement }
   | { type: 'elements-batch'; peerId: string; elements: CanvasElement[]; replaceAll?: boolean }
-  | { type: 'element-delete'; peerId: string; ids: string[] };
+  | { type: 'element-delete'; peerId: string; ids: string[] }
+  | { type: 'rtc-signal'; peerId: string; targetPeerId: string; signal: any }
+  | { type: 'huddle-state'; peerId: string; inHuddle: boolean; muted: boolean };
 
 export interface MultiplayerCallbacks {
   onInitRoom: (elements: CanvasElement[], peers: RemotePeer[]) => void;
@@ -28,6 +30,8 @@ export interface MultiplayerCallbacks {
   onElementsBatch: (elements: CanvasElement[], replaceAll: boolean) => void;
   onElementDelete: (ids: string[]) => void;
   onConnectionChange: (status: 'connected' | 'local-tab-sync' | 'connecting') => void;
+  onRtcSignal?: (fromPeerId: string, signal: any) => void;
+  onHuddleState?: (peerId: string, inHuddle: boolean, muted: boolean) => void;
 }
 
 export class MultiplayerSessionClient {
@@ -37,6 +41,8 @@ export class MultiplayerSessionClient {
   private ws: WebSocket | null = null;
   private channel: BroadcastChannel | null = null;
   private reconnectTimer: number | null = null;
+  private reconnectAttempts = 0;
+  private lastCursorSentAt = 0;
   private destroyed = false;
 
   constructor(roomId: string, profile: UserProfile, callbacks: MultiplayerCallbacks) {
@@ -72,7 +78,13 @@ export class MultiplayerSessionClient {
   }
 
   private connectWebSocket() {
-    if (this.destroyed || typeof window === 'undefined' || typeof WebSocket === 'undefined') {
+    if (
+      this.destroyed ||
+      typeof window === 'undefined' ||
+      typeof WebSocket === 'undefined' ||
+      window.location.protocol === 'tauri:' ||
+      window.location.protocol === 'file:'
+    ) {
       this.callbacks.onConnectionChange('local-tab-sync');
       return;
     }
@@ -91,6 +103,7 @@ export class MultiplayerSessionClient {
 
       ws.onopen = () => {
         if (!this.destroyed) {
+          this.reconnectAttempts = 0;
           this.callbacks.onConnectionChange('connected');
         }
       };
@@ -111,7 +124,12 @@ export class MultiplayerSessionClient {
       ws.onclose = () => {
         if (!this.destroyed) {
           this.callbacks.onConnectionChange('local-tab-sync');
-          this.reconnectTimer = window.setTimeout(() => this.connectWebSocket(), 3500);
+          if (this.reconnectAttempts < 3) {
+            const delay = 3000 * Math.pow(2, this.reconnectAttempts);
+            this.reconnectAttempts += 1;
+            if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+            this.reconnectTimer = window.setTimeout(() => this.connectWebSocket(), delay);
+          }
         }
       };
     } catch {
@@ -165,6 +183,19 @@ export class MultiplayerSessionClient {
           this.callbacks.onElementDelete(msg.ids);
         }
         break;
+      case 'rtc-signal':
+        if (
+          msg.peerId !== this.profile.peerId &&
+          msg.targetPeerId === this.profile.peerId
+        ) {
+          this.callbacks.onRtcSignal?.(msg.peerId, msg.signal);
+        }
+        break;
+      case 'huddle-state':
+        if (msg.peerId !== this.profile.peerId) {
+          this.callbacks.onHuddleState?.(msg.peerId, msg.inHuddle, msg.muted);
+        }
+        break;
     }
   }
 
@@ -175,6 +206,7 @@ export class MultiplayerSessionClient {
   private sendRaw(msg: SyncMessage) {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify(msg));
+      return;
     }
     if (this.channel) {
       this.channel.postMessage(msg);
@@ -188,6 +220,9 @@ export class MultiplayerSessionClient {
     selectedIds?: string[],
     viewport?: Viewport
   ) {
+    const now = Date.now();
+    if (!chatText && now - this.lastCursorSentAt < 50) return;
+    this.lastCursorSentAt = now;
     this.sendRaw({
       type: 'cursor',
       peerId: this.profile.peerId,
@@ -223,6 +258,24 @@ export class MultiplayerSessionClient {
       type: 'element-delete',
       peerId: this.profile.peerId,
       ids,
+    });
+  }
+
+  sendRtcSignal(targetPeerId: string, signal: any) {
+    this.sendRaw({
+      type: 'rtc-signal',
+      peerId: this.profile.peerId,
+      targetPeerId,
+      signal,
+    });
+  }
+
+  sendHuddleState(inHuddle: boolean, muted: boolean) {
+    this.sendRaw({
+      type: 'huddle-state',
+      peerId: this.profile.peerId,
+      inHuddle,
+      muted,
     });
   }
 

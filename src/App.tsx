@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ChevronLeft,
   ChevronRight,
   Eye,
+  Maximize2,
   Presentation,
   Sparkles,
   X,
@@ -13,20 +14,31 @@ import type {
   AIProviderId,
   AIProvidersVault,
   AIProviderUserConfig,
+  BoardSnapshot,
   BoardTemplate,
+  CameraBookmark,
+  CanvasBranch,
   CanvasElement,
   ConnectorElement,
+  CopiedElementStyle,
   FeatureSettingKey,
   FeatureSettings,
   FrameElement,
   ImageElement,
+  MindMapNodeElement,
   RemotePeer,
+  StampKind,
   StickyElement,
+  StudioCustomizationConfig,
+  StudioThemeId,
+  TimelineKeyframe,
   ToolType,
   UserProfile,
   Viewport,
   WidgetElement,
   WidgetKind,
+  WorkspaceBoardMeta,
+  WorkspaceFolder,
 } from './types/whiteboard';
 import {
   DEFAULT_FEATURE_SETTINGS,
@@ -34,7 +46,11 @@ import {
 } from './data/settingsRegistry';
 import { AI_PROVIDERS, createInitialAIVault, isProviderReady } from './data/aiProviders';
 import { DESIGNER_WIDGETS } from './data/widgetsRegistry';
-import { computeConnectorCurve, isConnectableElement } from './utils/geometry';
+import {
+  computeConnectorCurve,
+  fitBoundsToViewport,
+  isConnectableElement,
+} from './utils/geometry';
 import { parseAtelierDocument } from './utils/exportBoard';
 import {
   consumeOAuthRedirectIfPresent,
@@ -45,15 +61,112 @@ import { runAIDesignAssistant } from './services/aiAssistant';
 import { MultiplayerSessionClient } from './services/multiplayer';
 import { CanvasStage } from './components/canvas/CanvasStage';
 import { MinimapAndHud } from './components/canvas/MinimapAndHud';
+import { CanvasContextMenu } from './components/canvas/CanvasContextMenu';
 import { TopBar } from './components/topbar/TopBar';
 import { BottomDock } from './components/toolbar/BottomDock';
-import { WidgetsDrawer } from './components/modals/WidgetsDrawer';
-import { SettingsDrawer } from './components/modals/SettingsDrawer';
-import { AIProvidersModal } from './components/modals/AIProvidersModal';
-import { ExportModal } from './components/modals/ExportModal';
-import { ShareModal } from './components/modals/ShareModal';
-import { TemplatesModal } from './components/modals/TemplatesModal';
-import { AICopilotDrawer } from './components/modals/AICopilotDrawer';
+import { PropertiesInspector } from './components/inspector/PropertiesInspector';
+import { LayersOutlinePanel } from './components/inspector/LayersOutlinePanel';
+import { FindReplaceBar } from './components/modals/FindReplaceBar';
+import { TimelineScrubberBar } from './components/canvas/TimelineScrubberBar';
+import {
+  STUDIO_THEMES,
+  applyElementStyle,
+  extractElementStyle,
+  loadCustomizationConfig,
+  saveCustomizationConfig,
+} from './services/studioCustomization';
+import {
+  alignElements,
+  distributeElements,
+  expandSelectionWithGroups,
+  filterDeletableIds,
+  groupElements,
+  matchElementSizes,
+  reorderElementsZ,
+  tidyGridElements,
+  toggleLockElements,
+  ungroupElements,
+} from './services/layoutOperations';
+import { createMindMapChild, createMindMapSibling } from './services/mindMapEngine';
+import type { CommandPaletteItem } from './services/commandAndSearch';
+import {
+  buildLessonSummaryMarkdown,
+  buildMeetingMinutesMarkdown,
+} from './services/studioWorkflows';
+
+const WidgetsDrawer = lazy(() =>
+  import('./components/modals/WidgetsDrawer').then((m) => ({ default: m.WidgetsDrawer }))
+);
+const SettingsDrawer = lazy(() =>
+  import('./components/modals/SettingsDrawer').then((m) => ({ default: m.SettingsDrawer }))
+);
+const AIProvidersModal = lazy(() =>
+  import('./components/modals/AIProvidersModal').then((m) => ({ default: m.AIProvidersModal }))
+);
+const ExportModal = lazy(() =>
+  import('./components/modals/ExportModal').then((m) => ({ default: m.ExportModal }))
+);
+const ShareModal = lazy(() =>
+  import('./components/modals/ShareModal').then((m) => ({ default: m.ShareModal }))
+);
+const TemplatesModal = lazy(() =>
+  import('./components/modals/TemplatesModal').then((m) => ({ default: m.TemplatesModal }))
+);
+const AICopilotDrawer = lazy(() =>
+  import('./components/modals/AICopilotDrawer').then((m) => ({ default: m.AICopilotDrawer }))
+);
+const WorkspaceDrawer = lazy(() =>
+  import('./components/modals/WorkspaceDrawer').then((m) => ({ default: m.WorkspaceDrawer }))
+);
+const PrototypePlayerModal = lazy(() =>
+  import('./components/modals/PrototypePlayerModal').then((m) => ({
+    default: m.PrototypePlayerModal,
+  }))
+);
+const CustomizationStudioModal = lazy(() =>
+  import('./components/inspector/CustomizationStudioModal').then((m) => ({
+    default: m.CustomizationStudioModal,
+  }))
+);
+const CommandPaletteModal = lazy(() =>
+  import('./components/modals/CommandPaletteModal').then((m) => ({
+    default: m.CommandPaletteModal,
+  }))
+);
+const ShortcutsAndStatsModal = lazy(() =>
+  import('./components/modals/ShortcutsAndStatsModal').then((m) => ({
+    default: m.ShortcutsAndStatsModal,
+  }))
+);
+const PersonalNotesDrawer = lazy(() =>
+  import('./components/inspector/PersonalNotesDrawer').then((m) => ({
+    default: m.PersonalNotesDrawer,
+  }))
+);
+import {
+  createNamedSnapshot,
+  createWorkspaceFolder,
+  deleteWorkspaceBoard,
+  loadBoardElementsFromWorkspace,
+  loadWorkspaceIndex,
+  saveBoardToWorkspace,
+} from './services/workspaceStore';
+import {
+  forkCanvasBranch,
+  mergeCanvasBranch,
+  recordKeyframe,
+} from './services/timeTravel';
+import {
+  decompileImageToCanvasElements,
+  extractCanvasRegionsFromPixelGrid,
+} from './services/visionDecompiler';
+import { executeAgentPipeline } from './services/agentPipelineRunner';
+import { csvToSwimlane } from './services/autoLayoutEngine';
+import { extractSlidesFromPdfBytes } from './services/documentDeckEngine';
+import {
+  parseVoiceCanvasCommand,
+  RoomAudioHuddleManager,
+} from './services/voiceAndHuddle';
 
 const DESIGNER_NAMES = ['Alex', 'Maya', 'Kai', 'Elena', 'Julian', 'Sora', 'Nora', 'Leo'];
 
@@ -97,7 +210,7 @@ function buildStarterElements(): CanvasElement[] {
       title: '01 · Collaborative Ideation & AI Flows',
       slideOrder: 1,
       x: 70,
-      y: 65,
+      y: 110,
       width: 575,
       height: 345,
       color: '#6366f1',
@@ -110,7 +223,7 @@ function buildStarterElements(): CanvasElement[] {
       title: '02 · Live Design Systems Lab',
       slideOrder: 2,
       x: 680,
-      y: 65,
+      y: 110,
       width: 385,
       height: 585,
       color: '#ec4899',
@@ -122,7 +235,7 @@ function buildStarterElements(): CanvasElement[] {
       type: 'shape',
       shape: 'rounded',
       x: 100,
-      y: 100,
+      y: 145,
       width: 345,
       height: 60,
       color: '#6366f1',
@@ -135,7 +248,7 @@ function buildStarterElements(): CanvasElement[] {
       id: 'welcome-sticky-1',
       type: 'sticky',
       x: 100,
-      y: 195,
+      y: 240,
       width: 225,
       height: 175,
       color: '#fde047',
@@ -148,7 +261,7 @@ function buildStarterElements(): CanvasElement[] {
       id: 'welcome-sticky-2',
       type: 'sticky',
       x: 385,
-      y: 195,
+      y: 240,
       width: 225,
       height: 175,
       color: '#c4b5fd',
@@ -166,7 +279,7 @@ function buildStarterElements(): CanvasElement[] {
       toPort: 'left',
       label: 'Connected',
       x: 325,
-      y: 265,
+      y: 310,
       width: 60,
       height: 36,
       color: '#6366f1',
@@ -180,7 +293,7 @@ function buildStarterElements(): CanvasElement[] {
       type: 'widget',
       widgetKind: 'contrast-checker',
       x: 715,
-      y: 105,
+      y: 150,
       width: 315,
       height: 250,
       color: '#6366f1',
@@ -193,7 +306,7 @@ function buildStarterElements(): CanvasElement[] {
       type: 'widget',
       widgetKind: 'palette-generator',
       x: 715,
-      y: 375,
+      y: 420,
       width: 320,
       height: 250,
       color: '#ec4899',
@@ -231,7 +344,13 @@ function readImageFileWithDimensions(
 
 export function App() {
   const [roomId, setRoomId] = useState<string>(getRoomFromUrl);
-  const [boardTitle, setBoardTitle] = useState('Product Studio Sprint');
+  const [boardTitle, setBoardTitle] = useState<string>(() => {
+    const idx = loadWorkspaceIndex();
+    return (
+      idx.boards.find((b) => b.roomId === getRoomFromUrl())?.title ||
+      'Product Studio Sprint'
+    );
+  });
   const [profile, setProfile] = useState<UserProfile>(loadInitialProfile);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -299,11 +418,17 @@ export function App() {
   );
 
   const [elements, setElements] = useState<CanvasElement[]>(() => {
+    const initialRoom = getRoomFromUrl();
     try {
-      const saved = localStorage.getItem(`atelier_board_v2_${getRoomFromUrl()}`);
+      const saved = localStorage.getItem(`atelier_board_v2_${initialRoom}`);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
+      }
+      const matched = loadWorkspaceIndex().boards.find((b) => b.roomId === initialRoom);
+      if (matched) {
+        const wsEls = loadBoardElementsFromWorkspace(matched.id);
+        if (Array.isArray(wsEls)) return wsEls;
       }
     } catch {}
     return buildStarterElements();
@@ -313,11 +438,39 @@ export function App() {
 
   const [activeTool, setActiveTool] = useState<ToolType>('select');
   const [activeColor, setActiveColor] = useState<string>('#6366f1');
+  const [activeStampKind, setActiveStampKind] = useState<StampKind>('approved');
   const [strokeWidth, setStrokeWidth] = useState<number>(4);
   const [shapeFilled, setShapeFilled] = useState<boolean>(true);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [viewport, setViewport] = useState<Viewport>({ x: 0, y: 0, zoom: 1 });
   const [renderedCount, setRenderedCount] = useState<number>(elements.length);
+
+  // v4 Customization, Inspector, Layers, Find/Replace, Command Palette & Context Menu
+  const [customization, setCustomization] = useState<StudioCustomizationConfig>(() => {
+    const loaded = loadCustomizationConfig();
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('collab') === '1') {
+        return { ...loaded, soloMode: false };
+      }
+    }
+    return loaded;
+  });
+  const [copiedStyle, setCopiedStyle] = useState<CopiedElementStyle | null>(null);
+  const [customizeModalOpen, setCustomizeModalOpen] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [layersOpen, setLayersOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [focusDurationSec, setFocusDurationSec] = useState<number>(25 * 60);
+  const [focusRemainingSec, setFocusRemainingSec] = useState<number>(25 * 60);
+  const [focusRunning, setFocusRunning] = useState<boolean>(false);
+  const [findBarOpen, setFindBarOpen] = useState(false);
+  const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
+  const [contextMenu, setContextMenu] = useState<{
+    open: boolean;
+    screenX: number;
+    screenY: number;
+  }>({ open: false, screenX: 0, screenY: 0 });
 
   // Modals, Drawers & Presentation / Follow States
   const [widgetsOpen, setWidgetsOpen] = useState(false);
@@ -327,6 +480,41 @@ export function App() {
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [templatesModalOpen, setTemplatesModalOpen] = useState(false);
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
+  const [prototypeModalOpen, setPrototypeModalOpen] = useState(false);
+  const [timelineOpen, setTimelineOpen] = useState(false);
+
+  // Pillar 1: Multi-Board Workspace State
+  const [activeBoardId, setActiveBoardId] = useState<string>(() => {
+    const initialRoom = getRoomFromUrl();
+    return (
+      loadWorkspaceIndex().boards.find((b) => b.roomId === initialRoom)?.id ||
+      `brd-${initialRoom}`
+    );
+  });
+  const [workspaceFolders, setWorkspaceFolders] = useState<WorkspaceFolder[]>(
+    () => loadWorkspaceIndex().folders
+  );
+  const [workspaceBoards, setWorkspaceBoards] = useState<WorkspaceBoardMeta[]>(
+    () => loadWorkspaceIndex().boards
+  );
+
+  // Pillar 2: Time-Travel Replay & Visual Canvas Branching State
+  const [keyframes, setKeyframes] = useState<TimelineKeyframe[]>(() =>
+    recordKeyframe([], elements, 'Initial session')
+  );
+  const [activeFrameIndex, setActiveFrameIndex] = useState<number>(0);
+  const [branches, setBranches] = useState<CanvasBranch[]>([]);
+  const [activeBranchId, setActiveBranchId] = useState<string>('main');
+  const [mainHeadElements, setMainHeadElements] = useState<CanvasElement[]>(elements);
+
+  // Pillar 8: Live Room Audio Huddle State
+  const [inHuddle, setInHuddle] = useState(false);
+  const [huddleMuted, setHuddleMuted] = useState(false);
+  const [huddlePeerStates, setHuddlePeerStates] = useState<
+    Record<string, { inHuddle: boolean; muted: boolean }>
+  >({});
+  const huddleManagerRef = useRef<RoomAudioHuddleManager | null>(null);
 
   const [followingPeerId, setFollowingPeerId] = useState<string | null>(null);
   const [isPresenting, setIsPresenting] = useState(false);
@@ -347,6 +535,18 @@ export function App() {
   elementsRef.current = elements;
   const viewportRef = useRef(viewport);
   viewportRef.current = viewport;
+  const historyRef = useRef(history);
+  historyRef.current = history;
+  const redoStackRef = useRef(redoStack);
+  redoStackRef.current = redoStack;
+  const activeBranchIdRef = useRef(activeBranchId);
+  activeBranchIdRef.current = activeBranchId;
+  const keyframesRef = useRef(keyframes);
+  keyframesRef.current = keyframes;
+  const shapeFilledRef = useRef(shapeFilled);
+  shapeFilledRef.current = shapeFilled;
+  const customizationRef = useRef(customization);
+  customizationRef.current = customization;
 
   useEffect(() => {
     try {
@@ -361,18 +561,121 @@ export function App() {
   }, [aiVault]);
 
   useEffect(() => {
-    if (!settings.autoSaveLocal) return;
-    try {
-      localStorage.setItem(`atelier_board_v2_${roomId}`, JSON.stringify(elements));
-    } catch {}
-  }, [elements, roomId, settings.autoSaveLocal]);
+    saveCustomizationConfig(customization);
+    if (typeof document !== 'undefined') {
+      document.documentElement.style.setProperty('--atelier-accent', customization.accentColor);
+    }
+  }, [customization]);
 
   useEffect(() => {
+    if (!focusRunning) return;
+    const id = window.setInterval(() => {
+      setFocusRemainingSec((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [focusRunning]);
+
+  useEffect(() => {
+    if (focusRunning && focusRemainingSec <= 0) {
+      setFocusRunning(false);
+      showToast('Focus session complete — take a quick stretch!');
+    }
+  }, [focusRunning, focusRemainingSec, showToast]);
+
+  const focusTimerLabel = useMemo(() => {
+    if (!focusRunning && focusRemainingSec === focusDurationSec) return null;
+    const clamped = Math.max(0, Math.floor(focusRemainingSec));
+    const m = Math.floor(clamped / 60);
+    const s = clamped % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }, [focusRunning, focusRemainingSec, focusDurationSec]);
+
+  const persistCurrentBoardNow = useCallback(
+    (withPreview = false) => {
+      if (!settings.autoSaveLocal) return;
+      try {
+        localStorage.setItem(
+          `atelier_board_v2_${roomId}`,
+          JSON.stringify(elementsRef.current)
+        );
+      } catch {}
+      saveBoardToWorkspace(
+        { id: activeBoardId, roomId, title: boardTitle },
+        elementsRef.current,
+        undefined,
+        { skipPreview: !withPreview }
+      );
+    },
+    [activeBoardId, roomId, boardTitle, settings.autoSaveLocal]
+  );
+
+  useEffect(() => {
+    if (!settings.autoSaveLocal) return;
+    const timer = window.setTimeout(() => {
+      persistCurrentBoardNow(false);
+      const idx = loadWorkspaceIndex();
+      setWorkspaceFolders(idx.folders);
+      setWorkspaceBoards(idx.boards);
+    }, 1200);
+
+    const onBeforeUnload = () => persistCurrentBoardNow(false);
+    window.addEventListener('beforeunload', onBeforeUnload);
+
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+    };
+  }, [elements, persistCurrentBoardNow, settings.autoSaveLocal]);
+
+  useEffect(() => {
+    const mgr = new RoomAudioHuddleManager(
+      (targetPeerId, signal) => mpRef.current?.sendRtcSignal(targetPeerId, signal),
+      (joined, muted) => mpRef.current?.sendHuddleState(joined, muted)
+    );
+    huddleManagerRef.current = mgr;
+    return () => {
+      mgr.leave();
+      huddleManagerRef.current = null;
+      setInHuddle(false);
+      setHuddleMuted(false);
+      setHuddlePeerStates({});
+    };
+  }, [roomId]);
+
+  useEffect(() => {
+    if (customization.soloMode) {
+      huddleManagerRef.current?.leave();
+      setInHuddle(false);
+      setHuddleMuted(false);
+      setHuddlePeerStates({});
+      mpRef.current?.disconnect();
+      mpRef.current = null;
+      setPeersMap({});
+      setFollowingPeerId(null);
+      setSimulatePeer(false);
+      setConnectionStatus('local-tab-sync');
+      return;
+    }
+
+    const syncRemoteToBranchHead = (nextList: CanvasElement[]) => {
+      if (activeBranchIdRef.current === 'main') {
+        setMainHeadElements(nextList);
+      } else {
+        const curBranch = activeBranchIdRef.current;
+        setBranches((prevB) =>
+          prevB.map((b) => (b.id === curBranch ? { ...b, headElements: nextList } : b))
+        );
+      }
+    };
+
     const client = new MultiplayerSessionClient(roomId, profile, {
       onConnectionChange: (st) => setConnectionStatus(st),
       onInitRoom: (serverElements, serverPeers) => {
         if (serverElements.length > 0) {
           setElements(serverElements);
+          syncRemoteToBranchHead(serverElements);
+          const validIds = new Set(serverElements.map((e) => e.id));
+          setSelectedIds((prev) => prev.filter((id) => validIds.has(id)));
         } else if (elementsRef.current.length > 0) {
           client.sendElementsBatch(elementsRef.current, true);
         }
@@ -396,22 +699,43 @@ export function App() {
         setPeersMap((prev) => ({ ...prev, [peer.peerId]: peer }));
       },
       onElementUpsert: (incoming) => {
-        setElements((prev) => {
-          const exists = prev.some((e) => e.id === incoming.id);
-          if (exists) return prev.map((e) => (e.id === incoming.id ? incoming : e));
-          return [...prev, incoming];
-        });
+        const prev = elementsRef.current;
+        const exists = prev.some((e) => e.id === incoming.id);
+        const nextList = exists
+          ? prev.map((e) => (e.id === incoming.id ? incoming : e))
+          : [...prev, incoming];
+        setElements(nextList);
+        syncRemoteToBranchHead(nextList);
       },
       onElementsBatch: (incomingList, replaceAll) => {
-        setElements((prev) => {
-          if (replaceAll) return incomingList;
-          const byId = new Map(prev.map((e) => [e.id, e]));
+        let nextList: CanvasElement[];
+        if (replaceAll) {
+          nextList = incomingList;
+          const validIds = new Set(incomingList.map((e) => e.id));
+          setSelectedIds((prev) => prev.filter((id) => validIds.has(id)));
+        } else {
+          const byId = new Map(elementsRef.current.map((e) => [e.id, e]));
           for (const el of incomingList) byId.set(el.id, el);
-          return Array.from(byId.values());
-        });
+          nextList = Array.from(byId.values());
+        }
+        setElements(nextList);
+        syncRemoteToBranchHead(nextList);
       },
       onElementDelete: (ids) => {
-        setElements((prev) => prev.filter((e) => !ids.includes(e.id)));
+        const delSet = new Set(ids);
+        const nextList = elementsRef.current.filter((e) => !delSet.has(e.id));
+        setElements(nextList);
+        syncRemoteToBranchHead(nextList);
+        setSelectedIds((prev) => prev.filter((id) => !delSet.has(id)));
+      },
+      onRtcSignal: (fromPeerId, signal) => {
+        huddleManagerRef.current?.handleSignal(fromPeerId, signal);
+      },
+      onHuddleState: (peerId, joined, muted) => {
+        setHuddlePeerStates((prev) => ({
+          ...prev,
+          [peerId]: { inHuddle: joined, muted },
+        }));
       },
     });
 
@@ -422,7 +746,7 @@ export function App() {
       client.disconnect();
       mpRef.current = null;
     };
-  }, [roomId]);
+  }, [roomId, customization.soloMode]);
 
   useEffect(() => {
     mpRef.current?.updateProfile(profile);
@@ -494,11 +818,60 @@ export function App() {
     }
   }, [followingPeerId, peersMap]);
 
+  const lastCommitRef = useRef<{ label: string; at: number }>({ label: '', at: 0 });
+
+  const syncBranchAndTimeline = useCallback(
+    (next: CanvasElement[], actionLabel: string, coalesce = false) => {
+      const prevKf = keyframesRef.current;
+      let updatedKf: TimelineKeyframe[];
+      if (coalesce && prevKf.length > 0) {
+        updatedKf = prevKf.slice();
+        updatedKf[updatedKf.length - 1] = {
+          ...updatedKf[updatedKf.length - 1],
+          timestamp: Date.now(),
+          elements: structuredClone(next),
+        };
+      } else {
+        updatedKf = recordKeyframe(prevKf, next, actionLabel);
+        setActiveFrameIndex(Math.max(0, updatedKf.length - 1));
+      }
+      keyframesRef.current = updatedKf;
+      setKeyframes(updatedKf);
+
+      const curBranch = activeBranchIdRef.current;
+      if (curBranch === 'main') {
+        setMainHeadElements(next);
+      } else {
+        setBranches((prevB) =>
+          prevB.map((b) => (b.id === curBranch ? { ...b, headElements: next } : b))
+        );
+      }
+    },
+    []
+  );
+
   const commitElements = useCallback(
-    (next: CanvasElement[], syncUpserts?: CanvasElement[], replaceAllSync = false) => {
-      setHistory((h) => [...h.slice(-49), elementsRef.current]);
+    (
+      next: CanvasElement[],
+      syncUpserts?: CanvasElement[],
+      replaceAllSync = false,
+      actionLabel = 'Canvas edit',
+      previousSnapshot?: CanvasElement[]
+    ) => {
+      const now = Date.now();
+      const shouldCoalesce =
+        actionLabel !== 'Canvas edit' &&
+        lastCommitRef.current.label === actionLabel &&
+        now - lastCommitRef.current.at < 650;
+      lastCommitRef.current = { label: actionLabel, at: now };
+
+      if (!shouldCoalesce) {
+        setHistory((h) => [...h.slice(-49), previousSnapshot ?? elementsRef.current]);
+      }
       setRedoStack([]);
       setElements(next);
+      syncBranchAndTimeline(next, actionLabel, shouldCoalesce);
+
       if (replaceAllSync) {
         mpRef.current?.sendElementsBatch(next, true);
       } else if (syncUpserts && syncUpserts.length === 1) {
@@ -507,7 +880,7 @@ export function App() {
         mpRef.current?.sendElementsBatch(syncUpserts, false);
       }
     },
-    []
+    [syncBranchAndTimeline]
   );
 
   const liveMutateElements = useCallback(
@@ -520,72 +893,204 @@ export function App() {
     []
   );
 
-  const deleteByIds = useCallback((ids: string[]) => {
-    if (ids.length === 0) return;
-    const idSet = new Set(ids);
-    for (const el of elementsRef.current) {
-      if (el.type === 'connector' && (idSet.has(el.fromId) || idSet.has(el.toId))) {
-        idSet.add(el.id);
+  const deleteByIds = useCallback(
+    (ids: string[]) => {
+      const deletable = filterDeletableIds(elementsRef.current, ids);
+      if (deletable.length === 0) {
+        if (ids.length > 0) showToast('Selected item(s) are locked — unlock first');
+        return;
       }
+      const idSet = new Set(deletable);
+      for (const el of elementsRef.current) {
+        if (
+          el.type === 'connector' &&
+          !el.locked &&
+          (idSet.has(el.fromId) || idSet.has(el.toId))
+        ) {
+          idSet.add(el.id);
+        }
+      }
+      const allDeleted = Array.from(idSet);
+      const next = elementsRef.current.filter((el) => !idSet.has(el.id));
+      setHistory((h) => [...h.slice(-49), elementsRef.current]);
+      setRedoStack([]);
+      setElements(next);
+      syncBranchAndTimeline(next, 'Deleted items');
+      setSelectedIds((prev) => prev.filter((id) => !idSet.has(id)));
+      mpRef.current?.sendElementDelete(allDeleted);
+    },
+    [syncBranchAndTimeline, showToast]
+  );
+
+  // v4 Pro Layout, Grouping, Locking, Style Painter & Viewport Fit Actions
+  const handlePatchElements = useCallback(
+    (ids: string[], patch: Partial<CanvasElement>, actionLabel = 'Inspector edit') => {
+      const idSet = new Set(ids);
+      const changed: CanvasElement[] = [];
+      const now = Date.now();
+      const next = elementsRef.current.map((el) => {
+        if (!idSet.has(el.id)) return el;
+        if (el.locked && patch.locked !== false) return el;
+        let updated: CanvasElement;
+        if (el.type === 'pen' && (typeof patch.x === 'number' || typeof patch.y === 'number')) {
+          const dx = typeof patch.x === 'number' ? patch.x - el.x : 0;
+          const dy = typeof patch.y === 'number' ? patch.y - el.y : 0;
+          updated = {
+            ...el,
+            ...patch,
+            points:
+              dx !== 0 || dy !== 0
+                ? el.points.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy }))
+                : el.points,
+            updatedAt: now,
+          } as CanvasElement;
+        } else {
+          updated = { ...el, ...patch, updatedAt: now } as CanvasElement;
+        }
+        changed.push(updated);
+        return updated;
+      });
+      if (changed.length > 0) commitElements(next, changed, false, actionLabel);
+    },
+    [commitElements]
+  );
+
+  const handleCopyStyle = useCallback(
+    (explicitEl?: CanvasElement) => {
+      const source =
+        explicitEl ||
+        elementsRef.current.find((e) => selectedIds.includes(e.id));
+      if (!source) return;
+      const style = extractElementStyle(source);
+      setCopiedStyle(style);
+      setActiveColor(style.color);
+      showToast('Copied element style (Alt+V to paste)');
+    },
+    [selectedIds, showToast]
+  );
+
+  const handlePasteStyle = useCallback(() => {
+    if (!copiedStyle || selectedIds.length === 0) return;
+    const idSet = new Set(selectedIds);
+    const changed: CanvasElement[] = [];
+    const next = elementsRef.current.map((el) => {
+      if (!idSet.has(el.id)) return el;
+      const updated = applyElementStyle(el, copiedStyle);
+      if (updated !== el) changed.push(updated);
+      return updated;
+    });
+    if (changed.length > 0) {
+      commitElements(next, changed);
+      showToast(`Applied style to ${changed.length} item(s)`);
     }
-    const allDeleted = Array.from(idSet);
-    setHistory((h) => [...h.slice(-49), elementsRef.current]);
-    setRedoStack([]);
-    setElements((prev) => prev.filter((el) => !idSet.has(el.id)));
-    setSelectedIds((prev) => prev.filter((id) => !idSet.has(id)));
-    mpRef.current?.sendElementDelete(allDeleted);
-  }, []);
+  }, [copiedStyle, selectedIds, commitElements, showToast]);
+
+  const handleFitBoard = useCallback(
+    (selectionOnly = false) => {
+      const pool =
+        selectionOnly && selectedIds.length > 0
+          ? elementsRef.current.filter((e) => selectedIds.includes(e.id))
+          : elementsRef.current;
+      const sw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+      const sh = typeof window !== 'undefined' ? window.innerHeight : 800;
+      setViewport(fitBoundsToViewport(pool, sw, sh));
+    },
+    [selectedIds]
+  );
+
+  const handleAddBookmark = useCallback(
+    (name: string) => {
+      const bm: CameraBookmark = {
+        id: `bm-${Date.now()}`,
+        name,
+        viewport: { ...viewportRef.current },
+        createdAt: Date.now(),
+      };
+      setCustomization((prev) => ({
+        ...prev,
+        bookmarks: [...prev.bookmarks, bm],
+      }));
+      showToast(`Saved bookmark "${name}"`);
+    },
+    [showToast]
+  );
 
   const handleUndo = useCallback(() => {
-    setHistory((h) => {
-      if (h.length === 0) return h;
-      const previous = h[h.length - 1];
-      setRedoStack((r) => [...r, elementsRef.current]);
-      setElements(previous);
-      mpRef.current?.sendElementsBatch(previous, true);
-      return h.slice(0, -1);
-    });
-  }, []);
+    const h = historyRef.current;
+    if (h.length === 0) return;
+    const previous = h[h.length - 1];
+    const nextHistory = h.slice(0, -1);
+    const nextRedo = [...redoStackRef.current, elementsRef.current];
+    historyRef.current = nextHistory;
+    redoStackRef.current = nextRedo;
+    setHistory(nextHistory);
+    setRedoStack(nextRedo);
+    setElements(previous);
+    const validIds = new Set(previous.map((e) => e.id));
+    setSelectedIds((prev) => prev.filter((id) => validIds.has(id)));
+    syncBranchAndTimeline(previous, 'Undo');
+    mpRef.current?.sendElementsBatch(previous, true);
+  }, [syncBranchAndTimeline]);
 
   const handleRedo = useCallback(() => {
-    setRedoStack((r) => {
-      if (r.length === 0) return r;
-      const restored = r[r.length - 1];
-      setHistory((h) => [...h, elementsRef.current]);
-      setElements(restored);
-      mpRef.current?.sendElementsBatch(restored, true);
-      return r.slice(0, -1);
-    });
-  }, []);
+    const r = redoStackRef.current;
+    if (r.length === 0) return;
+    const restored = r[r.length - 1];
+    const nextRedo = r.slice(0, -1);
+    const nextHistory = [...historyRef.current, elementsRef.current];
+    redoStackRef.current = nextRedo;
+    historyRef.current = nextHistory;
+    setRedoStack(nextRedo);
+    setHistory(nextHistory);
+    setElements(restored);
+    const validIds = new Set(restored.map((e) => e.id));
+    setSelectedIds((prev) => prev.filter((id) => validIds.has(id)));
+    syncBranchAndTimeline(restored, 'Redo');
+    mpRef.current?.sendElementsBatch(restored, true);
+  }, [syncBranchAndTimeline]);
 
   const handleDuplicateSelected = useCallback(() => {
     if (selectedIds.length === 0) return;
     const maxZ = elementsRef.current.reduce((m, e) => Math.max(m, e.zIndex), 0);
     const clones: CanvasElement[] = [];
     const newIds: string[] = [];
+    const groupRemap = new Map<string, string>();
+    const now = Date.now();
 
     elementsRef.current.forEach((el, idx) => {
       if (!selectedIds.includes(el.id) || el.type === 'connector') return;
-      const cloneId = `${el.type}-${Date.now()}-${idx}`;
+      const cloneId = `${el.type}-${now}-${idx}`;
       newIds.push(cloneId);
+      let nextGroupId: string | undefined;
+      if (el.groupId) {
+        nextGroupId = groupRemap.get(el.groupId);
+        if (!nextGroupId) {
+          nextGroupId = `grp-${now}-${Math.random().toString(36).slice(2, 6)}`;
+          groupRemap.set(el.groupId, nextGroupId);
+        }
+      }
       if (el.type === 'pen') {
         clones.push({
           ...structuredClone(el),
           id: cloneId,
+          locked: false,
+          groupId: nextGroupId,
           x: el.x + 28,
           y: el.y + 28,
           points: el.points.map((p) => ({ ...p, x: p.x + 28, y: p.y + 28 })),
           zIndex: maxZ + idx + 1,
-          updatedAt: Date.now(),
+          updatedAt: now,
         });
       } else {
         clones.push({
           ...structuredClone(el),
           id: cloneId,
+          locked: false,
+          groupId: nextGroupId,
           x: el.x + 28,
           y: el.y + 28,
           zIndex: el.type === 'frame' ? 0 : maxZ + idx + 1,
-          updatedAt: Date.now(),
+          updatedAt: now,
         });
       }
     });
@@ -629,6 +1134,55 @@ export function App() {
         }
       }
 
+      // Check for PDF Deck file
+      const pdfFile = list.find(
+        (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+      );
+      if (pdfFile) {
+        try {
+          const bytes = new Uint8Array(await pdfFile.arrayBuffer());
+          const maxZ = elementsRef.current.reduce((m, e) => Math.max(m, e.zIndex), 0) + 1;
+          const imported = extractSlidesFromPdfBytes(bytes, pdfFile.name, anchor, maxZ);
+          commitElements(
+            [...elementsRef.current, ...imported],
+            imported,
+            false,
+            `Imported PDF ${pdfFile.name}`
+          );
+          setSelectedIds(imported.filter((e) => e.type === 'frame').map((e) => e.id));
+          showToast(
+            `Imported ${imported.filter((e) => e.type === 'frame').length} slide frame(s) from ${pdfFile.name}`
+          );
+        } catch {
+          showToast(`Could not import PDF "${pdfFile.name}"`);
+        }
+        return;
+      }
+
+      // Check for CSV Swimlane file
+      const csvFile = list.find(
+        (f) => f.type === 'text/csv' || f.name.toLowerCase().endsWith('.csv')
+      );
+      if (csvFile) {
+        try {
+          const csvText = await csvFile.text();
+          const maxZ = elementsRef.current.reduce((m, e) => Math.max(m, e.zIndex), 0) + 1;
+          const { lane, cards } = csvToSwimlane(csvText, anchor, maxZ);
+          const batch = [lane, ...cards];
+          commitElements(
+            [...elementsRef.current, ...batch],
+            batch,
+            false,
+            `Imported CSV ${csvFile.name}`
+          );
+          setSelectedIds([lane.id]);
+          showToast(`Imported CSV Swimlane (${lane.columns.length} columns)`);
+        } catch {
+          showToast(`Could not import CSV "${csvFile.name}"`);
+        }
+        return;
+      }
+
       const imageFiles = list.filter((f) => f.type.startsWith('image/'));
       if (imageFiles.length === 0) return;
 
@@ -636,27 +1190,32 @@ export function App() {
       const created: ImageElement[] = [];
 
       for (let i = 0; i < imageFiles.length; i++) {
-        const meta = await readImageFileWithDimensions(imageFiles[i]);
-        const scale = Math.min(1, 420 / Math.max(1, meta.width));
-        const w = Math.max(120, Math.round(meta.width * scale));
-        const h = Math.max(90, Math.round(meta.height * scale));
-        created.push({
-          id: `img-${Date.now()}-${i}`,
-          type: 'image',
-          src: meta.src,
-          naturalWidth: meta.width,
-          naturalHeight: meta.height,
-          caption: meta.name,
-          x: Math.round(anchor.x - w / 2 + i * 36),
-          y: Math.round(anchor.y - h / 2 + i * 36),
-          width: w,
-          height: h,
-          color: '#6366f1',
-          zIndex: maxZ + i + 1,
-          updatedAt: Date.now(),
-        });
+        try {
+          const meta = await readImageFileWithDimensions(imageFiles[i]);
+          const scale = Math.min(1, 420 / Math.max(1, meta.width));
+          const w = Math.max(120, Math.round(meta.width * scale));
+          const h = Math.max(90, Math.round(meta.height * scale));
+          created.push({
+            id: `img-${Date.now()}-${i}`,
+            type: 'image',
+            src: meta.src,
+            naturalWidth: meta.width,
+            naturalHeight: meta.height,
+            caption: meta.name,
+            x: Math.round(anchor.x - w / 2 + i * 36),
+            y: Math.round(anchor.y - h / 2 + i * 36),
+            width: w,
+            height: h,
+            color: '#6366f1',
+            zIndex: maxZ + i + 1,
+            updatedAt: Date.now(),
+          });
+        } catch {
+          showToast(`Skipped unreadable image "${imageFiles[i].name}"`);
+        }
       }
 
+      if (created.length === 0) return;
       commitElements([...elementsRef.current, ...created], created);
       setSelectedIds(created.map((c) => c.id));
       setActiveTool('select');
@@ -670,8 +1229,9 @@ export function App() {
   // Global Clipboard Image Paste (Ctrl+V)
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || target?.isContentEditable) return;
       const items = e.clipboardData?.items;
       if (!items) return;
       const imgFiles: File[] = [];
@@ -696,12 +1256,12 @@ export function App() {
       if (selectedIds.length > 0) {
         const changed: CanvasElement[] = [];
         const next = elementsRef.current.map((el) => {
-          if (!selectedIds.includes(el.id)) return el;
+          if (!selectedIds.includes(el.id) || el.locked) return el;
           const updated = { ...el, color: hex, updatedAt: Date.now() };
           changed.push(updated);
           return updated;
         });
-        commitElements(next, changed);
+        if (changed.length > 0) commitElements(next, changed, false, 'Change color');
       }
     },
     [selectedIds, commitElements]
@@ -713,7 +1273,7 @@ export function App() {
       if (selectedIds.length > 0) {
         const changed: CanvasElement[] = [];
         const next = elementsRef.current.map((el) => {
-          if (!selectedIds.includes(el.id)) return el;
+          if (!selectedIds.includes(el.id) || el.locked) return el;
           if (el.type === 'pen' || el.type === 'shape' || el.type === 'connector') {
             const updated = { ...el, strokeWidth: w, updatedAt: Date.now() };
             changed.push(updated);
@@ -721,27 +1281,26 @@ export function App() {
           }
           return el;
         });
-        if (changed.length > 0) commitElements(next, changed);
+        if (changed.length > 0) commitElements(next, changed, false, 'Change stroke');
       }
     },
     [selectedIds, commitElements]
   );
 
   const handleToggleShapeFilled = useCallback(() => {
-    setShapeFilled((prev) => {
-      const nextFilled = !prev;
-      if (selectedIds.length > 0) {
-        const changed: CanvasElement[] = [];
-        const next = elementsRef.current.map((el) => {
-          if (!selectedIds.includes(el.id) || el.type !== 'shape') return el;
-          const updated = { ...el, filled: nextFilled, updatedAt: Date.now() };
-          changed.push(updated);
-          return updated;
-        });
-        if (changed.length > 0) commitElements(next, changed);
-      }
-      return nextFilled;
-    });
+    const nextFilled = !shapeFilledRef.current;
+    shapeFilledRef.current = nextFilled;
+    setShapeFilled(nextFilled);
+    if (selectedIds.length > 0) {
+      const changed: CanvasElement[] = [];
+      const next = elementsRef.current.map((el) => {
+        if (!selectedIds.includes(el.id) || el.type !== 'shape' || el.locked) return el;
+        const updated = { ...el, filled: nextFilled, updatedAt: Date.now() };
+        changed.push(updated);
+        return updated;
+      });
+      if (changed.length > 0) commitElements(next, changed, false, 'Toggle fill');
+    }
   }, [selectedIds, commitElements]);
 
   const handleConnectSelected = useCallback(() => {
@@ -791,7 +1350,7 @@ export function App() {
   const handleToggleSelectedConnectorFlow = useCallback(() => {
     const changed: CanvasElement[] = [];
     const next = elementsRef.current.map((el) => {
-      if (!selectedIds.includes(el.id) || el.type !== 'connector') return el;
+      if (!selectedIds.includes(el.id) || el.type !== 'connector' || el.locked) return el;
       const updated: ConnectorElement = {
         ...el,
         animatedFlow: !el.animatedFlow,
@@ -800,7 +1359,7 @@ export function App() {
       changed.push(updated);
       return updated;
     });
-    if (changed.length > 0) commitElements(next, changed);
+    if (changed.length > 0) commitElements(next, changed, false, 'Toggle flow');
   }, [selectedIds, commitElements]);
 
   // 1-Click AI Mind-Map Branch from any sticky note / shape
@@ -847,6 +1406,164 @@ export function App() {
     ]
   );
 
+  // Pillar 3: 1-Click Vision Photo / Screenshot -> Editable Canvas Decompiler
+  const handleDecompileImage = useCallback(
+    async (imageId: string) => {
+      const imgEl = elementsRef.current.find(
+        (el): el is ImageElement => el.id === imageId && el.type === 'image'
+      );
+      if (!imgEl) return;
+
+      showToast('Vision Decompiler extracting editable canvas nodes…');
+      let pixelRegions;
+      try {
+        const domImg = new Image();
+        domImg.crossOrigin = 'anonymous';
+        await new Promise<void>((res, rej) => {
+          domImg.onload = () => res();
+          domImg.onerror = () => rej();
+          domImg.src = imgEl.src;
+        });
+        const sampleW = Math.min(160, Math.max(32, domImg.naturalWidth || 120));
+        const sampleH = Math.min(120, Math.max(24, domImg.naturalHeight || 90));
+        const offscreen = document.createElement('canvas');
+        offscreen.width = sampleW;
+        offscreen.height = sampleH;
+        const ctx = offscreen.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(domImg, 0, 0, sampleW, sampleH);
+          const imgData = ctx.getImageData(0, 0, sampleW, sampleH);
+          pixelRegions = extractCanvasRegionsFromPixelGrid(imgData.data, sampleW, sampleH);
+        }
+      } catch {
+        // Proceed with Vision LLM / heuristic decompile if canvas readback unavailable
+      }
+
+      const decompiled = await decompileImageToCanvasElements({
+        image: imgEl,
+        providerId: activeProviderId,
+        vault: aiVault,
+        authSession,
+        pixelRegions,
+      });
+
+      const created = decompiled.elements;
+      commitElements(
+        [...elementsRef.current, ...created],
+        created,
+        false,
+        `Decompiled ${imgEl.caption || 'image'}`
+      );
+      const selectableIds = created.filter((e) => e.type !== 'connector').map((e) => e.id);
+      setSelectedIds(selectableIds);
+      showToast(
+        `Decompiled into ${selectableIds.length} editable nodes!`
+      );
+    },
+    [activeProviderId, aiVault, authSession, commitElements, showToast]
+  );
+
+  // Pillar 4: Execute Chained AI Agent Pipeline on Canvas
+  const handleRunAgentChain = useCallback(
+    async (startNodeId: string) => {
+      liveMutateElements(
+        elementsRef.current.map((el) =>
+          el.id === startNodeId && el.type === 'agent-node'
+            ? { ...el, status: 'running', updatedAt: Date.now() }
+            : el
+        )
+      );
+      showToast('Running chained AI Agent pipeline…');
+
+      const res = await executeAgentPipeline(
+        startNodeId,
+        elementsRef.current,
+        aiVault,
+        authSession
+      );
+
+      const updatedById = new Map(res.updatedNodes.map((n) => [n.id, n]));
+      const merged = elementsRef.current.map((el) => updatedById.get(el.id) || el);
+      const finalElements = [...merged, ...res.spawnedOutputs];
+      commitElements(
+        finalElements,
+        [...res.updatedNodes, ...res.spawnedOutputs],
+        false,
+        'AI Agent Pipeline run'
+      );
+
+      if (res.hasCycle) {
+        showToast('Cycle detected in Agent Pipeline — loop halted safely');
+      } else {
+        showToast(
+          `Completed ${res.executedOrder.length} AI Agent node(s)${
+            res.spawnedOutputs.length > 0
+              ? ` · spawned ${res.spawnedOutputs.filter((s) => s.type !== 'connector').length} visuals`
+              : ''
+          }`
+        );
+      }
+    },
+    [aiVault, authSession, liveMutateElements, commitElements, showToast]
+  );
+
+  // Pillar 8: Voice-to-Canvas ("Speak to Draw") Dispatcher
+  const handleVoiceTranscript = useCallback(
+    async (transcript: string) => {
+      const parsed = parseVoiceCanvasCommand(transcript);
+      if (parsed.toolSwitch) {
+        setActiveTool(parsed.toolSwitch);
+        showToast(`Voice switched tool → ${parsed.toolSwitch}`);
+        return;
+      }
+
+      showToast(`Speak-to-Draw: "${parsed.cleanPrompt.slice(0, 40)}"…`);
+      const res = await runAIDesignAssistant({
+        intent: parsed.intent,
+        prompt: parsed.cleanPrompt,
+        elements: elementsRef.current,
+        selectedIds,
+        providerId: activeProviderId,
+        vault: aiVault,
+        authSession,
+        anchorWorld: getViewportCenterWorld(),
+        authorName: profile.name,
+      });
+
+      if (res.updatedElements && res.updatedElements.length > 0) {
+        const byId = new Map(res.updatedElements.map((u) => [u.id, u]));
+        const next = elementsRef.current.map((el) => byId.get(el.id) || el);
+        commitElements(next, res.updatedElements, false, `Voice: ${parsed.cleanPrompt}`);
+        showToast('Applied spoken layout command');
+        return;
+      }
+
+      if (res.spawnedElements && res.spawnedElements.length > 0) {
+        commitElements(
+          [...elementsRef.current, ...res.spawnedElements],
+          res.spawnedElements,
+          false,
+          `Voice: ${parsed.cleanPrompt}`
+        );
+        setSelectedIds(
+          res.spawnedElements.filter((s) => s.type !== 'connector').map((s) => s.id)
+        );
+        showToast('Drew spoken visual onto canvas!');
+      } else if (res.reply) {
+        showToast(res.reply.replace(/[*#`]/g, '').slice(0, 72));
+      }
+    },
+    [
+      selectedIds,
+      activeProviderId,
+      aiVault,
+      authSession,
+      getViewportCenterWorld,
+      profile.name,
+      commitElements,
+      showToast,
+    ]
+  );
   // 1-Click Multimodal Sketch -> Live UI Component Card
   const handleAISketchToUIFromElement = useCallback(
     async (targetId?: string) => {
@@ -989,7 +1706,7 @@ export function App() {
     [commitElements, showToast]
   );
 
-  const handleSwitchRoom = useCallback((nextRoom: string) => {
+  const setRoomUrlOnly = useCallback((nextRoom: string) => {
     const clean = nextRoom.trim() || 'atelier-studio';
     setRoomId(clean);
     setPeersMap({});
@@ -998,6 +1715,132 @@ export function App() {
     nextUrl.searchParams.set('room', clean);
     window.history.replaceState({}, '', nextUrl.toString());
   }, []);
+
+  const handleSwitchRoom = useCallback(
+    (nextRoom: string) => {
+      const clean = nextRoom.trim() || 'atelier-studio';
+      if (clean === roomId) return;
+      persistCurrentBoardNow(false);
+
+      let loaded: CanvasElement[] = [];
+      let nextBoardId = `brd-${clean}`;
+      let nextTitle =
+        clean
+          .replace(/[-_]+/g, ' ')
+          .replace(/\b\w/g, (c) => c.toUpperCase())
+          .trim() || 'Shared Studio';
+
+      try {
+        const matched = loadWorkspaceIndex().boards.find((b) => b.roomId === clean);
+        if (matched) {
+          nextBoardId = matched.id;
+          nextTitle = matched.title;
+          const wsEls = loadBoardElementsFromWorkspace(matched.id);
+          if (Array.isArray(wsEls)) loaded = wsEls;
+        } else {
+          const saved = localStorage.getItem(`atelier_board_v2_${clean}`);
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (Array.isArray(parsed)) loaded = parsed;
+          }
+        }
+      } catch {}
+
+      setActiveBoardId(nextBoardId);
+      setBoardTitle(nextTitle);
+      setRoomUrlOnly(clean);
+      setSelectedIds([]);
+      setIsPresenting(false);
+      setHistory([]);
+      setRedoStack([]);
+      setBranches([]);
+      setActiveBranchId('main');
+      setMainHeadElements(loaded);
+      setKeyframes(recordKeyframe([], loaded, `Joined room ${clean}`));
+      setActiveFrameIndex(0);
+      setElements(loaded);
+      showToast(`Switched to room "${clean}"`);
+    },
+    [roomId, persistCurrentBoardNow, setRoomUrlOnly, showToast]
+  );
+
+  const handleToggleSoloMode = useCallback(() => {
+    const nextSolo = !customizationRef.current.soloMode;
+    setCustomization((c) => ({ ...c, soloMode: nextSolo }));
+    showToast(
+      nextSolo
+        ? 'Switched to Solo Studio (quiet 1-person mode)'
+        : 'Live Collab active — share room or follow peers'
+    );
+  }, [showToast]);
+
+  const handleCreateBlankBoard = useCallback(
+    (title = 'Personal Scratchpad', folderId: string | null = null, blank = true) => {
+      persistCurrentBoardNow(false);
+      const slug =
+        title
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '')
+          .slice(0, 24) || 'board';
+      const newRoom = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
+      const newId = `brd-${newRoom}`;
+      const starter: CanvasElement[] = blank ? [] : buildStarterElements();
+      saveBoardToWorkspace({ id: newId, roomId: newRoom, title, folderId }, starter);
+      const idx = loadWorkspaceIndex();
+      setWorkspaceFolders(idx.folders);
+      setWorkspaceBoards(idx.boards);
+      setActiveBoardId(newId);
+      setBoardTitle(title);
+      setRoomUrlOnly(newRoom);
+      setSelectedIds([]);
+      setIsPresenting(false);
+      setHistory([]);
+      setRedoStack([]);
+      setBranches([]);
+      setActiveBranchId('main');
+      setMainHeadElements(starter);
+      setKeyframes(recordKeyframe([], starter, `Created ${title}`));
+      setActiveFrameIndex(0);
+      setElements(starter);
+      setViewport({ x: 0, y: 0, zoom: 1 });
+      setWorkspaceOpen(false);
+      showToast(`Created ${blank ? 'blank ' : ''}board "${title}"`);
+    },
+    [persistCurrentBoardNow, setRoomUrlOnly, showToast]
+  );
+
+  const handleDropNoteToCanvas = useCallback(
+    (text: string) => {
+      const clean = text.trim();
+      if (!clean) return;
+      const vp = viewportRef.current;
+      const sw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+      const sh = typeof window !== 'undefined' ? window.innerHeight : 800;
+      const worldCx = (sw / 2 - vp.x) / vp.zoom;
+      const worldCy = (sh / 2 - vp.y) / vp.zoom;
+      const now = Date.now();
+      const maxZ = elementsRef.current.reduce((m, e) => Math.max(m, e.zIndex), 0);
+      const sticky: StickyElement = {
+        id: `sticky-${now}-${Math.random().toString(36).slice(2, 6)}`,
+        type: 'sticky',
+        x: Math.round(worldCx - 110),
+        y: Math.round(worldCy - 85),
+        width: 220,
+        height: 170,
+        color: '#fde047',
+        text: clean,
+        author: customization.soloMode ? 'Personal Note' : profile.name,
+        zIndex: maxZ + 1,
+        updatedAt: now,
+      };
+      const next = [...elementsRef.current, sticky];
+      commitElements(next, [sticky], false, 'Dropped note to canvas');
+      setSelectedIds([sticky.id]);
+      showToast('Note dropped onto canvas');
+    },
+    [commitElements, customization.soloMode, profile.name, showToast]
+  );
 
   // Sorted Section Frames for Cinematic Presentation Mode
   const sortedFrames = useMemo(
@@ -1062,14 +1905,34 @@ export function App() {
   // Global Studio Keyboard Shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      const lower = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && lower === 'k') {
         e.preventDefault();
-        setAiCopilotOpen((o) => !o);
+        if (e.shiftKey) setCommandPaletteOpen((o) => !o);
+        else setAiCopilotOpen((o) => !o);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && lower === 'p') {
+        e.preventDefault();
+        setCommandPaletteOpen((o) => !o);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && lower === 'f') {
+        e.preventDefault();
+        setFindBarOpen((o) => !o);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && lower === 'o') {
+        e.preventDefault();
+        setLayersOpen((o) => !o);
         return;
       }
 
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+        return;
+      }
 
       if (isPresenting) {
         if (e.key === 'ArrowRight' || e.key === 'PageDown') {
@@ -1089,24 +1952,175 @@ export function App() {
         }
       }
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      if (e.key === 'Escape') {
+        setContextMenu((m) => (m.open ? { ...m, open: false } : m));
+        setSelectedIds([]);
+        setWidgetsOpen(false);
+        setIsTypingCursorChat(false);
+        setFollowingPeerId(null);
+        setFindBarOpen(false);
+        setCommandPaletteOpen(false);
+        setShortcutsModalOpen(false);
+        setCustomizeModalOpen(false);
+        setExportModalOpen(false);
+        setWorkspaceOpen(false);
+        setLayersOpen(false);
+        setNotesOpen(false);
+        setAiCopilotOpen(false);
+        setSettingsOpen(false);
+        setAiModalOpen(false);
+        setShareModalOpen(false);
+        setTemplatesModalOpen(false);
+        setPrototypeModalOpen(false);
+        setTimelineOpen(false);
+        if (customization.zenMode) {
+          setCustomization((c) => ({ ...c, zenMode: false }));
+        }
+        return;
+      }
+
+      const anyModalOpen =
+        customizeModalOpen ||
+        commandPaletteOpen ||
+        shortcutsModalOpen ||
+        exportModalOpen ||
+        workspaceOpen ||
+        aiModalOpen ||
+        shareModalOpen ||
+        templatesModalOpen ||
+        prototypeModalOpen ||
+        settingsOpen ||
+        aiCopilotOpen ||
+        notesOpen;
+      if (anyModalOpen) return;
+
+      if ((e.ctrlKey || e.metaKey) && lower === 'z') {
         e.preventDefault();
         if (e.shiftKey) handleRedo();
         else handleUndo();
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+      if ((e.ctrlKey || e.metaKey) && lower === 'y') {
         e.preventDefault();
         handleRedo();
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
+      if ((e.ctrlKey || e.metaKey) && lower === 'd') {
         e.preventDefault();
         handleDuplicateSelected();
         return;
       }
+      if ((e.ctrlKey || e.metaKey) && lower === 'g') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          const res = ungroupElements(elementsRef.current, selectedIds);
+          if (res.changed.length > 0) {
+            commitElements(res.nextElements, res.changed, false, 'Ungroup');
+            showToast('Ungrouped selection');
+          }
+        } else {
+          const res = groupElements(elementsRef.current, selectedIds);
+          if (res.changed.length > 0) {
+            commitElements(res.nextElements, res.changed, false, 'Group');
+            showToast('Grouped selection');
+          }
+        }
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && lower === 'l') {
+        e.preventDefault();
+        const res = toggleLockElements(elementsRef.current, selectedIds);
+        if (res.changed.length > 0) {
+          commitElements(res.nextElements, res.changed, false, 'Toggle Lock');
+          showToast(res.locked ? 'Locked selection' : 'Unlocked selection');
+        }
+        return;
+      }
 
-      if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (e.altKey && lower === 'c') {
+        e.preventDefault();
+        handleCopyStyle();
+        return;
+      }
+      if (e.altKey && lower === 'v') {
+        e.preventDefault();
+        handlePasteStyle();
+        return;
+      }
+      if (e.altKey && lower === 'i') {
+        e.preventDefault();
+        setActiveTool('stamp');
+        return;
+      }
+
+      if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey && selectedIds.length === 1) {
+        const sel = elementsRef.current.find(
+          (el): el is MindMapNodeElement => el.id === selectedIds[0] && el.type === 'mindmap'
+        );
+        if (sel) {
+          e.preventDefault();
+          const maxZ = elementsRef.current.reduce((m, el) => Math.max(m, el.zIndex), 0);
+          const { node, connector } = createMindMapChild(sel, elementsRef.current, maxZ);
+          commitElements([...elementsRef.current, connector, node], [connector, node], false, 'Add Mind-Map Child');
+          setSelectedIds([node.id]);
+          return;
+        }
+      }
+
+      if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey && selectedIds.length === 1) {
+        const sel = elementsRef.current.find(
+          (el): el is MindMapNodeElement => el.id === selectedIds[0] && el.type === 'mindmap'
+        );
+        if (sel) {
+          e.preventDefault();
+          const maxZ = elementsRef.current.reduce((m, el) => Math.max(m, el.zIndex), 0);
+          const { node, connector } = createMindMapSibling(sel, elementsRef.current, maxZ);
+          const created = connector ? [connector, node] : [node];
+          commitElements([...elementsRef.current, ...created], created, false, 'Add Mind-Map Sibling');
+          setSelectedIds([node.id]);
+          return;
+        }
+      }
+
+      if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === '!' || e.key === '1')) {
+        e.preventDefault();
+        handleFitBoard(false);
+        return;
+      }
+      if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === '@' || e.key === '2')) {
+        e.preventDefault();
+        handleFitBoard(true);
+        return;
+      }
+      if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && lower === 'z') {
+        e.preventDefault();
+        setCustomization((c) => ({ ...c, zenMode: !c.zenMode }));
+        return;
+      }
+      if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && lower === 'r') {
+        e.preventDefault();
+        setCustomization((c) => ({ ...c, showRulers: !c.showRulers }));
+        return;
+      }
+      if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        setShortcutsModalOpen((o) => !o);
+        return;
+      }
+      if ((e.key === '[' || e.key === '{') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        const res = reorderElementsZ(elementsRef.current, selectedIds, e.shiftKey ? 'back' : 'backward');
+        if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, 'Z-Order');
+        return;
+      }
+      if ((e.key === ']' || e.key === '}') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        const res = reorderElementsZ(elementsRef.current, selectedIds, e.shiftKey ? 'front' : 'forward');
+        if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, 'Z-Order');
+        return;
+      }
+
+      if ((e.key === 'Delete' || e.key === 'Backspace') && !e.ctrlKey && !e.metaKey && !e.altKey) {
         if (selectedIds.length > 0) {
           e.preventDefault();
           deleteByIds(selectedIds);
@@ -1114,7 +2128,7 @@ export function App() {
         return;
       }
 
-      if (e.key === '/' && settings.cursorChatBubbles) {
+      if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && settings.cursorChatBubbles) {
         e.preventDefault();
         setIsTypingCursorChat(true);
         return;
@@ -1136,18 +2150,23 @@ export function App() {
         g: 'triangle',
         a: 'arrow',
         t: 'text',
+        n: 'agent',
+        b: 'swimlane',
+        q: 'comment',
+        k: 'laser',
+        x: 'mindmap',
+        j: 'code',
+        u: 'embed',
+        y: 'eyedropper',
       };
-      const mapped = keyMap[e.key.toLowerCase()];
-      if (mapped) {
-        setWidgetsOpen(false);
-        setActiveTool(mapped);
-      } else if (e.key.toLowerCase() === 'w') {
-        setWidgetsOpen((o) => !o);
-      } else if (e.key === 'Escape') {
-        setSelectedIds([]);
-        setWidgetsOpen(false);
-        setIsTypingCursorChat(false);
-        setFollowingPeerId(null);
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+        const mapped = keyMap[lower];
+        if (mapped) {
+          setWidgetsOpen(false);
+          setActiveTool(mapped);
+        } else if (lower === 'w') {
+          setWidgetsOpen((o) => !o);
+        }
       }
     };
 
@@ -1158,10 +2177,28 @@ export function App() {
     isPresenting,
     stepSlide,
     settings.cursorChatBubbles,
+    customization.zenMode,
+    customizeModalOpen,
+    commandPaletteOpen,
+    shortcutsModalOpen,
+    exportModalOpen,
+    workspaceOpen,
+    aiModalOpen,
+    shareModalOpen,
+    templatesModalOpen,
+    prototypeModalOpen,
+    settingsOpen,
+    aiCopilotOpen,
+    notesOpen,
     handleUndo,
     handleRedo,
     handleDuplicateSelected,
     deleteByIds,
+    commitElements,
+    handleCopyStyle,
+    handlePasteStyle,
+    handleFitBoard,
+    showToast,
   ]);
 
   const peersList = useMemo(() => Object.values(peersMap), [peersMap]);
@@ -1188,9 +2225,139 @@ export function App() {
   );
 
   const activeSlide = sortedFrames[presentSlideIndex] || sortedFrames[0];
+  const huddlePeerCount = useMemo(
+    () =>
+      (inHuddle ? 1 : 0) +
+      Object.entries(huddlePeerStates).filter(
+        ([pid, st]) => pid !== profile.peerId && st.inHuddle && peersMap[pid]
+      ).length,
+    [inHuddle, huddlePeerStates, profile.peerId, peersMap]
+  );
+
+  const activeThemeRaw = STUDIO_THEMES[customization.themeId] || STUDIO_THEMES.alabaster;
+  const activeTheme = settings.darkMode
+    ? activeThemeRaw.isDark
+      ? activeThemeRaw
+      : STUDIO_THEMES.obsidian
+    : !activeThemeRaw.isDark
+    ? activeThemeRaw
+    : STUDIO_THEMES.alabaster;
+  const effectiveDark = settings.darkMode;
+
+  const selectedElements = useMemo(
+    () => elements.filter((el) => selectedIds.includes(el.id)),
+    [elements, selectedIds]
+  );
+
+  const commandPaletteItems = useMemo<CommandPaletteItem[]>(() => {
+    if (!commandPaletteOpen) return [];
+    const items: CommandPaletteItem[] = [
+      { id: 'cmd-fit', label: 'Fit Entire Board to View', category: 'View', shortcut: '⇧1', run: () => handleFitBoard(false) },
+      { id: 'cmd-fit-sel', label: 'Zoom to Selection', category: 'View', shortcut: '⇧2', run: () => handleFitBoard(true) },
+      { id: 'cmd-zen', label: 'Toggle Zen Focus Mode', category: 'View', shortcut: '⇧Z', run: () => setCustomization((c) => ({ ...c, zenMode: !c.zenMode })) },
+      { id: 'cmd-rulers', label: 'Toggle Precision Pixel Rulers', category: 'View', shortcut: '⇧R', run: () => setCustomization((c) => ({ ...c, showRulers: !c.showRulers })) },
+      { id: 'cmd-layers', label: 'Toggle Layers & Bookmarks Outline', category: 'View', shortcut: '⌘⇧O', run: () => setLayersOpen((o) => !o) },
+      { id: 'cmd-find', label: 'Find & Replace Text on Canvas', category: 'Search', shortcut: '⌘F', run: () => setFindBarOpen(true) },
+      { id: 'cmd-customize', label: 'Open Customize Studio', category: 'Studio', run: () => setCustomizeModalOpen(true) },
+      { id: 'cmd-shortcuts', label: 'Keyboard Shortcuts & Board Analytics', category: 'Studio', shortcut: '?', run: () => setShortcutsModalOpen(true) },
+      { id: 'cmd-bookmark', label: 'Save Current Camera Bookmark', category: 'Bookmark', run: () => handleAddBookmark(`View ${customization.bookmarks.length + 1}`) },
+      { id: 'cmd-laser', label: 'Tool: Laser Pointer', category: 'Tools', shortcut: 'K', run: () => setActiveTool('laser') },
+      { id: 'cmd-mindmap', label: 'Tool: Mind-Map Node', category: 'Tools', shortcut: 'X', run: () => setActiveTool('mindmap') },
+      { id: 'cmd-code', label: 'Tool: Syntax Code Block', category: 'Tools', shortcut: 'J', run: () => setActiveTool('code') },
+      { id: 'cmd-embed', label: 'Tool: Web Embed & Link Card', category: 'Tools', shortcut: 'U', run: () => setActiveTool('embed') },
+      { id: 'cmd-stamp', label: 'Tool: Vector Stamps', category: 'Tools', shortcut: '⌥I', run: () => setActiveTool('stamp') },
+      { id: 'cmd-eyedrop', label: 'Tool: Style Eyedropper', category: 'Tools', shortcut: 'Y', run: () => setActiveTool('eyedropper') },
+      { id: 'cmd-templates', label: 'Browse 55 Board Templates', category: 'Studio', run: () => setTemplatesModalOpen(true) },
+      { id: 'cmd-export', label: 'Open Export Studio (SVG / PNG / PDF / React)', category: 'Studio', run: () => setExportModalOpen(true) },
+      { id: 'cmd-design-artboards', label: 'Design: Drop Device Artboard Spawner', category: 'Design', run: () => handleSpawnWidget('device-artboards') },
+      { id: 'cmd-design-critique', label: 'Design: Drop Design Critique Scorecard', category: 'Design', run: () => handleSpawnWidget('design-critique') },
+      { id: 'cmd-lesson-flashcards', label: 'Lesson: Drop Interactive Flashcards', category: 'Lesson', run: () => handleSpawnWidget('lesson-flashcard') },
+      { id: 'cmd-lesson-objectives', label: 'Lesson: Drop Objectives & Rubric Checklist', category: 'Lesson', run: () => handleSpawnWidget('lesson-objectives') },
+      {
+        id: 'cmd-lesson-md',
+        label: 'Lesson: Copy Study Guide (Markdown)',
+        category: 'Lesson',
+        run: () => {
+          const md = buildLessonSummaryMarkdown(boardTitle, elementsRef.current);
+          navigator.clipboard?.writeText(md).catch(() => {});
+          showToast('Copied Lesson Study Guide (Markdown)');
+        },
+      },
+      { id: 'cmd-meeting-agenda', label: 'Meeting: Drop Agenda & Timeboxer', category: 'Meeting', run: () => handleSpawnWidget('meeting-agenda') },
+      { id: 'cmd-meeting-actions', label: 'Meeting: Drop Action Items & Owners', category: 'Meeting', run: () => handleSpawnWidget('action-items') },
+      {
+        id: 'cmd-meeting-md',
+        label: 'Meeting: Copy Meeting Minutes (Markdown)',
+        category: 'Meeting',
+        run: () => {
+          const md = buildMeetingMinutesMarkdown(boardTitle, elementsRef.current);
+          navigator.clipboard?.writeText(md).catch(() => {});
+          showToast('Copied Meeting Minutes (Markdown)');
+        },
+      },
+    ];
+
+    for (const id of Object.keys(STUDIO_THEMES) as StudioThemeId[]) {
+      const t = STUDIO_THEMES[id];
+      items.push({
+        id: `theme-${id}`,
+        label: `Theme: ${t.name}`,
+        category: 'Theme',
+        run: () => {
+          setCustomization((c) => ({ ...c, themeId: id, accentColor: t.defaultAccent }));
+          setSettings((s) => ({ ...s, darkMode: t.isDark }));
+        },
+      });
+    }
+
+    for (const pat of ['dots', 'graph', 'isometric', 'ruled', 'blank'] as const) {
+      items.push({
+        id: `grid-${pat}`,
+        label: `Grid Pattern: ${pat}`,
+        category: 'Grid',
+        run: () => setCustomization((c) => ({ ...c, gridPattern: pat })),
+      });
+    }
+
+    for (const bm of customization.bookmarks) {
+      items.push({
+        id: `bm-${bm.id}`,
+        label: `Jump to Bookmark: ${bm.name}`,
+        category: 'Bookmark',
+        run: () => setViewport(bm.viewport),
+      });
+    }
+
+    for (const el of elements) {
+      if (el.type === 'frame' || el.type === 'sticky' || el.type === 'mindmap' || el.type === 'code-block') {
+        const title =
+          el.type === 'frame' || el.type === 'code-block'
+            ? el.title
+            : el.text.slice(0, 36);
+        if (!title) continue;
+        items.push({
+          id: `jump-${el.id}`,
+          label: `Jump to ${el.type}: ${title}`,
+          category: 'Element',
+          run: () => {
+            setSelectedIds([el.id]);
+            const sw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+            const sh = typeof window !== 'undefined' ? window.innerHeight : 800;
+            setViewport((v) => ({
+              ...v,
+              x: Math.round(sw / 2 - (el.x + el.width / 2) * v.zoom),
+              y: Math.round(sh / 2 - (el.y + el.height / 2) * v.zoom),
+            }));
+          },
+        });
+      }
+    }
+
+    return items;
+  }, [commandPaletteOpen, customization.bookmarks, elements, handleAddBookmark, handleFitBoard]);
 
   return (
-    <main className={settings.darkMode ? 'dark' : ''}>
+    <main className={effectiveDark ? 'dark' : ''}>
       {/* Subtle Studio Action Toast */}
       <AnimatePresence>
         {toastMessage && (
@@ -1199,7 +2366,7 @@ export function App() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -10, scale: 0.96 }}
             transition={{ duration: 0.18 }}
-            className={`fixed top-16 left-1/2 -translate-x-1/2 z-50 px-3.5 py-1.5 rounded-full border text-xs font-semibold flex items-center gap-1.5 pointer-events-none shadow-lg ${
+            className={`fixed top-20 left-1/2 -translate-x-1/2 z-50 px-3.5 py-1.5 rounded-full border text-xs font-semibold flex items-center gap-1.5 pointer-events-none shadow-lg ${
               settings.darkMode
                 ? 'bg-zinc-900/95 border-zinc-700 text-zinc-100'
                 : 'bg-zinc-900 text-white border-zinc-800'
@@ -1218,7 +2385,7 @@ export function App() {
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
-            className="fixed top-16 left-1/2 -translate-x-1/2 z-40 px-3.5 py-1.5 rounded-full bg-emerald-600 text-white text-xs font-semibold flex items-center gap-2 shadow-xl"
+            className="fixed top-20 left-1/2 -translate-x-1/2 z-40 px-3.5 py-1.5 rounded-full bg-emerald-600 text-white text-xs font-semibold flex items-center gap-2 shadow-xl"
           >
             <Eye className="w-3.5 h-3.5 animate-pulse" />
             <span>Following {followedPeer.name}’s camera</span>
@@ -1240,7 +2407,7 @@ export function App() {
             initial={{ opacity: 0, y: -12, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -10, scale: 0.96 }}
-            className={`fixed top-16 left-1/2 -translate-x-1/2 z-50 px-3 py-1.5 rounded-2xl border shadow-2xl flex items-center gap-2 ${
+            className={`fixed top-20 left-1/2 -translate-x-1/2 z-50 px-3 py-1.5 rounded-2xl border shadow-2xl flex items-center gap-2 ${
               settings.darkMode
                 ? 'bg-zinc-900/95 border-emerald-500/50 text-zinc-100'
                 : 'bg-white/95 border-emerald-500/40 text-zinc-900'
@@ -1285,50 +2452,103 @@ export function App() {
         )}
       </AnimatePresence>
 
-      <TopBar
-        boardTitle={boardTitle}
-        onChangeBoardTitle={setBoardTitle}
-        roomId={roomId}
-        connectionStatus={connectionStatus}
-        profile={profile}
-        onUpdateProfile={(patch) => setProfile((prev) => ({ ...prev, ...patch }))}
-        peers={peersList}
-        followingPeerId={followingPeerId}
-        onToggleFollowPeer={(peerId) => {
-          setIsPresenting(false);
-          setFollowingPeerId((cur) => {
-            const next = cur === peerId ? null : peerId;
-            if (next && peersMap[next]) {
-              showToast(`Following ${peersMap[next].name}`);
-            }
-            return next;
-          });
-        }}
-        configuredAICount={configuredAICount}
-        authSession={authSession}
-        frameCount={sortedFrames.length}
-        isPresenting={isPresenting}
-        onTogglePresentation={handleTogglePresentation}
-        activeSettingsCount={activeSettingsCount}
-        isAICopilotOpen={aiCopilotOpen}
-        onToggleAICopilot={() => setAiCopilotOpen((o) => !o)}
-        zoom={viewport.zoom}
-        darkMode={settings.darkMode}
-        glassmorphism={settings.glassmorphism}
-        reducedMotion={settings.reducedMotion}
-        onZoomIn={() =>
-          setViewport((v) => ({ ...v, zoom: Math.min(3.5, v.zoom * 1.18) }))
-        }
-        onZoomOut={() =>
-          setViewport((v) => ({ ...v, zoom: Math.max(0.18, v.zoom / 1.18) }))
-        }
-        onResetView={() => setViewport({ x: 0, y: 0, zoom: 1 })}
-        onOpenTemplates={() => setTemplatesModalOpen(true)}
-        onOpenAIModal={() => setAiModalOpen(true)}
-        onOpenExportModal={() => setExportModalOpen(true)}
-        onOpenShareModal={() => setShareModalOpen(true)}
-        onOpenSettings={() => setSettingsOpen(true)}
-      />
+      {!customization.zenMode && (
+        <TopBar
+          boardTitle={boardTitle}
+          onChangeBoardTitle={setBoardTitle}
+          workspaceBoardCount={Math.max(1, workspaceBoards.length)}
+          onOpenWorkspace={() => setWorkspaceOpen(true)}
+          roomId={roomId}
+          connectionStatus={connectionStatus}
+          profile={profile}
+          onUpdateProfile={(patch) => setProfile((prev) => ({ ...prev, ...patch }))}
+          peers={peersList}
+          followingPeerId={followingPeerId}
+          onToggleFollowPeer={(peerId) => {
+            setIsPresenting(false);
+            setFollowingPeerId((cur) => {
+              const next = cur === peerId ? null : peerId;
+              if (next && peersMap[next]) {
+                showToast(`Following ${peersMap[next].name}`);
+              }
+              return next;
+            });
+          }}
+          configuredAICount={configuredAICount}
+          authSession={authSession}
+          frameCount={sortedFrames.length}
+          isPresenting={isPresenting}
+          onTogglePresentation={handleTogglePresentation}
+          onOpenPrototypePlayer={() => setPrototypeModalOpen(true)}
+          isTimelineOpen={timelineOpen}
+          onToggleTimeline={() => setTimelineOpen((o) => !o)}
+          isLayersOpen={layersOpen}
+          onToggleLayers={() => setLayersOpen((o) => !o)}
+          soloMode={customization.soloMode}
+          onToggleSoloMode={handleToggleSoloMode}
+          isNotesOpen={notesOpen}
+          onToggleNotes={() => setNotesOpen((o) => !o)}
+          focusTimerLabel={focusTimerLabel}
+          onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+          onOpenCustomizeModal={() => setCustomizeModalOpen(true)}
+          onOpenShortcutsModal={() => setShortcutsModalOpen(true)}
+          onFitBoard={() => handleFitBoard(false)}
+          onToggleZenMode={() => setCustomization((c) => ({ ...c, zenMode: !c.zenMode }))}
+          inHuddle={inHuddle}
+          huddleMuted={huddleMuted}
+          huddlePeerCount={huddlePeerCount}
+          onVoiceTranscript={handleVoiceTranscript}
+          onJoinHuddle={async () => {
+            const remoteIds = peersList
+              .filter((p) => !p.isSimulated && huddlePeerStates[p.peerId]?.inHuddle)
+              .map((p) => p.peerId);
+            await huddleManagerRef.current?.join(remoteIds);
+            setInHuddle(true);
+            setHuddleMuted(false);
+            showToast('Joined live Room Audio Huddle');
+          }}
+          onLeaveHuddle={() => {
+            huddleManagerRef.current?.leave();
+            setInHuddle(false);
+            setHuddleMuted(false);
+            showToast('Left Room Audio Huddle');
+          }}
+          onToggleHuddleMute={() => {
+            const nextMuted = huddleManagerRef.current?.toggleMute() ?? !huddleMuted;
+            setHuddleMuted(nextMuted);
+          }}
+          activeSettingsCount={activeSettingsCount}
+          isAICopilotOpen={aiCopilotOpen}
+          onToggleAICopilot={() => setAiCopilotOpen((o) => !o)}
+          zoom={viewport.zoom}
+          darkMode={effectiveDark}
+          glassmorphism={settings.glassmorphism}
+          reducedMotion={settings.reducedMotion}
+          onZoomIn={() =>
+            setViewport((v) => ({ ...v, zoom: Math.min(3.5, v.zoom * 1.18) }))
+          }
+          onZoomOut={() =>
+            setViewport((v) => ({ ...v, zoom: Math.max(0.18, v.zoom / 1.18) }))
+          }
+          onResetView={() => setViewport({ x: 0, y: 0, zoom: 1 })}
+          onOpenTemplates={() => setTemplatesModalOpen(true)}
+          onOpenAIModal={() => setAiModalOpen(true)}
+          onOpenExportModal={() => setExportModalOpen(true)}
+          onOpenShareModal={() => setShareModalOpen(true)}
+          onOpenSettings={() => setSettingsOpen(true)}
+          showRulers={customization.showRulers}
+        />
+      )}
+
+      {customization.zenMode && (
+        <button
+          type="button"
+          onClick={() => setCustomization((c) => ({ ...c, zenMode: false }))}
+          className="fixed top-4 right-4 z-50 px-3 py-1.5 rounded-full bg-indigo-600/90 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xl backdrop-blur-md"
+        >
+          <Maximize2 className="w-3.5 h-3.5" /> Exit Zen Mode (⇧Z)
+        </button>
+      )}
 
       <CanvasStage
         elements={elements}
@@ -1338,38 +2558,45 @@ export function App() {
         onSelectTool={setActiveTool}
         activeColor={activeColor}
         onSelectColor={handleSelectColor}
+        activeStampKind={activeStampKind}
         strokeWidth={strokeWidth}
         shapeFilled={shapeFilled}
         viewport={viewport}
         onViewportChange={(nextVp) => {
           if (followingPeerId) setFollowingPeerId(null);
           setViewport(nextVp);
-          mpRef.current?.sendCursor(
-            lastWorldPointerRef.current.x,
-            lastWorldPointerRef.current.y,
-            cursorChatText || undefined,
-            selectedIds,
-            nextVp
-          );
+          if (!customization.soloMode) {
+            mpRef.current?.sendCursor(
+              lastWorldPointerRef.current.x,
+              lastWorldPointerRef.current.y,
+              cursorChatText || undefined,
+              selectedIds,
+              nextVp
+            );
+          }
         }}
         settings={settings}
+        customization={customization}
         profile={profile}
         peers={peersList}
         cursorChatText={cursorChatText}
         isTypingCursorChat={isTypingCursorChat}
         onChangeCursorChat={(txt) => {
           setCursorChatText(txt);
-          mpRef.current?.sendCursor(
-            lastWorldPointerRef.current.x,
-            lastWorldPointerRef.current.y,
-            txt || undefined,
-            selectedIds,
-            viewportRef.current
-          );
+          if (!customization.soloMode) {
+            mpRef.current?.sendCursor(
+              lastWorldPointerRef.current.x,
+              lastWorldPointerRef.current.y,
+              txt || undefined,
+              selectedIds,
+              viewportRef.current
+            );
+          }
         }}
         onCloseCursorChat={() => setIsTypingCursorChat(false)}
         onPointerWorldMove={(wx, wy) => {
           lastWorldPointerRef.current = { x: wx, y: wy };
+          if (customization.soloMode) return;
           mpRef.current?.sendCursor(
             wx,
             wy,
@@ -1378,11 +2605,19 @@ export function App() {
             viewportRef.current
           );
         }}
-        onCommitElements={(next, upserts) => commitElements(next, upserts)}
+        onCommitElements={(next, upserts, prevSnap) =>
+          commitElements(next, upserts, false, 'Canvas edit', prevSnap)
+        }
         onLiveMutateElements={liveMutateElements}
         onDeleteIds={deleteByIds}
+        onSampleStyle={handleCopyStyle}
+        onOpenContextMenu={(sx, sy) =>
+          setContextMenu({ open: true, screenX: sx, screenY: sy })
+        }
         onAIBranchElement={(elId) => handleAIBranchFromElement(elId)}
         onAISketchToUIElement={(elId) => handleAISketchToUIFromElement(elId)}
+        onDecompileImage={handleDecompileImage}
+        onRunAgentChain={handleRunAgentChain}
         onDropFiles={(files, worldPt) => handleInsertFilesAtWorld(files, worldPt)}
         onNotify={showToast}
         activeProviderId={activeProviderId}
@@ -1398,168 +2633,617 @@ export function App() {
         onRenderedCountChange={setRenderedCount}
       />
 
-      <MinimapAndHud
+      {!customization.zenMode && (
+        <>
+          <MinimapAndHud
+            elements={elements}
+            renderedCount={renderedCount}
+            viewport={viewport}
+            onJumpToWorld={(wx, wy) =>
+              setViewport((v) => ({
+                ...v,
+                x: window.innerWidth / 2 - wx * v.zoom,
+                y: window.innerHeight / 2 - wy * v.zoom,
+              }))
+            }
+            onFitBoard={() => handleFitBoard(false)}
+            showMinimap={settings.showMinimap}
+            showFps={settings.fpsOverlay}
+            darkMode={effectiveDark}
+            glassmorphism={settings.glassmorphism}
+          />
+
+          <BottomDock
+            activeTool={activeTool}
+            onSelectTool={setActiveTool}
+            onInsertImageFiles={(files) => handleInsertFilesAtWorld(files)}
+            activeColor={activeColor}
+            onSelectColor={handleSelectColor}
+            activeStampKind={activeStampKind}
+            onSelectStampKind={setActiveStampKind}
+            strokeWidth={strokeWidth}
+            onSelectStrokeWidth={handleSelectStrokeWidth}
+            shapeFilled={shapeFilled}
+            onToggleShapeFilled={handleToggleShapeFilled}
+            selectedCount={selectedIds.length}
+            connectableSelectedCount={connectableSelectedCount}
+            hasSelectedConnector={hasSelectedConnector}
+            copiedStyle={copiedStyle}
+            onConnectSelected={handleConnectSelected}
+            onToggleSelectedConnectorFlow={handleToggleSelectedConnectorFlow}
+            onAIBranchSelected={() => handleAIBranchFromElement()}
+            onAISketchToUISelected={() => handleAISketchToUIFromElement()}
+            onQuickAlignCenter={() => {
+              const res = alignElements(elementsRef.current, selectedIds, 'center-h');
+              if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, 'Align center');
+            }}
+            onQuickTidyGrid={() => {
+              const res = tidyGridElements(elementsRef.current, selectedIds);
+              if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, 'Tidy grid');
+            }}
+            onGroupSelected={() => {
+              const res = groupElements(elementsRef.current, selectedIds);
+              if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, 'Group');
+            }}
+            onToggleLockSelected={() => {
+              const res = toggleLockElements(elementsRef.current, selectedIds);
+              if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, 'Toggle lock');
+            }}
+            onCopyStyle={() => handleCopyStyle()}
+            onPasteStyle={handlePasteStyle}
+            canUndo={history.length > 0}
+            canRedo={redoStack.length > 0}
+            onUndo={handleUndo}
+            onRedo={handleRedo}
+            onDuplicateSelected={handleDuplicateSelected}
+            onDeleteSelected={() => deleteByIds(selectedIds)}
+            isWidgetsOpen={widgetsOpen}
+            onToggleWidgetsDrawer={() => setWidgetsOpen((o) => !o)}
+            isAICopilotOpen={aiCopilotOpen}
+            onToggleAICopilot={() => setAiCopilotOpen((o) => !o)}
+            pinnedTools={customization.pinnedTools}
+            dockPosition={customization.dockPosition}
+            dockDensity={customization.dockDensity}
+            customPalettes={customization.customPalettes}
+            darkMode={effectiveDark}
+            glassmorphism={settings.glassmorphism}
+            reducedMotion={settings.reducedMotion}
+          />
+
+          <PropertiesInspector
+            selectedElements={selectedElements}
+            darkMode={effectiveDark}
+            copiedStyle={copiedStyle}
+            onPatchElements={handlePatchElements}
+            onAlign={(mode) => {
+              const res = alignElements(elementsRef.current, selectedIds, mode);
+              if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, `Align ${mode}`);
+            }}
+            onDistribute={(axis) => {
+              const res = distributeElements(elementsRef.current, selectedIds, axis);
+              if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, `Distribute ${axis}`);
+            }}
+            onMatchSize={(dim) => {
+              const res = matchElementSizes(elementsRef.current, selectedIds, dim);
+              if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, `Match ${dim}`);
+            }}
+            onTidyGrid={() => {
+              const res = tidyGridElements(elementsRef.current, selectedIds);
+              if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, 'Tidy grid');
+            }}
+            onGroup={() => {
+              const res = groupElements(elementsRef.current, selectedIds);
+              if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, 'Group');
+            }}
+            onUngroup={() => {
+              const res = ungroupElements(elementsRef.current, selectedIds);
+              if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, 'Ungroup');
+            }}
+            onToggleLock={() => {
+              const res = toggleLockElements(elementsRef.current, selectedIds);
+              if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, 'Lock toggle');
+            }}
+            onReorderZ={(action) => {
+              const res = reorderElementsZ(elementsRef.current, selectedIds, action);
+              if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, `Z ${action}`);
+            }}
+            onCopyStyle={() => handleCopyStyle()}
+            onPasteStyle={handlePasteStyle}
+          />
+
+          <LayersOutlinePanel
+            open={layersOpen}
+            darkMode={effectiveDark}
+            elements={elements}
+            selectedIds={selectedIds}
+            bookmarks={customization.bookmarks}
+            onClose={() => setLayersOpen(false)}
+            onSelectAndFocus={(el) => {
+              setFollowingPeerId(null);
+              setSelectedIds(expandSelectionWithGroups(elementsRef.current, [el.id]));
+              const sw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+              const sh = typeof window !== 'undefined' ? window.innerHeight : 800;
+              setViewport((v) => ({
+                ...v,
+                x: Math.round(sw / 2 - (el.x + el.width / 2) * v.zoom),
+                y: Math.round(sh / 2 - (el.y + el.height / 2) * v.zoom),
+              }));
+            }}
+            onToggleLock={(id) => {
+              const res = toggleLockElements(elementsRef.current, [id]);
+              if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, 'Lock');
+            }}
+            onAddBookmark={handleAddBookmark}
+            onJumpBookmark={(bm) => {
+              setFollowingPeerId(null);
+              setViewport(bm.viewport);
+            }}
+            onDeleteBookmark={(id) =>
+              setCustomization((c) => ({
+                ...c,
+                bookmarks: c.bookmarks.filter((b) => b.id !== id),
+              }))
+            }
+          />
+        </>
+      )}
+
+      <FindReplaceBar
+        open={findBarOpen}
+        darkMode={effectiveDark}
         elements={elements}
-        renderedCount={renderedCount}
-        viewport={viewport}
-        onJumpToWorld={(wx, wy) =>
+        onClose={() => setFindBarOpen(false)}
+        onFocusMatch={(match) => {
+          setFollowingPeerId(null);
+          setSelectedIds(expandSelectionWithGroups(elementsRef.current, [match.elementId]));
+          const sw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+          const sh = typeof window !== 'undefined' ? window.innerHeight : 800;
           setViewport((v) => ({
             ...v,
-            x: window.innerWidth / 2 - wx * v.zoom,
-            y: window.innerHeight / 2 - wy * v.zoom,
-          }))
-        }
-        showMinimap={settings.showMinimap}
-        showFps={settings.fpsOverlay}
-        darkMode={settings.darkMode}
-        glassmorphism={settings.glassmorphism}
+            x: Math.round(sw / 2 - match.worldX * v.zoom),
+            y: Math.round(sh / 2 - match.worldY * v.zoom),
+          }));
+        }}
+        onApplyReplace={(nextElements, changed, count) => {
+          commitElements(nextElements, changed, false, 'Find & Replace');
+          showToast(`Replaced ${count} item(s)`);
+        }}
       />
 
-      <BottomDock
-        activeTool={activeTool}
-        onSelectTool={setActiveTool}
-        onInsertImageFiles={(files) => handleInsertFilesAtWorld(files)}
-        activeColor={activeColor}
-        onSelectColor={handleSelectColor}
-        strokeWidth={strokeWidth}
-        onSelectStrokeWidth={handleSelectStrokeWidth}
-        shapeFilled={shapeFilled}
-        onToggleShapeFilled={handleToggleShapeFilled}
+      <CanvasContextMenu
+        open={contextMenu.open}
+        screenX={contextMenu.screenX}
+        screenY={contextMenu.screenY}
+        darkMode={effectiveDark}
         selectedCount={selectedIds.length}
-        connectableSelectedCount={connectableSelectedCount}
-        hasSelectedConnector={hasSelectedConnector}
-        onConnectSelected={handleConnectSelected}
-        onToggleSelectedConnectorFlow={handleToggleSelectedConnectorFlow}
-        onAIBranchSelected={() => handleAIBranchFromElement()}
-        onAISketchToUISelected={() => handleAISketchToUIFromElement()}
-        canUndo={history.length > 0}
-        canRedo={redoStack.length > 0}
-        onUndo={handleUndo}
-        onRedo={handleRedo}
-        onDuplicateSelected={handleDuplicateSelected}
-        onDeleteSelected={() => deleteByIds(selectedIds)}
-        isWidgetsOpen={widgetsOpen}
-        onToggleWidgetsDrawer={() => setWidgetsOpen((o) => !o)}
-        isAICopilotOpen={aiCopilotOpen}
-        onToggleAICopilot={() => setAiCopilotOpen((o) => !o)}
-        darkMode={settings.darkMode}
-        glassmorphism={settings.glassmorphism}
-        reducedMotion={settings.reducedMotion}
+        hasGroup={selectedElements.some((e) => Boolean(e.groupId))}
+        hasLocked={selectedElements.length > 0 && selectedElements.every((e) => Boolean(e.locked))}
+        hasCopiedStyle={Boolean(copiedStyle)}
+        onClose={() => setContextMenu((m) => ({ ...m, open: false }))}
+        onDuplicate={handleDuplicateSelected}
+        onCopyStyle={() => handleCopyStyle()}
+        onPasteStyle={handlePasteStyle}
+        onGroup={() => {
+          const res = groupElements(elementsRef.current, selectedIds);
+          if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, 'Group');
+        }}
+        onUngroup={() => {
+          const res = ungroupElements(elementsRef.current, selectedIds);
+          if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, 'Ungroup');
+        }}
+        onToggleLock={() => {
+          const res = toggleLockElements(elementsRef.current, selectedIds);
+          if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, 'Toggle lock');
+        }}
+        onBringFront={() => {
+          const res = reorderElementsZ(elementsRef.current, selectedIds, 'front');
+          if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, 'Front');
+        }}
+        onSendBack={() => {
+          const res = reorderElementsZ(elementsRef.current, selectedIds, 'back');
+          if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, 'Back');
+        }}
+        onAddBookmark={() => handleAddBookmark(`View ${customization.bookmarks.length + 1}`)}
+        onDelete={() => deleteByIds(selectedIds)}
       />
 
-      {/* AI Design & Ideation Copilot Side Panel */}
-      <AICopilotDrawer
-        open={aiCopilotOpen}
-        onClose={() => setAiCopilotOpen(false)}
-        elements={elements}
-        selectedIds={selectedIds}
-        activeProviderId={activeProviderId}
-        aiVault={aiVault}
-        authSession={authSession}
-        onUpdateAuthCredits={(credits) => {
-          if (authSession) {
-            const updated = { ...authSession, creditsRemaining: credits };
-            saveAuthSession(updated);
-            setAuthSession(updated);
+      {/* Lazy-Loaded Drawers & Modals */}
+      <Suspense fallback={null}>
+        {aiCopilotOpen && (
+          <AICopilotDrawer
+            open={aiCopilotOpen}
+            onClose={() => setAiCopilotOpen(false)}
+            elements={elements}
+            selectedIds={selectedIds}
+            activeProviderId={activeProviderId}
+            aiVault={aiVault}
+            authSession={authSession}
+            onUpdateAuthCredits={(credits) => {
+              if (authSession) {
+                const updated = { ...authSession, creditsRemaining: credits };
+                saveAuthSession(updated);
+                setAuthSession(updated);
+              }
+            }}
+            onChangeActiveProvider={setActiveProviderId}
+            onUpdateProviderConfig={handleUpdateProviderConfig}
+            onOpenAIKeyVault={() => setAiModalOpen(true)}
+            onSpawnElements={(spawned) => {
+              commitElements([...elementsRef.current, ...spawned], spawned);
+              setSelectedIds(
+                spawned.filter((s) => s.type !== 'connector').map((s) => s.id)
+              );
+              showToast('AI Visual Co-Creator added custom visuals to canvas');
+            }}
+            onUpdateElements={(updatedList) => {
+              const byId = new Map(updatedList.map((u) => [u.id, u]));
+              const next = elementsRef.current.map((el) => byId.get(el.id) || el);
+              commitElements(next, updatedList);
+              showToast(`Updated ${updatedList.length} canvas items`);
+            }}
+            onSpawnSuggestedStickies={(notes) =>
+              handleSpawnStickyCluster(notes, undefined, undefined, '#fde047')
+            }
+            getViewportCenterWorld={getViewportCenterWorld}
+            authorName={profile.name}
+            darkMode={effectiveDark}
+            glassmorphism={settings.glassmorphism}
+            reducedMotion={settings.reducedMotion}
+          />
+        )}
+
+        {widgetsOpen && (
+          <WidgetsDrawer
+            open={widgetsOpen}
+            onClose={() => setWidgetsOpen(false)}
+            onSpawnWidget={handleSpawnWidget}
+            darkMode={effectiveDark}
+            reducedMotion={settings.reducedMotion}
+          />
+        )}
+
+        {settingsOpen && (
+          <SettingsDrawer
+            open={settingsOpen}
+            onClose={() => setSettingsOpen(false)}
+            settings={settings}
+            onToggleSetting={(key: FeatureSettingKey) => {
+              const nextDark = key === 'darkMode' ? !settings.darkMode : settings.darkMode;
+              setSettings((prev) => ({ ...prev, [key]: !prev[key] }));
+              if (key === 'darkMode') {
+                setCustomization((c) => {
+                  const curTheme = STUDIO_THEMES[c.themeId] || STUDIO_THEMES.alabaster;
+                  if (curTheme.isDark !== nextDark) {
+                    const nextId: StudioThemeId = nextDark ? 'obsidian' : 'alabaster';
+                    return {
+                      ...c,
+                      themeId: nextId,
+                      accentColor: STUDIO_THEMES[nextId].defaultAccent,
+                    };
+                  }
+                  return c;
+                });
+              }
+            }}
+            onApplyPreset={(preset) => {
+              setSettings(preset);
+              setCustomization((c) => {
+                const curTheme = STUDIO_THEMES[c.themeId] || STUDIO_THEMES.alabaster;
+                if (curTheme.isDark !== preset.darkMode) {
+                  const nextId: StudioThemeId = preset.darkMode ? 'obsidian' : 'alabaster';
+                  return {
+                    ...c,
+                    themeId: nextId,
+                    accentColor: STUDIO_THEMES[nextId].defaultAccent,
+                  };
+                }
+                return c;
+              });
+            }}
+          />
+        )}
+
+        {aiModalOpen && (
+          <AIProvidersModal
+            open={aiModalOpen}
+            onClose={() => setAiModalOpen(false)}
+            vault={aiVault}
+            activeProviderId={activeProviderId}
+            onSelectActiveProvider={setActiveProviderId}
+            onUpdateProviderConfig={handleUpdateProviderConfig}
+            authSession={authSession}
+            onChangeAuthSession={handleChangeAuthSession}
+            defaultUserName={profile.name}
+            onSpawnAIStickies={(notes) =>
+              handleSpawnStickyCluster(notes, undefined, undefined, '#c4b5fd')
+            }
+            darkMode={effectiveDark}
+            reducedMotion={settings.reducedMotion}
+          />
+        )}
+
+        {exportModalOpen && (
+          <ExportModal
+            open={exportModalOpen}
+            onClose={() => setExportModalOpen(false)}
+            boardTitle={boardTitle}
+            elements={elements}
+            darkMode={effectiveDark}
+            canvasBg={activeTheme.canvasBg}
+            reducedMotion={settings.reducedMotion}
+            onImportAtelierBoard={(title, importedElements) => {
+              setBoardTitle(title);
+              commitElements(importedElements, importedElements, true, `Loaded ${title}`);
+              showToast(`Loaded "${title}"`);
+            }}
+            onAppendElements={(spawned) => {
+              commitElements(
+                [...elementsRef.current, ...spawned],
+                spawned,
+                false,
+                'Imported items'
+              );
+              setSelectedIds(spawned.filter((s) => s.type !== 'connector').map((s) => s.id));
+            }}
+            onNotify={showToast}
+          />
+        )}
+
+        {workspaceOpen && (
+          <WorkspaceDrawer
+            open={workspaceOpen}
+            darkMode={effectiveDark}
+            activeBoardId={activeBoardId}
+            folders={workspaceFolders}
+            boards={workspaceBoards}
+            currentElements={elements}
+            authorName={profile.name}
+            onClose={() => setWorkspaceOpen(false)}
+            onSelectBoard={(board) => {
+              persistCurrentBoardNow(false);
+              const loaded = loadBoardElementsFromWorkspace(board.id) ?? buildStarterElements();
+              setActiveBoardId(board.id);
+              setBoardTitle(board.title);
+              setRoomUrlOnly(board.roomId);
+              setSelectedIds([]);
+              setIsPresenting(false);
+              setHistory([]);
+              setRedoStack([]);
+              setBranches([]);
+              setActiveBranchId('main');
+              setMainHeadElements(loaded);
+              const initKf = recordKeyframe([], loaded, `Opened ${board.title}`);
+              setKeyframes(initKf);
+              setActiveFrameIndex(0);
+              setElements(loaded);
+              setWorkspaceOpen(false);
+              showToast(`Switched to "${board.title}"`);
+            }}
+            onCreateBoard={(title, folderId, blank) =>
+              handleCreateBlankBoard(title, folderId, Boolean(blank))
+            }
+            onCreateFolder={(name, color) => {
+              createWorkspaceFolder(name, color);
+              const idx = loadWorkspaceIndex();
+              setWorkspaceFolders(idx.folders);
+              setWorkspaceBoards(idx.boards);
+              showToast(`Created folder "${name}"`);
+            }}
+            onDeleteBoard={(boardId) => {
+              deleteWorkspaceBoard(boardId);
+              const idx = loadWorkspaceIndex();
+              setWorkspaceFolders(idx.folders);
+              setWorkspaceBoards(idx.boards);
+              if (boardId === activeBoardId) {
+                setSelectedIds([]);
+                setIsPresenting(false);
+                const nextBoard = idx.boards[0];
+                if (nextBoard) {
+                  const loaded =
+                    loadBoardElementsFromWorkspace(nextBoard.id) ?? buildStarterElements();
+                  setActiveBoardId(nextBoard.id);
+                  setBoardTitle(nextBoard.title);
+                  setRoomUrlOnly(nextBoard.roomId);
+                  setHistory([]);
+                  setRedoStack([]);
+                  setBranches([]);
+                  setActiveBranchId('main');
+                  setMainHeadElements(loaded);
+                  setKeyframes(recordKeyframe([], loaded, `Opened ${nextBoard.title}`));
+                  setActiveFrameIndex(0);
+                  setElements(loaded);
+                } else {
+                  const freshRoom = `studio-${Math.random().toString(36).slice(2, 6)}`;
+                  const freshId = `brd-${freshRoom}`;
+                  const starter = buildStarterElements();
+                  setActiveBoardId(freshId);
+                  setBoardTitle('Product Studio Sprint');
+                  setRoomUrlOnly(freshRoom);
+                  setHistory([]);
+                  setRedoStack([]);
+                  setBranches([]);
+                  setActiveBranchId('main');
+                  setMainHeadElements(starter);
+                  setKeyframes(recordKeyframe([], starter, 'Reset workspace board'));
+                  setActiveFrameIndex(0);
+                  setElements(starter);
+                }
+              }
+              showToast('Removed board from workspace');
+            }}
+            onSaveSnapshot={(label) => {
+              saveBoardToWorkspace(
+                { id: activeBoardId, roomId, title: boardTitle },
+                elementsRef.current
+              );
+              createNamedSnapshot(activeBoardId, label, profile.name, elementsRef.current);
+              const idx = loadWorkspaceIndex();
+              setWorkspaceFolders(idx.folders);
+              setWorkspaceBoards(idx.boards);
+              showToast(`Saved snapshot "${label}"`);
+            }}
+            onRestoreSnapshot={(snap: BoardSnapshot) => {
+              const cloned = structuredClone(snap.elements);
+              commitElements(cloned, cloned, true, `Restored snapshot: ${snap.label}`);
+              setWorkspaceOpen(false);
+              showToast(`Restored snapshot "${snap.label}"`);
+            }}
+          />
+        )}
+
+        {prototypeModalOpen && (
+          <PrototypePlayerModal
+            open={prototypeModalOpen}
+            darkMode={effectiveDark}
+            boardTitle={boardTitle}
+            elements={elements}
+            onClose={() => setPrototypeModalOpen(false)}
+          />
+        )}
+
+        {shareModalOpen && (
+          <ShareModal
+            open={shareModalOpen}
+            onClose={() => setShareModalOpen(false)}
+            roomId={roomId}
+            onSwitchRoom={handleSwitchRoom}
+            connectionStatus={connectionStatus}
+            profile={profile}
+            peers={peersList}
+            simulatePeer={simulatePeer}
+            onToggleSimulatePeer={() => setSimulatePeer((s) => !s)}
+            darkMode={effectiveDark}
+            reducedMotion={settings.reducedMotion}
+          />
+        )}
+
+        {templatesModalOpen && (
+          <TemplatesModal
+            open={templatesModalOpen}
+            onClose={() => setTemplatesModalOpen(false)}
+            onApplyTemplate={handleApplyTemplate}
+            darkMode={effectiveDark}
+            reducedMotion={settings.reducedMotion}
+          />
+        )}
+
+        {customizeModalOpen && (
+          <CustomizationStudioModal
+            open={customizeModalOpen}
+            darkMode={effectiveDark}
+            onClose={() => setCustomizeModalOpen(false)}
+            config={customization}
+            onChangeConfig={setCustomization}
+            onSyncDarkMode={(dark) => setSettings((s) => ({ ...s, darkMode: dark }))}
+          />
+        )}
+
+        {commandPaletteOpen && (
+          <CommandPaletteModal
+            open={commandPaletteOpen}
+            darkMode={effectiveDark}
+            commands={commandPaletteItems}
+            onClose={() => setCommandPaletteOpen(false)}
+          />
+        )}
+
+        {shortcutsModalOpen && (
+          <ShortcutsAndStatsModal
+            open={shortcutsModalOpen}
+            darkMode={effectiveDark}
+            elements={elements}
+            onClose={() => setShortcutsModalOpen(false)}
+          />
+        )}
+
+        {notesOpen && (
+          <PersonalNotesDrawer
+            open={notesOpen}
+            darkMode={effectiveDark}
+            focusDurationSec={focusDurationSec}
+            focusRemainingSec={focusRemainingSec}
+            focusRunning={focusRunning}
+            onSelectFocusPreset={(sec) => {
+              setFocusRunning(false);
+              setFocusDurationSec(sec);
+              setFocusRemainingSec(sec);
+            }}
+            onToggleFocusRunning={() => {
+              if (!focusRunning && focusRemainingSec <= 0) {
+                setFocusRemainingSec(focusDurationSec);
+              }
+              setFocusRunning((r) => !r);
+            }}
+            onResetFocusTimer={() => {
+              setFocusRunning(false);
+              setFocusRemainingSec(focusDurationSec);
+            }}
+            onDropNoteToCanvas={handleDropNoteToCanvas}
+            onNewBlankBoard={() => {
+              handleCreateBlankBoard(`Solo Board ${workspaceBoards.length + 1}`, null, true);
+              setNotesOpen(false);
+            }}
+            onClose={() => setNotesOpen(false)}
+          />
+        )}
+      </Suspense>
+
+      {/* Pillar 2: Time-Travel Replay Scrubber & Visual Canvas Branching */}
+      <TimelineScrubberBar
+        open={timelineOpen}
+        darkMode={effectiveDark}
+        keyframes={keyframes}
+        activeFrameIndex={activeFrameIndex}
+        branches={branches}
+        activeBranchId={activeBranchId}
+        mainHeadElements={mainHeadElements}
+        onScrubFrame={(idx) => {
+          setActiveFrameIndex(idx);
+          const kf = keyframes[idx];
+          if (kf) {
+            const cloned = structuredClone(kf.elements);
+            setElements(cloned);
+            setSelectedIds([]);
+            mpRef.current?.sendElementsBatch(cloned, true);
           }
         }}
-        onChangeActiveProvider={setActiveProviderId}
-        onUpdateProviderConfig={handleUpdateProviderConfig}
-        onOpenAIKeyVault={() => setAiModalOpen(true)}
-        onSpawnElements={(spawned) => {
-          commitElements([...elementsRef.current, ...spawned], spawned);
-          setSelectedIds(
-            spawned.filter((s) => s.type !== 'connector').map((s) => s.id)
-          );
-          showToast('AI Visual Co-Creator added custom visuals to canvas');
+        onSelectBranch={(branchId) => {
+          setActiveBranchId(branchId);
+          if (branchId === 'main') {
+            const head = structuredClone(mainHeadElements);
+            setElements(head);
+            mpRef.current?.sendElementsBatch(head, true);
+            showToast('Switched to main canvas branch');
+          } else {
+            const found = branches.find((b) => b.id === branchId);
+            if (found) {
+              const head = structuredClone(found.headElements);
+              setElements(head);
+              mpRef.current?.sendElementsBatch(head, true);
+              showToast(`Switched to branch "${found.name}"`);
+            }
+          }
         }}
-        onUpdateElements={(updatedList) => {
-          const byId = new Map(updatedList.map((u) => [u.id, u]));
-          const next = elementsRef.current.map((el) => byId.get(el.id) || el);
-          commitElements(next, updatedList);
-          showToast(`Updated ${updatedList.length} canvas items`);
+        onForkFromCurrent={(branchName) => {
+          const baseKf =
+            keyframes[activeFrameIndex] ||
+            recordKeyframe([], elementsRef.current, 'Fork base')[0];
+          const forked = forkCanvasBranch(branchName, activeBranchId, baseKf);
+          setBranches((prev) => [...prev, forked]);
+          setActiveBranchId(forked.id);
+          setElements(structuredClone(forked.headElements));
+          showToast(`Forked visual branch "${forked.name}"`);
         }}
-        onSpawnSuggestedStickies={(notes) =>
-          handleSpawnStickyCluster(notes, undefined, undefined, '#fde047')
-        }
-        getViewportCenterWorld={getViewportCenterWorld}
-        authorName={profile.name}
-        darkMode={settings.darkMode}
-        glassmorphism={settings.glassmorphism}
-        reducedMotion={settings.reducedMotion}
-      />
-
-      {/* Drawers & Modals */}
-      <WidgetsDrawer
-        open={widgetsOpen}
-        onClose={() => setWidgetsOpen(false)}
-        onSpawnWidget={handleSpawnWidget}
-        darkMode={settings.darkMode}
-        reducedMotion={settings.reducedMotion}
-      />
-
-      <SettingsDrawer
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        settings={settings}
-        onToggleSetting={(key: FeatureSettingKey) =>
-          setSettings((prev) => ({ ...prev, [key]: !prev[key] }))
-        }
-        onApplyPreset={(preset) => setSettings(preset)}
-      />
-
-      <AIProvidersModal
-        open={aiModalOpen}
-        onClose={() => setAiModalOpen(false)}
-        vault={aiVault}
-        activeProviderId={activeProviderId}
-        onSelectActiveProvider={setActiveProviderId}
-        onUpdateProviderConfig={handleUpdateProviderConfig}
-        authSession={authSession}
-        onChangeAuthSession={handleChangeAuthSession}
-        defaultUserName={profile.name}
-        onSpawnAIStickies={(notes) =>
-          handleSpawnStickyCluster(notes, undefined, undefined, '#c4b5fd')
-        }
-        darkMode={settings.darkMode}
-        reducedMotion={settings.reducedMotion}
-      />
-
-      <ExportModal
-        open={exportModalOpen}
-        onClose={() => setExportModalOpen(false)}
-        boardTitle={boardTitle}
-        elements={elements}
-        darkMode={settings.darkMode}
-        reducedMotion={settings.reducedMotion}
-        onImportAtelierBoard={(title, importedElements) => {
-          setBoardTitle(title);
-          commitElements(importedElements, importedElements, true);
-          showToast(`Loaded "${title}"`);
+        onMergeActiveBranchIntoMain={() => {
+          const activeBranch = branches.find((b) => b.id === activeBranchId);
+          if (!activeBranch) return;
+          const merged = mergeCanvasBranch(mainHeadElements, activeBranch.headElements);
+          setMainHeadElements(merged);
+          setActiveBranchId('main');
+          commitElements(merged, merged, true, `Merged branch ${activeBranch.name}`);
+          showToast(`Merged "${activeBranch.name}" into main!`);
         }}
-        onNotify={showToast}
-      />
-
-      <ShareModal
-        open={shareModalOpen}
-        onClose={() => setShareModalOpen(false)}
-        roomId={roomId}
-        onSwitchRoom={handleSwitchRoom}
-        connectionStatus={connectionStatus}
-        profile={profile}
-        peers={peersList}
-        simulatePeer={simulatePeer}
-        onToggleSimulatePeer={() => setSimulatePeer((s) => !s)}
-        darkMode={settings.darkMode}
-        reducedMotion={settings.reducedMotion}
-      />
-
-      <TemplatesModal
-        open={templatesModalOpen}
-        onClose={() => setTemplatesModalOpen(false)}
-        onApplyTemplate={handleApplyTemplate}
-        darkMode={settings.darkMode}
-        reducedMotion={settings.reducedMotion}
+        onClose={() => setTimelineOpen(false)}
       />
     </main>
   );

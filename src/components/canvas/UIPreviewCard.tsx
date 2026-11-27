@@ -5,9 +5,16 @@ import type { UIPreviewElement } from '../../types/whiteboard';
 interface UIPreviewCardProps {
   element: UIPreviewElement;
   darkMode: boolean;
+  onTriggerPrimaryCta?: () => void;
+  onTriggerSecondaryCta?: () => void;
 }
 
-export const UIPreviewCard: React.FC<UIPreviewCardProps> = ({ element, darkMode }) => {
+export const UIPreviewCard: React.FC<UIPreviewCardProps> = ({
+  element,
+  darkMode,
+  onTriggerPrimaryCta,
+  onTriggerSecondaryCta,
+}) => {
   const [mode, setMode] = useState<'preview' | 'code'>('preview');
   const [ctaClicked, setCtaClicked] = useState(false);
   const [annualBilling, setAnnualBilling] = useState(true);
@@ -121,6 +128,7 @@ export const UIPreviewCard: React.FC<UIPreviewCardProps> = ({ element, darkMode 
               onClick={() => {
                 setCtaClicked(true);
                 setTimeout(() => setCtaClicked(false), 1600);
+                onTriggerPrimaryCta?.();
               }}
               className={`flex-1 py-2 px-3 rounded-xl text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm transition active:scale-[0.98] ${
                 ctaClicked
@@ -140,7 +148,13 @@ export const UIPreviewCard: React.FC<UIPreviewCardProps> = ({ element, darkMode 
             </button>
             <button
               type="button"
-              onClick={() => setMode('code')}
+              onClick={() => {
+                if (onTriggerSecondaryCta) {
+                  onTriggerSecondaryCta();
+                } else {
+                  setMode('code');
+                }
+              }}
               className={`px-2.5 py-2 rounded-xl border text-[11px] font-medium transition ${
                 darkMode
                   ? 'border-zinc-700 hover:bg-zinc-800 text-zinc-300'

@@ -14,7 +14,16 @@ export type ToolType =
   | 'diamond'
   | 'triangle'
   | 'arrow'
-  | 'text';
+  | 'text'
+  | 'agent'
+  | 'swimlane'
+  | 'comment'
+  | 'laser'
+  | 'mindmap'
+  | 'code'
+  | 'embed'
+  | 'stamp'
+  | 'eyedropper';
 
 export type ShapeKind =
   | 'rect'
@@ -37,7 +46,13 @@ export type WidgetKind =
   | 'aspect-ratio'
   | 'easing-preview'
   | 'microcopy-gen'
-  | 'ai-codesigner';
+  | 'ai-codesigner'
+  | 'device-artboards'
+  | 'design-critique'
+  | 'lesson-flashcard'
+  | 'lesson-objectives'
+  | 'meeting-agenda'
+  | 'action-items';
 
 export interface Point {
   x: number;
@@ -54,6 +69,12 @@ export interface BaseElement {
   color: string;
   zIndex: number;
   rotation?: number;
+  groupId?: string;
+  locked?: boolean;
+  opacity?: number;
+  borderStyle?: 'solid' | 'dashed' | 'dotted';
+  cornerRadius?: number;
+  shadowPreset?: 'none' | 'soft' | 'elevated' | 'glow';
   createdBy?: string;
   updatedAt: number;
 }
@@ -81,6 +102,10 @@ export interface ShapeElement extends BaseElement {
   filled?: boolean;
 }
 
+export type ConnectorRouting = 'curved' | 'elbow' | 'straight';
+export type ConnectorStartCap = 'none' | 'dot' | 'arrow';
+export type ConnectorEndCap = 'arrow' | 'diamond' | 'dot' | 'none';
+
 export interface ConnectorElement extends BaseElement {
   type: 'connector';
   fromId: string;
@@ -91,6 +116,10 @@ export interface ConnectorElement extends BaseElement {
   strokeWidth?: number;
   dashed?: boolean;
   animatedFlow?: boolean;
+  routing?: ConnectorRouting;
+  startCap?: ConnectorStartCap;
+  endCap?: ConnectorEndCap;
+  hotspotTrigger?: 'click' | 'primary-cta' | 'secondary-cta';
 }
 
 export interface ImageElement extends BaseElement {
@@ -131,6 +160,88 @@ export interface WidgetElement extends BaseElement {
   data: Record<string, any>;
 }
 
+export interface AgentNodeElement extends BaseElement {
+  type: 'agent-node';
+  roleTitle: string;
+  providerId: AIProviderId;
+  model: string;
+  systemInstruction: string;
+  promptTemplate: string;
+  outputMode: 'markdown' | 'visual' | 'stickies' | 'ui-card';
+  status: 'idle' | 'running' | 'done' | 'error';
+  lastOutput?: string;
+  errorMessage?: string;
+}
+
+export interface SwimlaneElement extends BaseElement {
+  type: 'swimlane';
+  kind: 'kanban' | 'table';
+  title: string;
+  columns: string[];
+  rows?: string[][];
+}
+
+export interface CommentReply {
+  id: string;
+  author: string;
+  color: string;
+  text: string;
+  mentions: string[];
+  audioDataUrl?: string;
+  createdAt: number;
+}
+
+export interface CommentPinElement extends BaseElement {
+  type: 'comment-pin';
+  targetElementId?: string;
+  resolved: boolean;
+  reactions: Record<string, number>;
+  thread: CommentReply[];
+}
+
+export type CodeLanguage = 'typescript' | 'python' | 'html' | 'sql' | 'json' | 'mermaid';
+
+export type StampKind =
+  | 'approved'
+  | 'priority-p0'
+  | 'question'
+  | 'idea'
+  | 'ship-it'
+  | 'blocked'
+  | 'perfect-100'
+  | 'star'
+  | 'fire'
+  | 'heart';
+
+export interface MindMapNodeElement extends BaseElement {
+  type: 'mindmap';
+  text: string;
+  level: 0 | 1 | 2;
+  collapsed?: boolean;
+}
+
+export interface CodeBlockElement extends BaseElement {
+  type: 'code-block';
+  title: string;
+  language: CodeLanguage;
+  code: string;
+  theme?: 'dark' | 'light';
+}
+
+export interface EmbedCardElement extends BaseElement {
+  type: 'embed-card';
+  url: string;
+  title: string;
+  notes?: string;
+  showIframe?: boolean;
+}
+
+export interface StampElement extends BaseElement {
+  type: 'stamp';
+  stampKind: StampKind;
+  label?: string;
+}
+
 export type CanvasElement =
   | PenElement
   | StickyElement
@@ -139,7 +250,14 @@ export type CanvasElement =
   | ImageElement
   | FrameElement
   | UIPreviewElement
-  | WidgetElement;
+  | WidgetElement
+  | AgentNodeElement
+  | SwimlaneElement
+  | CommentPinElement
+  | MindMapNodeElement
+  | CodeBlockElement
+  | EmbedCardElement
+  | StampElement;
 
 export interface Viewport {
   x: number;
@@ -287,4 +405,107 @@ export interface AIMessage {
   actionSummary?: string;
   suggestedNotes?: string[];
   timestamp: number;
+}
+
+export interface WorkspaceFolder {
+  id: string;
+  name: string;
+  color: string;
+  createdAt: number;
+}
+
+export interface BoardSnapshot {
+  id: string;
+  label: string;
+  createdAt: number;
+  author: string;
+  elements: CanvasElement[];
+}
+
+export interface WorkspaceBoardMeta {
+  id: string;
+  roomId: string;
+  title: string;
+  folderId: string | null;
+  updatedAt: number;
+  elementCount: number;
+  accentColor: string;
+  previewSvg?: string;
+  snapshots: BoardSnapshot[];
+}
+
+export interface TimelineKeyframe {
+  id: string;
+  label: string;
+  timestamp: number;
+  elements: CanvasElement[];
+}
+
+export interface CanvasBranch {
+  id: string;
+  name: string;
+  parentBranchId: string | null;
+  baseKeyframeId: string;
+  createdAt: number;
+  headElements: CanvasElement[];
+}
+
+export interface BranchDiffSummary {
+  addedIds: string[];
+  modifiedIds: string[];
+  removedIds: string[];
+}
+
+export type StudioThemeId =
+  | 'alabaster'
+  | 'obsidian'
+  | 'blueprint'
+  | 'parchment'
+  | 'sage'
+  | 'midnight'
+  | 'nordic'
+  | 'champagne';
+
+export type CanvasGridPattern = 'dots' | 'graph' | 'isometric' | 'ruled' | 'blank';
+export type DockPosition = 'bottom' | 'left';
+export type DockDensity = 'comfortable' | 'compact';
+
+export interface CameraBookmark {
+  id: string;
+  name: string;
+  viewport: Viewport;
+  createdAt: number;
+}
+
+export interface CustomColorPalette {
+  id: string;
+  name: string;
+  colors: string[];
+}
+
+export interface CopiedElementStyle {
+  color: string;
+  strokeWidth?: number;
+  filled?: boolean;
+  opacity?: number;
+  borderStyle?: 'solid' | 'dashed' | 'dotted';
+  cornerRadius?: number;
+  shadowPreset?: 'none' | 'soft' | 'elevated' | 'glow';
+  routing?: ConnectorRouting;
+}
+
+export interface StudioCustomizationConfig {
+  themeId: StudioThemeId;
+  accentColor: string;
+  gridPattern: CanvasGridPattern;
+  gridSpacing: 16 | 24 | 32 | 48;
+  gridOpacity: number;
+  showRulers: boolean;
+  dockPosition: DockPosition;
+  dockDensity: DockDensity;
+  pinnedTools: ToolType[];
+  zenMode: boolean;
+  soloMode: boolean;
+  customPalettes: CustomColorPalette[];
+  bookmarks: CameraBookmark[];
 }

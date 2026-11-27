@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, X } from 'lucide-react';
-import { DESIGNER_WIDGETS } from '../../data/widgetsRegistry';
+import { DESIGNER_WIDGETS, type WidgetCategory } from '../../data/widgetsRegistry';
 import type { WidgetKind } from '../../types/whiteboard';
 
 interface WidgetsDrawerProps {
@@ -12,6 +12,13 @@ interface WidgetsDrawerProps {
   reducedMotion: boolean;
 }
 
+const CATEGORY_TABS: { id: 'all' | WidgetCategory; label: string }[] = [
+  { id: 'all', label: 'All (16)' },
+  { id: 'design', label: 'Design' },
+  { id: 'lesson', label: 'Lessons' },
+  { id: 'meeting', label: 'Meetings' },
+];
+
 export const WidgetsDrawer: React.FC<WidgetsDrawerProps> = ({
   open,
   onClose,
@@ -19,6 +26,12 @@ export const WidgetsDrawer: React.FC<WidgetsDrawerProps> = ({
   darkMode,
   reducedMotion,
 }) => {
+  const [category, setCategory] = useState<'all' | WidgetCategory>('all');
+  const visibleWidgets =
+    category === 'all'
+      ? DESIGNER_WIDGETS
+      : DESIGNER_WIDGETS.filter((w) => w.category === category);
+
   return (
     <AnimatePresence>
       {open && (
@@ -27,19 +40,19 @@ export const WidgetsDrawer: React.FC<WidgetsDrawerProps> = ({
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.97 }}
           transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-          className={`fixed bottom-24 left-1/2 -translate-x-1/2 z-50 w-[min(94vw,760px)] rounded-3xl border p-5 backdrop-blur-2xl ${
+          className={`fixed bottom-24 left-1/2 -translate-x-1/2 z-50 w-[min(94vw,780px)] rounded-3xl border p-5 backdrop-blur-2xl ${
             darkMode
               ? 'bg-zinc-900/95 border-zinc-700/90 text-zinc-100 shadow-[0_24px_70px_rgba(0,0,0,0.65)]'
               : 'bg-white/95 border-zinc-200 text-zinc-900 shadow-[0_24px_70px_rgba(15,23,42,0.16)]'
           }`}
         >
-          <div className="flex items-center justify-between mb-3.5">
+          <div className="flex items-center justify-between mb-3">
             <div>
               <h2 className="text-sm font-semibold tracking-tight">
-                10 Studio Designer Widgets
+                Studio Widgets — Design, Lessons & Meetings
               </h2>
               <p className="text-xs text-zinc-500">
-                Drop live, interactive craft utilities straight onto the collaborative canvas
+                Drop live, interactive craft, teaching, and facilitation tools straight onto the canvas
               </p>
             </div>
             <button
@@ -51,8 +64,27 @@ export const WidgetsDrawer: React.FC<WidgetsDrawerProps> = ({
             </button>
           </div>
 
+          <div className="flex items-center gap-1.5 mb-3">
+            {CATEGORY_TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setCategory(t.id)}
+                className={`px-3 py-1 rounded-xl text-xs font-semibold transition ${
+                  category === t.id
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : darkMode
+                    ? 'bg-zinc-800/80 text-zinc-300 hover:bg-zinc-700'
+                    : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[52vh] overflow-y-auto pr-1">
-            {DESIGNER_WIDGETS.map((w, idx) => (
+            {visibleWidgets.map((w, idx) => (
               <button
                 key={w.kind}
                 type="button"

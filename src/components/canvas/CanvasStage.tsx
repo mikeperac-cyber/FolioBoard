@@ -1,7 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { AppWindow, GitBranch, Lock, Plus, Unlock } from 'lucide-react';
+import {
+  AppWindow,
+  GitBranch,
+  Lock,
+  MousePointerClick,
+  Plus,
+  RotateCw,
+  ScanSearch,
+  Unlock,
+} from 'lucide-react';
 import type {
+  AgentNodeElement,
   AIAuthSession,
   AIProviderId,
   AIProvidersVault,
@@ -9,15 +19,23 @@ import type {
   AnchorSide,
   AlignmentGuide,
   CanvasElement,
+  CodeBlockElement,
+  CommentPinElement,
   ConnectorElement,
+  EmbedCardElement,
   FeatureSettings,
   FrameElement,
+  MindMapNodeElement,
   PenElement,
   Point,
   RemotePeer,
   ShapeElement,
   ShapeKind,
+  StampElement,
+  StampKind,
   StickyElement,
+  StudioCustomizationConfig,
+  SwimlaneElement,
   ToolType,
   UserProfile,
   Viewport,
@@ -35,13 +53,30 @@ import {
   getPortNormal,
   hasVariableStylusPressure,
   isConnectableElement,
+  isConnectorInViewport,
   isElementInViewport,
   pointsToSmoothSvgPath,
   simplifyPoints,
+  snapRotationAngle,
   snapValue,
 } from '../../utils/geometry';
 import { DesignerWidgetCard } from '../widgets/DesignerWidgetCard';
 import { UIPreviewCard } from './UIPreviewCard';
+import { AgentNodeCard } from './AgentNodeCard';
+import { SwimlaneCard } from './SwimlaneCard';
+import { CommentPinMarker } from './CommentPinMarker';
+import { MindMapNodeCard } from './MindMapNodeCard';
+import { CodeBlockCard } from './CodeBlockCard';
+import { EmbedCard } from './EmbedCard';
+import { StampBadgeCard } from './StampBadgeCard';
+import { CanvasRulers } from './CanvasRulers';
+import { createCommentPin } from '../../services/commentThreads';
+import { reflowCardsIntoSwimlane, swimlaneToCsv } from '../../services/autoLayoutEngine';
+import { triggerBrowserDownload } from '../../utils/exportBoard';
+import { expandSelectionWithGroups } from '../../services/layoutOperations';
+import { createMindMapChild, tidyMindMapTree } from '../../services/mindMapEngine';
+import { STUDIO_THEMES, getShadowPresetCss } from '../../services/studioCustomization';
+import { getStampDefinition } from '../../services/embedAndCodeEngine';
 
 type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 
@@ -53,11 +88,13 @@ interface CanvasStageProps {
   onSelectTool: (tool: ToolType) => void;
   activeColor: string;
   onSelectColor: (hex: string) => void;
+  activeStampKind: StampKind;
   strokeWidth: number;
   shapeFilled: boolean;
   viewport: Viewport;
   onViewportChange: (next: Viewport) => void;
   settings: FeatureSettings;
+  customization: StudioCustomizationConfig;
   profile: UserProfile;
   peers: RemotePeer[];
   cursorChatText: string;
@@ -65,11 +102,19 @@ interface CanvasStageProps {
   onChangeCursorChat: (txt: string) => void;
   onCloseCursorChat: () => void;
   onPointerWorldMove: (worldX: number, worldY: number) => void;
-  onCommitElements: (nextElements: CanvasElement[], syncUpserts?: CanvasElement[]) => void;
+  onCommitElements: (
+    nextElements: CanvasElement[],
+    syncUpserts?: CanvasElement[],
+    previousSnapshot?: CanvasElement[]
+  ) => void;
   onLiveMutateElements: (nextElements: CanvasElement[], syncUpsert?: CanvasElement) => void;
   onDeleteIds: (ids: string[]) => void;
+  onSampleStyle: (el: CanvasElement) => void;
+  onOpenContextMenu: (screenX: number, screenY: number, elementId?: string) => void;
   onAIBranchElement: (elementId: string) => void;
   onAISketchToUIElement: (elementId: string) => void;
+  onDecompileImage: (imageId: string) => void;
+  onRunAgentChain: (agentNodeId: string) => void;
   onDropFiles: (files: FileList | File[], worldPt: { x: number; y: number }) => void;
   onNotify: (msg: string) => void;
   activeProviderId: AIProviderId;
@@ -93,7 +138,7 @@ const SHAPE_KINDS: ShapeKind[] = [
   'text',
 ];
 
-export const CanvasStage: React.FC<CanvasStageProps> = ({
+export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
   elements,
   selectedIds,
   onSelectIds,
@@ -101,11 +146,13 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   onSelectTool,
   activeColor,
   onSelectColor,
+  activeStampKind,
   strokeWidth,
   shapeFilled,
   viewport,
   onViewportChange,
   settings,
+  customization,
   profile,
   peers,
   cursorChatText,
@@ -116,8 +163,12 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   onCommitElements,
   onLiveMutateElements,
   onDeleteIds,
+  onSampleStyle,
+  onOpenContextMenu,
   onAIBranchElement,
   onAISketchToUIElement,
+  onDecompileImage,
+  onRunAgentChain,
   onDropFiles,
   onNotify,
   activeProviderId,
@@ -131,10 +182,25 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   onRenderedCountChange,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const worldStageRef = useRef<HTMLDivElement | null>(null);
+  const liveStrokePathRef = useRef<SVGPathElement | null>(null);
+  const ownCursorRef = useRef<HTMLDivElement | null>(null);
+  const hairlineXRef = useRef<HTMLDivElement | null>(null);
+  const hairlineYRef = useRef<HTMLDivElement | null>(null);
+  const viewportRef = useRef(viewport);
+  viewportRef.current = viewport;
+  const elementsRef = useRef(elements);
+  elementsRef.current = elements;
+  const editStartElementsRef = useRef<CanvasElement[] | null>(null);
+  const wheelZoomWithoutCtrlRef = useRef(settings.wheelZoomWithoutCtrl);
+  wheelZoomWithoutCtrlRef.current = settings.wheelZoomWithoutCtrl;
+  const onViewportChangeRef = useRef(onViewportChange);
+  onViewportChangeRef.current = onViewportChange;
+  const pendingMoveRafRef = useRef<number | null>(null);
+  const pendingPanRafRef = useRef<number | null>(null);
+  const pendingPanVpRef = useRef<Viewport | null>(null);
   const [spacePressed, setSpacePressed] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [hoveredId, setHoveredId] = useState<string | null>(null);
-  const [ownScreenPos, setOwnScreenPos] = useState<{ x: number; y: number } | null>(null);
   const [guides, setGuides] = useState<AlignmentGuide[]>([]);
   const [marquee, setMarquee] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(
     null
@@ -144,6 +210,21 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     w: number;
     h: number;
   } | null>(null);
+  const [activeRotateBadge, setActiveRotateBadge] = useState<{
+    id: string;
+    deg: number;
+  } | null>(null);
+  const [laserPoints, setLaserPoints] = useState<{ x: number; y: number; t: number }[]>([]);
+
+  const activeThemeRaw = STUDIO_THEMES[customization.themeId] || STUDIO_THEMES.alabaster;
+  const activeTheme = settings.darkMode
+    ? activeThemeRaw.isDark
+      ? activeThemeRaw
+      : STUDIO_THEMES.obsidian
+    : !activeThemeRaw.isDark
+    ? activeThemeRaw
+    : STUDIO_THEMES.alabaster;
+  const effectiveDark = settings.darkMode;
 
   // Live magnetic wire draft while dragging from a sticky/shape port
   const [wireDraft, setWireDraft] = useState<{
@@ -157,20 +238,31 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const gestureRef = useRef<
     | null
     | { kind: 'pan'; startClientX: number; startClientY: number; origX: number; origY: number }
-    | { kind: 'pen'; id: string; isHighlighter: boolean; points: Point[] }
+    | {
+        kind: 'pen';
+        id: string;
+        color: string;
+        strokeWidth: number;
+        isHighlighter: boolean;
+        points: Point[];
+      }
     | {
         kind: 'create-box';
         id: string;
         tool: ShapeKind | 'sticky' | 'frame';
         startX: number;
         startY: number;
+        prevElements: CanvasElement[];
       }
     | {
         kind: 'drag-selection';
         startWorldX: number;
         startWorldY: number;
         initialSnapshots: Map<string, CanvasElement>;
+        prevElements: CanvasElement[];
         hasMoved: boolean;
+        pointerId: number;
+        captured?: boolean;
       }
     | {
         kind: 'resize';
@@ -181,6 +273,16 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         initialEl: CanvasElement;
       }
     | {
+        kind: 'rotate';
+        id: string;
+        cx: number;
+        cy: number;
+        prevElements: CanvasElement[];
+      }
+    | {
+        kind: 'laser';
+      }
+    | {
         kind: 'connect-wire';
         fromId: string;
         fromPort: AnchorSide;
@@ -188,23 +290,60 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         currentPt: Point;
       }
     | { kind: 'marquee'; startX: number; startY: number }
-    | { kind: 'erase' }
+    | { kind: 'erase'; erasedIds: Set<string> }
   >(null);
 
   useEffect(() => {
+    return () => {
+      if (pendingMoveRafRef.current !== null) cancelAnimationFrame(pendingMoveRafRef.current);
+      if (pendingPanRafRef.current !== null) cancelAnimationFrame(pendingPanRafRef.current);
+    };
+  }, []);
+
+  const [windowSize, setWindowSize] = useState<{ w: number; h: number }>(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth : 1440,
+    h: typeof window !== 'undefined' ? window.innerHeight : 900,
+  }));
+
+  useEffect(() => {
+    const onResize = () =>
+      setWindowSize({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  // Decay ephemeral laser pointer points automatically (~900ms)
+  const hasLaserPoints = laserPoints.length > 0;
+  useEffect(() => {
+    if (!hasLaserPoints) return;
+    const timer = window.setInterval(() => {
+      const cutoff = Date.now() - 900;
+      setLaserPoints((prev) => {
+        const next = prev.filter((p) => p.t >= cutoff);
+        return next.length === prev.length ? prev : next;
+      });
+    }, 60);
+    return () => window.clearInterval(timer);
+  }, [hasLaserPoints]);
+
+  useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
       if (e.code === 'Space') setSpacePressed(true);
     };
     const up = (e: KeyboardEvent) => {
       if (e.code === 'Space') setSpacePressed(false);
     };
+    const onBlur = () => setSpacePressed(false);
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
+    window.addEventListener('blur', onBlur);
     return () => {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', onBlur);
     };
   }, []);
 
@@ -227,50 +366,61 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     return m;
   }, [elements]);
 
-  const connectors = useMemo(
-    () => elements.filter((el): el is ConnectorElement => el.type === 'connector'),
-    [elements]
-  );
+  const connectors = useMemo(() => {
+    const all = elements.filter((el): el is ConnectorElement => el.type === 'connector');
+    if (!settings.viewportCulling) return all;
+    return all.filter((conn) => {
+      const f = elementsById.get(conn.fromId);
+      const t = elementsById.get(conn.toId);
+      return f && t ? isConnectorInViewport(conn, f, t, viewport, windowSize.w, windowSize.h) : false;
+    });
+  }, [elements, elementsById, viewport, settings.viewportCulling, windowSize]);
 
   const visibleNodeElements = useMemo(() => {
-    const w = typeof window !== 'undefined' ? window.innerWidth : 1440;
-    const h = typeof window !== 'undefined' ? window.innerHeight : 900;
     const nonConnectors = elements.filter((el) => el.type !== 'connector');
     const list = settings.viewportCulling
-      ? nonConnectors.filter((el) => isElementInViewport(el, viewport, w, h))
+      ? nonConnectors.filter((el) => isElementInViewport(el, viewport, windowSize.w, windowSize.h))
       : nonConnectors;
     return [...list].sort((a, b) => a.zIndex - b.zIndex);
-  }, [elements, viewport, settings.viewportCulling]);
+  }, [elements, viewport, settings.viewportCulling, windowSize]);
 
   useEffect(() => {
+    if (!settings.fpsOverlay) return;
     onRenderedCountChange(visibleNodeElements.length + connectors.length);
-  }, [visibleNodeElements.length, connectors.length, onRenderedCountChange]);
+  }, [settings.fpsOverlay, visibleNodeElements.length, connectors.length, onRenderedCountChange]);
 
   const maxZ = useMemo(
     () => elements.reduce((m, e) => Math.max(m, e.zIndex), 0),
     [elements]
   );
 
-  const handleWheel = (e: React.WheelEvent) => {
-    e.preventDefault();
-    const shouldZoom = settings.wheelZoomWithoutCtrl || e.ctrlKey || e.metaKey;
-    if (shouldZoom) {
-      const rect = containerRef.current?.getBoundingClientRect();
-      const cx = e.clientX - (rect?.left || 0);
-      const cy = e.clientY - (rect?.top || 0);
-      const factor = e.deltaY < 0 ? 1.09 : 0.91;
-      const nextZoom = Math.min(3.5, Math.max(0.18, viewport.zoom * factor));
-      const nextX = cx - ((cx - viewport.x) / viewport.zoom) * nextZoom;
-      const nextY = cy - ((cy - viewport.y) / viewport.zoom) * nextZoom;
-      onViewportChange({ x: nextX, y: nextY, zoom: nextZoom });
-    } else {
-      onViewportChange({
-        ...viewport,
-        x: viewport.x - e.deltaX,
-        y: viewport.y - e.deltaY,
-      });
-    }
-  };
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const vp = viewportRef.current;
+      const shouldZoom = wheelZoomWithoutCtrlRef.current || e.ctrlKey || e.metaKey;
+      if (shouldZoom) {
+        const rect = el.getBoundingClientRect();
+        const cx = e.clientX - rect.left;
+        const cy = e.clientY - rect.top;
+        const factor = e.deltaY < 0 ? 1.09 : 0.91;
+        const nextZoom = Math.min(3.5, Math.max(0.18, vp.zoom * factor));
+        const nextX = cx - ((cx - vp.x) / vp.zoom) * nextZoom;
+        const nextY = cy - ((cy - vp.y) / vp.zoom) * nextZoom;
+        onViewportChangeRef.current({ x: nextX, y: nextY, zoom: nextZoom });
+      } else {
+        onViewportChangeRef.current({
+          ...vp,
+          x: vp.x - e.deltaX,
+          y: vp.y - e.deltaY,
+        });
+      }
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
 
   // Start dragging a magnetic connection wire from a port
   const startPortWire = (
@@ -278,6 +428,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     el: CanvasElement,
     port: AnchorSide
   ) => {
+    if (e.button !== 0) return;
     e.stopPropagation();
     const startPt = getElementPortPoint(el, port);
     containerRef.current?.setPointerCapture(e.pointerId);
@@ -311,13 +462,198 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     }
 
     if (e.button !== 0) return;
-    setEditingId(null);
+    if (editingId) {
+      commitElementNow(editingId);
+      setEditingId(null);
+    }
 
     const world = screenToWorld(e.clientX, e.clientY);
 
     if (activeTool === 'eraser') {
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-      gestureRef.current = { kind: 'erase' };
+      gestureRef.current = { kind: 'erase', erasedIds: new Set() };
+      return;
+    }
+
+    if (activeTool === 'laser') {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      gestureRef.current = { kind: 'laser' };
+      setLaserPoints([{ x: world.x, y: world.y, t: Date.now() }]);
+      return;
+    }
+
+    if (activeTool === 'mindmap') {
+      const sx = snapValue(world.x - 105, settings.snapToGrid);
+      const sy = snapValue(world.y - 32, settings.snapToGrid);
+      const node: MindMapNodeElement = {
+        id: `mind-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        type: 'mindmap',
+        x: sx,
+        y: sy,
+        width: 210,
+        height: 64,
+        color: customization.accentColor || activeColor,
+        text: 'Central Topic',
+        level: 0,
+        zIndex: maxZ + 1,
+        updatedAt: Date.now(),
+      };
+      onCommitElements([...elements, node], [node]);
+      onSelectIds([node.id]);
+      setEditingId(node.id);
+      if (settings.autoToolReset) onSelectTool('select');
+      onNotify('Added Mind-Map Hub — press Tab to branch children!');
+      return;
+    }
+
+    if (activeTool === 'code') {
+      const sx = snapValue(world.x - 170, settings.snapToGrid);
+      const sy = snapValue(world.y - 110, settings.snapToGrid);
+      const block: CodeBlockElement = {
+        id: `code-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        type: 'code-block',
+        x: sx,
+        y: sy,
+        width: 340,
+        height: 220,
+        color: customization.accentColor || activeColor,
+        title: 'Component.tsx',
+        language: 'typescript',
+        code: `export function HeroBanner() {\n  return <section className="p-6 rounded-2xl">Atelier</section>;\n}`,
+        theme: 'dark',
+        zIndex: maxZ + 1,
+        updatedAt: Date.now(),
+      };
+      onCommitElements([...elements, block], [block]);
+      onSelectIds([block.id]);
+      if (settings.autoToolReset) onSelectTool('select');
+      onNotify('Added Syntax Code Block — double-click to edit');
+      return;
+    }
+
+    if (activeTool === 'embed') {
+      const sx = snapValue(world.x - 150, settings.snapToGrid);
+      const sy = snapValue(world.y - 100, settings.snapToGrid);
+      const embed: EmbedCardElement = {
+        id: `embed-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        type: 'embed-card',
+        x: sx,
+        y: sy,
+        width: 310,
+        height: 210,
+        color: customization.accentColor || activeColor,
+        url: 'https://www.figma.com/community',
+        title: 'Web Reference',
+        notes: 'Paste any YouTube, Figma, Loom, CodePen, or HTTPS link above.',
+        showIframe: false,
+        zIndex: maxZ + 1,
+        updatedAt: Date.now(),
+      };
+      onCommitElements([...elements, embed], [embed]);
+      onSelectIds([embed.id]);
+      if (settings.autoToolReset) onSelectTool('select');
+      onNotify('Added Web Embed & Link Card');
+      return;
+    }
+
+    if (activeTool === 'stamp') {
+      const def = getStampDefinition(activeStampKind);
+      const sx = snapValue(world.x - 75, settings.snapToGrid);
+      const sy = snapValue(world.y - 23, settings.snapToGrid);
+      const stamp: StampElement = {
+        id: `stamp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        type: 'stamp',
+        x: sx,
+        y: sy,
+        width: 150,
+        height: 46,
+        color: def.border,
+        stampKind: activeStampKind,
+        label: def.label,
+        zIndex: maxZ + 2,
+        updatedAt: Date.now(),
+      };
+      onCommitElements([...elements, stamp], [stamp]);
+      onSelectIds([stamp.id]);
+      onNotify(`Stamped "${def.label}"`);
+      return;
+    }
+
+    if (activeTool === 'agent') {
+      const sx = snapValue(world.x - 150, settings.snapToGrid);
+      const sy = snapValue(world.y - 120, settings.snapToGrid);
+      const node: AgentNodeElement = {
+        id: `agent-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        type: 'agent-node',
+        x: sx,
+        y: sy,
+        width: 300,
+        height: 245,
+        color: activeColor === '#18181b' ? '#6366f1' : activeColor,
+        roleTitle: 'Research Synthesizer',
+        providerId: activeProviderId,
+        model: aiVault[activeProviderId]?.model || 'gpt-4o-mini',
+        systemInstruction: 'Synthesize upstream canvas notes into crisp product insights.',
+        promptTemplate: 'Analyze connected notes and propose concrete UX improvements.',
+        outputMode: 'markdown',
+        status: 'idle',
+        zIndex: maxZ + 1,
+        updatedAt: Date.now(),
+      };
+      onCommitElements([...elements, node], [node]);
+      onSelectIds([node.id]);
+      if (settings.autoToolReset) onSelectTool('select');
+      onNotify('Added AI Agent Pipeline Node — wire notes into it and click Run Chain!');
+      return;
+    }
+
+    if (activeTool === 'swimlane') {
+      const sx = snapValue(world.x - 390, settings.snapToGrid);
+      const sy = snapValue(world.y - 210, settings.snapToGrid);
+      const lane: SwimlaneElement = {
+        id: `lane-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        type: 'swimlane',
+        kind: 'kanban',
+        title: 'Sprint Swimlane',
+        columns: ['Todo', 'In Progress', 'Done'],
+        x: sx,
+        y: sy,
+        width: 780,
+        height: 430,
+        color: activeColor === '#18181b' ? '#6366f1' : activeColor,
+        zIndex: 1,
+        updatedAt: Date.now(),
+      };
+      onCommitElements([...elements, lane], [lane]);
+      onSelectIds([lane.id]);
+      if (settings.autoToolReset) onSelectTool('select');
+      onNotify('Added Smart Kanban Swimlane — drag stickies inside to auto-snap!');
+      return;
+    }
+
+    if (activeTool === 'comment') {
+      const hitTarget = [...visibleNodeElements]
+        .reverse()
+        .find(
+          (el) =>
+            el.type !== 'comment-pin' &&
+            world.x >= el.x &&
+            world.x <= el.x + el.width &&
+            world.y >= el.y &&
+            world.y <= el.y + el.height
+        );
+      const pin: CommentPinElement = createCommentPin({
+        x: Math.round(world.x - 18),
+        y: Math.round(world.y - 18),
+        author: profile.name,
+        color: profile.color,
+        text: 'New comment…',
+        targetElementId: hitTarget?.id,
+        zIndex: maxZ + 2,
+      });
+      onCommitElements([...elements, pin], [pin]);
+      onSelectIds([pin.id]);
+      onSelectTool('select');
       return;
     }
 
@@ -325,24 +661,23 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       const id = `pen-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const isHighlighter = activeTool === 'highlighter';
+      const sw = isHighlighter ? Math.max(14, strokeWidth * 3.5) : strokeWidth;
       const ptWithPressure: Point = { x: world.x, y: world.y, pressure: e.pressure };
-      const newPen: PenElement = {
+      const points = [ptWithPressure];
+      gestureRef.current = {
+        kind: 'pen',
         id,
-        type: 'pen',
-        x: world.x - 4,
-        y: world.y - 4,
-        width: 8,
-        height: 8,
         color: activeColor,
-        strokeWidth: isHighlighter ? Math.max(14, strokeWidth * 3.5) : strokeWidth,
+        strokeWidth: sw,
         isHighlighter,
-        points: [ptWithPressure],
-        zIndex: maxZ + 1,
-        createdBy: profile.name,
-        updatedAt: Date.now(),
+        points,
       };
-      gestureRef.current = { kind: 'pen', id, isHighlighter, points: [ptWithPressure] };
-      onLiveMutateElements([...elements, newPen], newPen);
+      if (liveStrokePathRef.current) {
+        liveStrokePathRef.current.setAttribute('stroke', activeColor);
+        liveStrokePathRef.current.setAttribute('stroke-width', String(sw));
+        liveStrokePathRef.current.setAttribute('stroke-opacity', isHighlighter ? '0.42' : '1');
+        liveStrokePathRef.current.setAttribute('d', pointsToSmoothSvgPath(points, 0, 0));
+      }
       return;
     }
 
@@ -408,6 +743,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         tool: activeTool as ShapeKind | 'sticky' | 'frame',
         startX: sx,
         startY: sy,
+        prevElements: elements,
       };
       onSelectIds([id]);
       onLiveMutateElements([...elements, created], created);
@@ -423,10 +759,38 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
   const handleElementPointerDown = (e: React.PointerEvent, el: CanvasElement) => {
     if (spacePressed || activeTool === 'hand' || e.button === 1) return;
+    // Allow drawing, creation, laser, stamp, and comment tools to pass through to stage
+    if (
+      activeTool !== 'select' &&
+      activeTool !== 'eraser' &&
+      activeTool !== 'eyedropper' &&
+      activeTool !== 'connector'
+    ) {
+      return;
+    }
+    if (e.button !== 0) return;
     e.stopPropagation();
+    if (editingId && editingId !== el.id) {
+      commitElementNow(editingId);
+      setEditingId(null);
+    }
 
     if (activeTool === 'eraser') {
-      onDeleteIds([el.id]);
+      containerRef.current?.setPointerCapture(e.pointerId);
+      const erasedIds = new Set<string>();
+      if (el.locked) {
+        onNotify('Element is locked — unlock before deleting');
+      } else {
+        erasedIds.add(el.id);
+        onDeleteIds([el.id]);
+      }
+      gestureRef.current = { kind: 'erase', erasedIds };
+      return;
+    }
+
+    if (activeTool === 'eyedropper') {
+      onSampleStyle(el);
+      onSelectTool('select');
       return;
     }
 
@@ -449,21 +813,40 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
     if (activeTool !== 'select') return;
 
+    if (
+      !e.shiftKey &&
+      e.detail >= 2 &&
+      !el.locked &&
+      (el.type === 'sticky' || el.type === 'shape' || el.type === 'frame')
+    ) {
+      onSelectIds([el.id]);
+      setEditingId(el.id);
+      return;
+    }
+
     let nextSelection = selectedIds;
     if (e.shiftKey) {
-      nextSelection = selectedIds.includes(el.id)
-        ? selectedIds.filter((id) => id !== el.id)
-        : [...selectedIds, el.id];
+      if (selectedIds.includes(el.id)) {
+        const removeIds = new Set<string>([el.id]);
+        if (el.groupId) {
+          for (const item of elements) {
+            if (item.groupId === el.groupId) removeIds.add(item.id);
+          }
+        }
+        nextSelection = selectedIds.filter((id) => !removeIds.has(id));
+      } else {
+        nextSelection = expandSelectionWithGroups(elements, [...selectedIds, el.id]);
+      }
       onSelectIds(nextSelection);
     } else if (!selectedIds.includes(el.id)) {
-      nextSelection = [el.id];
+      nextSelection = expandSelectionWithGroups(elements, [el.id]);
       onSelectIds(nextSelection);
     }
 
     const world = screenToWorld(e.clientX, e.clientY);
 
-    // Locked frame cannot be dragged accidentally
-    if (el.type === 'frame' && el.locked) {
+    // Locked element cannot be dragged accidentally
+    if (el.locked) {
       return;
     }
 
@@ -481,18 +864,20 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     }
 
     for (const item of elements) {
-      if (idsToMove.has(item.id) && item.type !== 'connector') {
+      if (idsToMove.has(item.id) && item.type !== 'connector' && !item.locked) {
         snapshots.set(item.id, structuredClone(item));
       }
     }
 
-    containerRef.current?.setPointerCapture(e.pointerId);
     gestureRef.current = {
       kind: 'drag-selection',
       startWorldX: world.x,
       startWorldY: world.y,
       initialSnapshots: snapshots,
+      prevElements: elements,
       hasMoved: false,
+      pointerId: e.pointerId,
+      captured: false,
     };
   };
 
@@ -501,8 +886,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     el: CanvasElement,
     handle: ResizeHandle
   ) => {
+    if (e.button !== 0) return;
     e.stopPropagation();
-    if (el.type === 'frame' && el.locked) return;
+    if (el.locked) return;
     const world = screenToWorld(e.clientX, e.clientY);
     containerRef.current?.setPointerCapture(e.pointerId);
     gestureRef.current = {
@@ -515,242 +901,374 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     };
   };
 
+  const handleRotatePointerDown = (e: React.PointerEvent, el: CanvasElement) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    if (el.locked) return;
+    containerRef.current?.setPointerCapture(e.pointerId);
+    gestureRef.current = {
+      kind: 'rotate',
+      id: el.id,
+      cx: el.x + el.width / 2,
+      cy: el.y + el.height / 2,
+      prevElements: elements,
+    };
+  };
+
   const handleStagePointerMove = (e: React.PointerEvent) => {
     const rect = containerRef.current?.getBoundingClientRect();
-    setOwnScreenPos({
-      x: e.clientX - (rect?.left || 0),
-      y: e.clientY - (rect?.top || 0),
-    });
+    const sx = e.clientX - (rect?.left || 0);
+    const sy = e.clientY - (rect?.top || 0);
+    const vp = viewportRef.current;
+    const world = {
+      x: (sx - vp.x) / vp.zoom,
+      y: (sy - vp.y) / vp.zoom,
+    };
+    if (ownCursorRef.current) {
+      ownCursorRef.current.style.opacity = '1';
+      ownCursorRef.current.style.transform = `translate3d(${sx + 14}px, ${sy + 14}px, 0)`;
+    }
+    if (hairlineXRef.current) {
+      hairlineXRef.current.style.transform = `translate3d(${sx - 20}px, 0, 0)`;
+    }
+    if (hairlineYRef.current) {
+      hairlineYRef.current.style.transform = `translate3d(0, ${sy - 20}px, 0)`;
+    }
 
-    const world = screenToWorld(e.clientX, e.clientY);
-    onPointerWorldMove(world.x, world.y);
+    if (!customization.soloMode) {
+      onPointerWorldMove(world.x, world.y);
+    }
 
     const g = gestureRef.current;
     if (!g) return;
 
-    if (g.kind === 'pan') {
-      onViewportChange({
-        ...viewport,
-        x: g.origX + (e.clientX - g.startClientX),
-        y: g.origY + (e.clientY - g.startClientY),
-      });
+    if (g.kind === 'pen') {
+      const lastPt = g.points[g.points.length - 1];
+      if (!lastPt || Math.hypot(world.x - lastPt.x, world.y - lastPt.y) >= 1.5) {
+        g.points.push({ x: world.x, y: world.y, pressure: e.pressure });
+        if (liveStrokePathRef.current) {
+          liveStrokePathRef.current.setAttribute('d', pointsToSmoothSvgPath(g.points, 0, 0));
+        }
+      }
       return;
     }
 
-    if (g.kind === 'connect-wire') {
-      g.currentPt = world;
-      const snappedTarget = findNearestMagneticTarget(world, elements, g.fromId, 48);
-      setWireDraft({
-        fromId: g.fromId,
-        fromPort: g.fromPort,
-        startPt: g.startPt,
-        currentPt: world,
-        snappedTarget,
-      });
+    if (g.kind === 'pan') {
+      const nextVp: Viewport = {
+        ...viewportRef.current,
+        x: g.origX + (e.clientX - g.startClientX),
+        y: g.origY + (e.clientY - g.startClientY),
+      };
+      if (worldStageRef.current) {
+        worldStageRef.current.style.transform = `translate3d(${nextVp.x}px, ${nextVp.y}px, 0) scale(${nextVp.zoom})`;
+      }
+      if (containerRef.current && settings.canvasGrid) {
+        containerRef.current.style.backgroundPosition = `${nextVp.x}px ${nextVp.y}px`;
+      }
+      pendingPanVpRef.current = nextVp;
+      if (pendingPanRafRef.current === null) {
+        pendingPanRafRef.current = requestAnimationFrame(() => {
+          pendingPanRafRef.current = null;
+          if (pendingPanVpRef.current) {
+            onViewportChange(pendingPanVpRef.current);
+          }
+        });
+      }
+      return;
+    }
+
+    if (g.kind === 'laser') {
+      const now = Date.now();
+      setLaserPoints((prev) => [...prev.slice(-64), { x: world.x, y: world.y, t: now }]);
       return;
     }
 
     if (g.kind === 'erase') {
-      const hit = visibleNodeElements.find(
-        (el) =>
+      let hit: CanvasElement | undefined;
+      for (let i = visibleNodeElements.length - 1; i >= 0; i--) {
+        const el = visibleNodeElements[i];
+        if (
+          !el.locked &&
+          !g.erasedIds.has(el.id) &&
           world.x >= el.x &&
           world.x <= el.x + el.width &&
           world.y >= el.y &&
           world.y <= el.y + el.height
-      );
-      if (hit) onDeleteIds([hit.id]);
-      return;
-    }
-
-    if (g.kind === 'pen') {
-      g.points.push({ x: world.x, y: world.y, pressure: e.pressure });
-      const box = getBoundingBoxFromPoints(g.points);
-      let updatedPen: PenElement | undefined;
-      const next = elements.map((el) => {
-        if (el.id !== g.id || el.type !== 'pen') return el;
-        updatedPen = {
-          ...el,
-          ...box,
-          points: [...g.points],
-          updatedAt: Date.now(),
-        };
-        return updatedPen;
-      });
-      onLiveMutateElements(next, updatedPen);
-      return;
-    }
-
-    if (g.kind === 'create-box') {
-      const wx = snapValue(world.x, settings.snapToGrid);
-      const wy = snapValue(world.y, settings.snapToGrid);
-      const x = Math.min(g.startX, wx);
-      const y = Math.min(g.startY, wy);
-      let width = Math.max(16, Math.abs(wx - g.startX));
-      let height = Math.max(16, Math.abs(wy - g.startY));
-      if (e.shiftKey || settings.lockAspectByDefault) {
-        const side = Math.max(width, height);
-        width = side;
-        height = side;
-      }
-
-      let updatedEl: CanvasElement | undefined;
-      const next = elements.map((el) => {
-        if (el.id !== g.id) return el;
-        updatedEl = { ...el, x, y, width, height, updatedAt: Date.now() };
-        return updatedEl;
-      });
-      setActiveResizeBadge({ id: g.id, w: Math.round(width), h: Math.round(height) });
-      onLiveMutateElements(next, updatedEl);
-      return;
-    }
-
-    if (g.kind === 'drag-selection') {
-      const dx = world.x - g.startWorldX;
-      const dy = world.y - g.startWorldY;
-      if (Math.hypot(dx, dy) > 1.5) g.hasMoved = true;
-
-      let snapDx = dx;
-      let snapDy = dy;
-
-      if (g.initialSnapshots.size === 1) {
-        const [only] = Array.from(g.initialSnapshots.values());
-        let targetX = snapValue(only.x + dx, settings.snapToGrid);
-        let targetY = snapValue(only.y + dy, settings.snapToGrid);
-
-        if (settings.smartAlignmentGuides) {
-          const others = elements.filter((item) => !g.initialSnapshots.has(item.id));
-          const solved = computeSmartGuides(
-            { x: targetX, y: targetY, width: only.width, height: only.height },
-            others
-          );
-          targetX = solved.x;
-          targetY = solved.y;
-          setGuides(solved.guides);
-        } else {
-          setGuides([]);
+        ) {
+          hit = el;
+          break;
         }
-        snapDx = targetX - only.x;
-        snapDy = targetY - only.y;
+      }
+      if (hit) {
+        g.erasedIds.add(hit.id);
+        onDeleteIds([hit.id]);
+      }
+      return;
+    }
+
+    const clientX = e.clientX;
+    const clientY = e.clientY;
+    const shiftKey = e.shiftKey;
+    if (pendingMoveRafRef.current !== null) {
+      cancelAnimationFrame(pendingMoveRafRef.current);
+    }
+    pendingMoveRafRef.current = requestAnimationFrame(() => {
+      pendingMoveRafRef.current = null;
+      const curG = gestureRef.current;
+      if (!curG) return;
+      const curElements = elementsRef.current;
+      const w = screenToWorld(clientX, clientY);
+
+      if (curG.kind === 'rotate') {
+        const rawDeg = (Math.atan2(w.y - curG.cy, w.x - curG.cx) * 180) / Math.PI + 90;
+        const deg = snapRotationAngle(rawDeg, shiftKey);
+        let updated: CanvasElement | undefined;
+        const next = curElements.map((el) => {
+          if (el.id !== curG.id) return el;
+          updated = { ...el, rotation: deg, updatedAt: Date.now() };
+          return updated;
+        });
+        setActiveRotateBadge({ id: curG.id, deg });
+        onLiveMutateElements(next, updated);
+        return;
       }
 
-      let singleSynced: CanvasElement | undefined;
-      const next = elements.map((el) => {
-        const init = g.initialSnapshots.get(el.id);
-        if (!init) return el;
-        if (init.type === 'pen') {
-          const moved: PenElement = {
+      if (curG.kind === 'connect-wire') {
+        curG.currentPt = w;
+        const snappedTarget = findNearestMagneticTarget(w, curElements, curG.fromId, 48);
+        setWireDraft({
+          fromId: curG.fromId,
+          fromPort: curG.fromPort,
+          startPt: curG.startPt,
+          currentPt: w,
+          snappedTarget,
+        });
+        return;
+      }
+
+      if (curG.kind === 'create-box') {
+        const wx = snapValue(w.x, settings.snapToGrid);
+        const wy = snapValue(w.y, settings.snapToGrid);
+        let width = Math.max(16, Math.abs(wx - curG.startX));
+        let height = Math.max(16, Math.abs(wy - curG.startY));
+        if (shiftKey || settings.lockAspectByDefault) {
+          const side = Math.max(width, height);
+          width = side;
+          height = side;
+        }
+        const x = wx < curG.startX ? curG.startX - width : curG.startX;
+        const y = wy < curG.startY ? curG.startY - height : curG.startY;
+
+        let updatedEl: CanvasElement | undefined;
+        const next = curElements.map((el) => {
+          if (el.id !== curG.id) return el;
+          updatedEl = { ...el, x, y, width, height, updatedAt: Date.now() };
+          return updatedEl;
+        });
+        setActiveResizeBadge({ id: curG.id, w: Math.round(width), h: Math.round(height) });
+        onLiveMutateElements(next, updatedEl);
+        return;
+      }
+
+      if (curG.kind === 'drag-selection') {
+        const dx = w.x - curG.startWorldX;
+        const dy = w.y - curG.startWorldY;
+        if (Math.hypot(dx, dy) > 2.5) {
+          curG.hasMoved = true;
+          if (!curG.captured) {
+            curG.captured = true;
+            try {
+              containerRef.current?.setPointerCapture(curG.pointerId);
+            } catch {}
+          }
+        }
+        if (!curG.hasMoved) return;
+
+        let snapDx = dx;
+        let snapDy = dy;
+
+        if (curG.initialSnapshots.size === 1) {
+          const [only] = Array.from(curG.initialSnapshots.values());
+          let targetX = snapValue(only.x + dx, settings.snapToGrid);
+          let targetY = snapValue(only.y + dy, settings.snapToGrid);
+
+          if (settings.smartAlignmentGuides) {
+            const others = curElements.filter((item) => !curG.initialSnapshots.has(item.id));
+            const solved = computeSmartGuides(
+              { x: targetX, y: targetY, width: only.width, height: only.height },
+              others
+            );
+            targetX = solved.x;
+            targetY = solved.y;
+            setGuides(solved.guides);
+          } else {
+            setGuides([]);
+          }
+          snapDx = targetX - only.x;
+          snapDy = targetY - only.y;
+        }
+
+        let singleSynced: CanvasElement | undefined;
+        const next = curElements.map((el) => {
+          const init = curG.initialSnapshots.get(el.id);
+          if (!init) return el;
+          if (init.type === 'pen') {
+            const moved: PenElement = {
+              ...init,
+              x: init.x + snapDx,
+              y: init.y + snapDy,
+              points: init.points.map((p) => ({ ...p, x: p.x + snapDx, y: p.y + snapDy })),
+              updatedAt: Date.now(),
+            };
+            singleSynced = moved;
+            return moved;
+          }
+          const moved = {
             ...init,
             x: init.x + snapDx,
             y: init.y + snapDy,
-            points: init.points.map((p) => ({ x: p.x + snapDx, y: p.y + snapDy })),
             updatedAt: Date.now(),
           };
           singleSynced = moved;
           return moved;
+        });
+
+        onLiveMutateElements(next, curG.initialSnapshots.size === 1 ? singleSynced : undefined);
+        return;
+      }
+
+      if (curG.kind === 'resize') {
+        const dx = w.x - curG.startWorldX;
+        const dy = w.y - curG.startWorldY;
+        const init = curG.initialEl;
+
+        let nx = init.x;
+        let ny = init.y;
+        let nw = init.width;
+        let nh = init.height;
+
+        const minW = init.type === 'widget' ? 250 : 36;
+        const minH = init.type === 'widget' ? 210 : 32;
+
+        if (curG.handle.includes('e')) nw = Math.max(minW, snapValue(init.width + dx, settings.snapToGrid));
+        if (curG.handle.includes('s')) nh = Math.max(minH, snapValue(init.height + dy, settings.snapToGrid));
+        if (curG.handle.includes('w')) {
+          const candidateW = Math.max(minW, snapValue(init.width - dx, settings.snapToGrid));
+          nx = init.x + (init.width - candidateW);
+          nw = candidateW;
         }
-        const moved = {
-          ...init,
-          x: init.x + snapDx,
-          y: init.y + snapDy,
-          updatedAt: Date.now(),
-        };
-        singleSynced = moved;
-        return moved;
-      });
+        if (curG.handle.includes('n')) {
+          const candidateH = Math.max(minH, snapValue(init.height - dy, settings.snapToGrid));
+          ny = init.y + (init.height - candidateH);
+          nh = candidateH;
+        }
 
-      onLiveMutateElements(next, g.initialSnapshots.size === 1 ? singleSynced : undefined);
-      return;
-    }
+        if ((shiftKey || settings.lockAspectByDefault) && init.width > 0 && init.height > 0) {
+          const aspect = init.width / init.height;
+          const isVerticalOnly = curG.handle === 'n' || curG.handle === 's';
+          if (isVerticalOnly) {
+            nw = Math.max(minW, Math.round(nh * aspect));
+          } else {
+            nh = Math.max(minH, Math.round(nw / aspect));
+            if (curG.handle.includes('n')) {
+              ny = init.y + (init.height - nh);
+            }
+          }
+        }
 
-    if (g.kind === 'resize') {
-      const dx = world.x - g.startWorldX;
-      const dy = world.y - g.startWorldY;
-      const init = g.initialEl;
-
-      let nx = init.x;
-      let ny = init.y;
-      let nw = init.width;
-      let nh = init.height;
-
-      const minW = init.type === 'widget' ? 250 : 36;
-      const minH = init.type === 'widget' ? 210 : 32;
-
-      if (g.handle.includes('e')) nw = Math.max(minW, snapValue(init.width + dx, settings.snapToGrid));
-      if (g.handle.includes('s')) nh = Math.max(minH, snapValue(init.height + dy, settings.snapToGrid));
-      if (g.handle.includes('w')) {
-        const candidateW = Math.max(minW, snapValue(init.width - dx, settings.snapToGrid));
-        nx = init.x + (init.width - candidateW);
-        nw = candidateW;
-      }
-      if (g.handle.includes('n')) {
-        const candidateH = Math.max(minH, snapValue(init.height - dy, settings.snapToGrid));
-        ny = init.y + (init.height - candidateH);
-        nh = candidateH;
-      }
-
-      if ((e.shiftKey || settings.lockAspectByDefault) && init.width > 0 && init.height > 0) {
-        const aspect = init.width / init.height;
-        nh = Math.max(minH, Math.round(nw / aspect));
-      }
-
-      let updated: CanvasElement | undefined;
-      const next = elements.map((el) => {
-        if (el.id !== g.id) return el;
-        if (init.type === 'pen') {
-          const sx = nw / Math.max(1, init.width);
-          const sy = nh / Math.max(1, init.height);
-          updated = {
-            ...init,
-            x: nx,
-            y: ny,
-            width: nw,
-            height: nh,
-            points: init.points.map((pt) => ({
-              x: nx + (pt.x - init.x) * sx,
-              y: ny + (pt.y - init.y) * sy,
-            })),
-            updatedAt: Date.now(),
-          };
+        let updated: CanvasElement | undefined;
+        const next = curElements.map((el) => {
+          if (el.id !== curG.id) return el;
+          if (init.type === 'pen') {
+            const sx = nw / Math.max(1, init.width);
+            const sy = nh / Math.max(1, init.height);
+            updated = {
+              ...init,
+              x: nx,
+              y: ny,
+              width: nw,
+              height: nh,
+              points: init.points.map((pt) => ({
+                ...pt,
+                x: nx + (pt.x - init.x) * sx,
+                y: ny + (pt.y - init.y) * sy,
+              })),
+              updatedAt: Date.now(),
+            };
+            return updated;
+          }
+          updated = { ...el, x: nx, y: ny, width: nw, height: nh, updatedAt: Date.now() };
           return updated;
-        }
-        updated = { ...el, x: nx, y: ny, width: nw, height: nh, updatedAt: Date.now() };
-        return updated;
-      });
+        });
 
-      setActiveResizeBadge({ id: g.id, w: Math.round(nw), h: Math.round(nh) });
-      onLiveMutateElements(next, updated);
-      return;
-    }
+        setActiveResizeBadge({ id: curG.id, w: Math.round(nw), h: Math.round(nh) });
+        onLiveMutateElements(next, updated);
+        return;
+      }
 
-    if (g.kind === 'marquee') {
-      const m = { x1: g.startX, y1: g.startY, x2: world.x, y2: world.y };
-      setMarquee(m);
-      const minX = Math.min(m.x1, m.x2);
-      const maxX = Math.max(m.x1, m.x2);
-      const minY = Math.min(m.y1, m.y2);
-      const maxY = Math.max(m.y1, m.y2);
-      const hits = elements
-        .filter(
-          (el) =>
-            el.type !== 'connector' &&
-            el.x + el.width >= minX &&
-            el.x <= maxX &&
-            el.y + el.height >= minY &&
-            el.y <= maxY
-        )
-        .map((el) => el.id);
-      onSelectIds(hits);
-    }
+      if (curG.kind === 'marquee') {
+        const m = { x1: curG.startX, y1: curG.startY, x2: w.x, y2: w.y };
+        setMarquee(m);
+        const minX = Math.min(m.x1, m.x2);
+        const maxX = Math.max(m.x1, m.x2);
+        const minY = Math.min(m.y1, m.y2);
+        const maxY = Math.max(m.y1, m.y2);
+        const hits = curElements
+          .filter(
+            (el) =>
+              el.type !== 'connector' &&
+              el.x + el.width >= minX &&
+              el.x <= maxX &&
+              el.y + el.height >= minY &&
+              el.y <= maxY
+          )
+          .map((el) => el.id);
+        onSelectIds(expandSelectionWithGroups(curElements, hits));
+      }
+    });
   };
 
-  const handleStagePointerUp = () => {
+  const handleStagePointerUp = (e?: React.PointerEvent) => {
+    if (pendingMoveRafRef.current !== null) {
+      cancelAnimationFrame(pendingMoveRafRef.current);
+      pendingMoveRafRef.current = null;
+    }
+    if (pendingPanRafRef.current !== null) {
+      cancelAnimationFrame(pendingPanRafRef.current);
+      pendingPanRafRef.current = null;
+    }
+    if (e && containerRef.current?.hasPointerCapture(e.pointerId)) {
+      try {
+        containerRef.current.releasePointerCapture(e.pointerId);
+      } catch {}
+    }
+
     const g = gestureRef.current;
     gestureRef.current = null;
     setGuides([]);
     setMarquee(null);
     setActiveResizeBadge(null);
+    setActiveRotateBadge(null);
 
     if (!g) return;
+
+    if (g.kind === 'pan') {
+      if (pendingPanVpRef.current) {
+        onViewportChange(pendingPanVpRef.current);
+        pendingPanVpRef.current = null;
+      }
+      return;
+    }
+
+    if (g.kind === 'laser') {
+      return;
+    }
+
+    if (g.kind === 'rotate') {
+      const rotated = elements.find((el) => el.id === g.id);
+      onCommitElements(elements, rotated ? [rotated] : undefined, g.prevElements);
+      return;
+    }
 
     // Finalize magnetic wire connection OR Quick-Branch a new connected sticky!
     if (g.kind === 'connect-wire') {
@@ -892,17 +1410,27 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     }
 
     if (g.kind === 'pen') {
+      if (liveStrokePathRef.current) {
+        liveStrokePathRef.current.setAttribute('d', '');
+      }
+      if (g.points.length === 0) return;
       const finalPoints = settings.strokeSimplification
         ? simplifyPoints(g.points, 2.8)
         : g.points;
       const box = getBoundingBoxFromPoints(finalPoints);
-      let committed: PenElement | undefined;
-      const next = elements.map((el) => {
-        if (el.id !== g.id || el.type !== 'pen') return el;
-        committed = { ...el, ...box, points: finalPoints, updatedAt: Date.now() };
-        return committed;
-      });
-      onCommitElements(next, committed ? [committed] : undefined);
+      const committed: PenElement = {
+        id: g.id,
+        type: 'pen',
+        ...box,
+        color: g.color,
+        strokeWidth: g.strokeWidth,
+        isHighlighter: g.isHighlighter,
+        points: finalPoints,
+        zIndex: maxZ + 1,
+        createdBy: profile.name,
+        updatedAt: Date.now(),
+      };
+      onCommitElements([...elementsRef.current, committed], [committed]);
       return;
     }
 
@@ -910,7 +1438,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       let committed: CanvasElement | undefined;
       const next = elements.map((el) => {
         if (el.id !== g.id) return el;
-        if (el.width < 28 && el.height < 28) {
+        if (el.width < 44 && el.height < 44) {
           const defW =
             g.tool === 'frame'
               ? 680
@@ -937,7 +1465,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         committed = el;
         return el;
       });
-      onCommitElements(next, committed ? [committed] : undefined);
+      onCommitElements(next, committed ? [committed] : undefined, g.prevElements);
 
       if (g.tool === 'sticky' || g.tool === 'text') {
         setEditingId(g.id);
@@ -949,14 +1477,47 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     }
 
     if (g.kind === 'drag-selection' && g.hasMoved) {
-      const movedItems = elements.filter((el) => g.initialSnapshots.has(el.id));
-      onCommitElements(elements, movedItems);
+      let finalElements = elements;
+      const changedMap = new Map<string, CanvasElement>();
+      for (const el of elements) {
+        if (g.initialSnapshots.has(el.id)) changedMap.set(el.id, el);
+      }
+
+      // Auto-reflow any Kanban swimlane that contains a newly moved card
+      const kanbanLanes = finalElements.filter(
+        (el): el is SwimlaneElement => el.type === 'swimlane' && el.kind === 'kanban'
+      );
+      for (const lane of kanbanLanes) {
+        const movedInsideLane = Array.from(changedMap.values()).some((m) => {
+          if (m.id === lane.id || m.type === 'swimlane' || m.type === 'frame' || m.type === 'connector') {
+            return false;
+          }
+          const cx = m.x + m.width / 2;
+          const cy = m.y + m.height / 2;
+          return cx >= lane.x && cx <= lane.x + lane.width && cy >= lane.y && cy <= lane.y + lane.height;
+        });
+        if (movedInsideLane) {
+          const { updatedLane, updatedCards } = reflowCardsIntoSwimlane(lane, finalElements);
+          if (updatedCards.length > 0) {
+            const byId = new Map<string, CanvasElement>(updatedCards.map((c) => [c.id, c]));
+            if (updatedLane.height !== lane.height) {
+              byId.set(updatedLane.id, updatedLane);
+              changedMap.set(updatedLane.id, updatedLane);
+            }
+            finalElements = finalElements.map((item) => byId.get(item.id) || item);
+            for (const c of updatedCards) changedMap.set(c.id, c);
+          }
+        }
+      }
+
+      onCommitElements(finalElements, Array.from(changedMap.values()), g.prevElements);
       return;
     }
 
     if (g.kind === 'resize') {
       const resized = elements.find((el) => el.id === g.id);
-      onCommitElements(elements, resized ? [resized] : undefined);
+      const prevSnap = elements.map((el) => (el.id === g.id ? g.initialEl : el));
+      onCommitElements(elements, resized ? [resized] : undefined, prevSnap);
     }
   };
 
@@ -980,19 +1541,114 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         : 'cursor-grab'
       : activeTool === 'select'
       ? 'cursor-default'
+      : activeTool === 'laser'
+      ? 'cursor-none'
       : 'cursor-crosshair';
 
-  const gridSize = 24 * viewport.zoom;
-  const dotColor = settings.darkMode ? 'rgba(255,255,255,0.11)' : 'rgba(15,23,42,0.12)';
+  const spacing = (customization.gridSpacing || 24) * viewport.zoom;
+  const dotColor = activeTheme.gridDotColor;
+  const gridOpacity = customization.gridOpacity ?? 0.16;
+
+  const gridStyle: React.CSSProperties | undefined = useMemo(() => {
+    if (!settings.canvasGrid || customization.gridPattern === 'blank') return undefined;
+    const step = Math.max(8, spacing);
+    const pos = `${viewport.x}px ${viewport.y}px`;
+    const lineColor = effectiveDark
+      ? `rgba(255,255,255,${(gridOpacity * 0.55).toFixed(2)})`
+      : `rgba(15,23,42,${(gridOpacity * 0.55).toFixed(2)})`;
+
+    switch (customization.gridPattern) {
+      case 'graph':
+        return {
+          backgroundImage: `linear-gradient(to right, ${lineColor} 1px, transparent 1px), linear-gradient(to bottom, ${lineColor} 1px, transparent 1px)`,
+          backgroundSize: `${step}px ${step}px`,
+          backgroundPosition: pos,
+        };
+      case 'isometric':
+        return {
+          backgroundImage: `linear-gradient(30deg, ${lineColor} 1px, transparent 1px), linear-gradient(150deg, ${lineColor} 1px, transparent 1px)`,
+          backgroundSize: `${step}px ${Math.round(step * 1.732)}px`,
+          backgroundPosition: pos,
+        };
+      case 'ruled':
+        return {
+          backgroundImage: `linear-gradient(to bottom, ${lineColor} 1px, transparent 1px)`,
+          backgroundSize: `${step}px ${step}px`,
+          backgroundPosition: pos,
+        };
+      case 'dots':
+      default:
+        return {
+          backgroundImage: `radial-gradient(${dotColor} 1.3px, transparent 1.3px)`,
+          backgroundSize: `${step}px ${step}px`,
+          backgroundPosition: pos,
+        };
+    }
+  }, [
+    settings.canvasGrid,
+    customization.gridPattern,
+    spacing,
+    viewport.x,
+    viewport.y,
+    effectiveDark,
+    gridOpacity,
+    dotColor,
+  ]);
+
+  const liveSingleElement = useCallback(
+    (id: string, updater: (el: CanvasElement) => CanvasElement) => {
+      if (!editStartElementsRef.current) {
+        editStartElementsRef.current = elementsRef.current;
+      }
+      let updated: CanvasElement | undefined;
+      const next = elementsRef.current.map((el) => {
+        if (el.id !== id) return el;
+        updated = updater(el);
+        return updated;
+      });
+      onLiveMutateElements(next, updated);
+    },
+    [onLiveMutateElements]
+  );
+
+  const commitElementNow = useCallback(
+    (id: string) => {
+      const prevSnap = editStartElementsRef.current;
+      editStartElementsRef.current = null;
+      if (!prevSnap) return;
+      const el = elementsRef.current.find((item) => item.id === id);
+      onCommitElements(elementsRef.current, el ? [el] : undefined, prevSnap);
+    },
+    [onCommitElements]
+  );
 
   return (
     <div
       ref={containerRef}
-      onWheel={handleWheel}
       onPointerDown={handleStagePointerDown}
       onPointerMove={handleStagePointerMove}
       onPointerUp={handleStagePointerUp}
-      onPointerLeave={() => setOwnScreenPos(null)}
+      onPointerCancel={handleStagePointerUp}
+      onPointerLeave={() => {
+        if (ownCursorRef.current) ownCursorRef.current.style.opacity = '0';
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        const world = screenToWorld(e.clientX, e.clientY);
+        const hit = [...visibleNodeElements]
+          .reverse()
+          .find(
+            (el) =>
+              world.x >= el.x &&
+              world.x <= el.x + el.width &&
+              world.y >= el.y &&
+              world.y <= el.y + el.height
+          );
+        if (hit && !selectedIds.includes(hit.id)) {
+          onSelectIds(expandSelectionWithGroups(elements, [hit.id]));
+        }
+        onOpenContextMenu(e.clientX, e.clientY, hit?.id);
+      }}
       onDragOver={(e) => {
         e.preventDefault();
         e.dataTransfer.dropEffect = 'copy';
@@ -1004,21 +1660,24 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           onDropFiles(e.dataTransfer.files, worldPt);
         }
       }}
-      className={`relative w-screen h-screen overflow-hidden touch-none ${cursorStyle} transition-colors duration-200 ${
-        settings.darkMode ? 'bg-[#0b0b0e]' : 'bg-[#f7f8fb]'
-      }`}
-      style={
-        settings.canvasGrid
-          ? {
-              backgroundImage: `radial-gradient(${dotColor} 1.25px, transparent 1.25px)`,
-              backgroundSize: `${Math.max(8, gridSize)}px ${Math.max(8, gridSize)}px`,
-              backgroundPosition: `${viewport.x}px ${viewport.y}px`,
-            }
-          : undefined
-      }
+      className={`relative w-screen h-screen overflow-hidden touch-none ${cursorStyle} transition-colors duration-200`}
+      style={{
+        backgroundColor: activeTheme.canvasBg,
+        color: activeTheme.textColor,
+        ...gridStyle,
+      }}
     >
+      <CanvasRulers
+        visible={customization.showRulers}
+        viewport={viewport}
+        darkMode={effectiveDark}
+        accentColor={customization.accentColor}
+        hairlineXRef={hairlineXRef}
+        hairlineYRef={hairlineYRef}
+      />
       {/* Infinite World Transform Stage */}
       <div
+        ref={worldStageRef}
         className="absolute top-0 left-0 origin-top-left"
         style={{
           transform: `translate3d(${viewport.x}px, ${viewport.y}px, 0) scale(${viewport.zoom})`,
@@ -1032,9 +1691,17 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             const toEl = elementsById.get(conn.toId);
             if (!fromEl || !toEl) return null;
 
-            const curve = computeConnectorCurve(fromEl, toEl, conn.fromPort, conn.toPort);
+            const curve = computeConnectorCurve(
+              fromEl,
+              toEl,
+              conn.fromPort,
+              conn.toPort,
+              conn.routing || 'curved'
+            );
             const isSelected = selectedIds.includes(conn.id);
             const sw = conn.strokeWidth || 2.4;
+            const startCap = conn.startCap || 'dot';
+            const endCap = conn.endCap || 'arrow';
 
             return (
               <g key={conn.id} className="pointer-events-auto">
@@ -1046,16 +1713,27 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   strokeWidth={18}
                   className="cursor-pointer"
                   onPointerDown={(e) => {
+                    if (spacePressed || activeTool === 'hand' || e.button === 1) return;
+                    if (e.button !== 0) return;
                     e.stopPropagation();
                     if (activeTool === 'eraser') {
+                      if (conn.locked) {
+                        onNotify('Element is locked — unlock before deleting');
+                        return;
+                      }
                       onDeleteIds([conn.id]);
+                      return;
+                    }
+                    if (activeTool === 'eyedropper') {
+                      onSampleStyle(conn);
+                      onSelectTool('select');
                       return;
                     }
                     onSelectIds([conn.id]);
                   }}
                   onDoubleClick={(e) => {
                     e.stopPropagation();
-                    setEditingId(conn.id);
+                    if (!conn.locked) setEditingId(conn.id);
                   }}
                 />
 
@@ -1095,42 +1773,72 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   />
                 )}
 
-                {/* Source anchor dot */}
-                <circle
-                  cx={curve.start.x}
-                  cy={curve.start.y}
-                  r={3.6}
-                  fill="#ffffff"
-                  stroke={conn.color}
-                  strokeWidth={2}
-                  className="pointer-events-none"
-                />
-
-                {/* Crisp directional arrowhead at target port */}
-                <g
-                  transform={`translate(${curve.end.x}, ${curve.end.y}) rotate(${curve.endAngleDeg})`}
-                  className="pointer-events-none"
-                >
-                  <path
-                    d="M -10 -5.2 L 0 0 L -10 5.2"
-                    fill="none"
+                {/* Source anchor cap */}
+                {startCap === 'dot' && (
+                  <circle
+                    cx={curve.start.x}
+                    cy={curve.start.y}
+                    r={3.6}
+                    fill="#ffffff"
                     stroke={conn.color}
-                    strokeWidth={sw}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    className="pointer-events-none"
                   />
-                </g>
+                )}
+                {startCap === 'arrow' && (
+                  <circle
+                    cx={curve.start.x}
+                    cy={curve.start.y}
+                    r={4.2}
+                    fill={conn.color}
+                    className="pointer-events-none"
+                  />
+                )}
 
-                {/* Inline Connector Label Pill (double-click curve to add/edit!) */}
-                {(conn.label || editingId === conn.id || isSelected) && (
+                {/* Target end cap */}
+                {endCap === 'arrow' && (
+                  <g
+                    transform={`translate(${curve.end.x}, ${curve.end.y}) rotate(${curve.endAngleDeg})`}
+                    className="pointer-events-none"
+                  >
+                    <path
+                      d="M -10 -5.2 L 0 0 L -10 5.2"
+                      fill="none"
+                      stroke={conn.color}
+                      strokeWidth={sw}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </g>
+                )}
+                {endCap === 'diamond' && (
+                  <g
+                    transform={`translate(${curve.end.x}, ${curve.end.y}) rotate(${curve.endAngleDeg})`}
+                    className="pointer-events-none"
+                  >
+                    <polygon points="0,0 -8,-5 -16,0 -8,5" fill={conn.color} />
+                  </g>
+                )}
+                {endCap === 'dot' && (
+                  <circle
+                    cx={curve.end.x}
+                    cy={curve.end.y}
+                    r={4.5}
+                    fill={conn.color}
+                    className="pointer-events-none"
+                  />
+                )}
+
+                {/* Inline Connector Label Pill & Prototype Hotspot Trigger */}
+                {(conn.label || conn.hotspotTrigger || editingId === conn.id || isSelected) && (
                   <foreignObject
-                    x={curve.mid.x - 68}
-                    y={curve.mid.y - 14}
-                    width={136}
-                    height={28}
+                    x={curve.mid.x - 95}
+                    y={curve.mid.y - 15}
+                    width={190}
+                    height={30}
                     className="overflow-visible pointer-events-auto"
                   >
-                    <div className="flex items-center justify-center">
+                    <div className="flex items-center justify-center gap-1">
                       {editingId === conn.id ? (
                         <input
                           autoFocus
@@ -1140,7 +1848,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                           placeholder="Label…"
                           onPointerDown={(e) => e.stopPropagation()}
                           onChange={(e) =>
-                            updateSingleElement(conn.id, (prev) =>
+                            liveSingleElement(conn.id, (prev) =>
                               prev.type === 'connector'
                                 ? { ...prev, label: e.target.value, updatedAt: Date.now() }
                                 : prev
@@ -1149,10 +1857,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                           onKeyDown={(e) => {
                             e.stopPropagation();
                             if (e.key === 'Enter' || e.key === 'Escape') {
+                              commitElementNow(conn.id);
                               setEditingId(null);
                             }
                           }}
-                          onBlur={() => setEditingId(null)}
+                          onBlur={() => {
+                            commitElementNow(conn.id);
+                            setEditingId(null);
+                          }}
                           className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold border shadow-sm outline-none text-center w-28 ${
                             settings.darkMode
                               ? 'bg-zinc-900 border-indigo-500 text-white'
@@ -1173,7 +1885,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         >
                           {conn.label}
                         </span>
-                      ) : (
+                      ) : isSelected ? (
                         <button
                           type="button"
                           onPointerDown={(e) => e.stopPropagation()}
@@ -1184,6 +1896,33 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                           className="px-2 py-0.5 rounded-full text-[9px] font-semibold bg-indigo-600 text-white shadow-xs hover:bg-indigo-500"
                         >
                           + Label
+                        </button>
+                      ) : null}
+
+                      {(isSelected || conn.hotspotTrigger) && (
+                        <button
+                          type="button"
+                          title="Cycle Prototype Hotspot Trigger (click → primary-cta → secondary-cta)"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const order: Array<'click' | 'primary-cta' | 'secondary-cta'> = [
+                              'click',
+                              'primary-cta',
+                              'secondary-cta',
+                            ];
+                            const cur = conn.hotspotTrigger || 'click';
+                            const nextTrig = order[(order.indexOf(cur) + 1) % order.length];
+                            updateSingleElement(conn.id, (prev) =>
+                              prev.type === 'connector'
+                                ? { ...prev, hotspotTrigger: nextTrig, updatedAt: Date.now() }
+                                : prev
+                            );
+                          }}
+                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-mono font-semibold bg-fuchsia-600 text-white shadow-xs hover:bg-fuchsia-500 whitespace-nowrap"
+                        >
+                          <MousePointerClick className="w-2.5 h-2.5" />
+                          {conn.hotspotTrigger || 'click'}
                         </button>
                       )}
                     </div>
@@ -1257,18 +1996,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         {/* LAYER 2: Node Canvas Elements */}
         {visibleNodeElements.map((el) => {
           const isSelected = selectedIds.includes(el.id);
-          const isHovered = hoveredId === el.id;
           const isSnapTarget = wireDraft?.snappedTarget?.element.id === el.id;
           const peerSelecting = peers.find((p) => p.selectedIds?.includes(el.id));
-          const showPorts =
-            isConnectableElement(el) &&
-            (isHovered || isSelected || activeTool === 'connector' || isSnapTarget);
+          const connectable = isConnectableElement(el);
+          const forceShowPorts = isSelected || activeTool === 'connector' || isSnapTarget;
 
           return (
             <div
               key={el.id}
-              onPointerEnter={() => setHoveredId(el.id)}
-              onPointerLeave={() => setHoveredId((prev) => (prev === el.id ? null : prev))}
               onPointerDown={(e) => handleElementPointerDown(e, el)}
               onDoubleClick={(e) => {
                 e.stopPropagation();
@@ -1282,10 +2017,25 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 top: el.y,
                 width: el.width,
                 height: el.height,
-                zIndex: el.type === 'frame' ? 1 : el.zIndex + 10,
+                opacity: typeof el.opacity === 'number' ? el.opacity : 1,
+                zIndex:
+                  el.type === 'frame'
+                    ? 1
+                    : el.type === 'swimlane'
+                    ? 2
+                    : el.type === 'comment-pin'
+                    ? el.zIndex + 60
+                    : el.zIndex + 10,
                 transform:
-                  settings.sketchyHandDrawn && el.type === 'sticky'
-                    ? `rotate(${((el.id.charCodeAt(el.id.length - 1) % 5) - 2) * 0.7}deg)`
+                  (el.rotation || (settings.sketchyHandDrawn && el.type === 'sticky'))
+                    ? `rotate(${
+                        el.rotation ??
+                        ((el.id.charCodeAt(el.id.length - 1) % 5) - 2) * 0.7
+                      }deg)`
+                    : undefined,
+                boxShadow:
+                  el.type !== 'pen' && el.type !== 'frame' && el.type !== 'comment-pin'
+                    ? getShadowPresetCss(el.shadowPreset, settings.dropShadows, customization.accentColor)
                     : undefined,
               }}
               className="group select-none"
@@ -1323,7 +2073,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         type="text"
                         value={el.title}
                         onChange={(ev) =>
-                          updateSingleElement(el.id, (prev) =>
+                          liveSingleElement(el.id, (prev) =>
                             prev.type === 'frame'
                               ? { ...prev, title: ev.target.value, updatedAt: Date.now() }
                               : prev
@@ -1331,9 +2081,15 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         }
                         onKeyDown={(ev) => {
                           ev.stopPropagation();
-                          if (ev.key === 'Enter' || ev.key === 'Escape') setEditingId(null);
+                          if (ev.key === 'Enter' || ev.key === 'Escape') {
+                            commitElementNow(el.id);
+                            setEditingId(null);
+                          }
                         }}
-                        onBlur={() => setEditingId(null)}
+                        onBlur={() => {
+                          commitElementNow(el.id);
+                          setEditingId(null);
+                        }}
                         className="bg-transparent outline-none text-xs font-semibold w-48"
                       />
                     ) : (
@@ -1430,10 +2186,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       backgroundImage:
                         'linear-gradient(180deg, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0) 38%)',
                       color: inkColor,
+                      borderRadius: el.cornerRadius ?? 16,
                       boxShadow: settings.dropShadows
                         ? undefined
                         : 'inset 0 0 0 1px rgba(0,0,0,0.08)',
-                      border: '1px solid rgba(0,0,0,0.07)',
+                      border: `1.5px ${el.borderStyle || 'solid'} rgba(0,0,0,0.09)`,
                       fontFamily: settings.sketchyHandDrawn
                         ? '"Caveat", cursive'
                         : 'Inter, system-ui, sans-serif',
@@ -1446,16 +2203,19 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         placeholder="Write an idea…"
                         onPointerDown={(e) => e.stopPropagation()}
                         onChange={(e) =>
-                          updateSingleElement(el.id, (prev) =>
+                          liveSingleElement(el.id, (prev) =>
                             prev.type === 'sticky'
                               ? { ...prev, text: e.target.value, updatedAt: Date.now() }
                               : prev
                           )
                         }
-                        onBlur={() => setEditingId(null)}
+                        onBlur={() => {
+                          commitElementNow(el.id);
+                          setEditingId(null);
+                        }}
                         className="w-full h-full bg-transparent resize-none outline-none leading-relaxed"
                         style={{
-                          fontSize: settings.sketchyHandDrawn ? '21px' : '14px',
+                          fontSize: `${el.fontSize || (settings.sketchyHandDrawn ? 21 : 14)}px`,
                           fontWeight: 500,
                         }}
                       />
@@ -1463,7 +2223,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       <div
                         className="w-full flex-1 whitespace-pre-wrap break-words overflow-hidden leading-relaxed"
                         style={{
-                          fontSize: settings.sketchyHandDrawn ? '21px' : '14px',
+                          fontSize: `${el.fontSize || (settings.sketchyHandDrawn ? 21 : 14)}px`,
                           fontWeight: 500,
                         }}
                       >
@@ -1524,10 +2284,17 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                             y={sw / 2}
                             width={Math.max(2, el.width - sw)}
                             height={Math.max(2, el.height - sw)}
-                            rx={6}
+                            rx={el.cornerRadius ?? 6}
                             fill={filled ? el.color : 'transparent'}
                             stroke={el.color}
                             strokeWidth={sw}
+                            strokeDasharray={
+                              el.borderStyle === 'dashed'
+                                ? '8 5'
+                                : el.borderStyle === 'dotted'
+                                ? '2 4'
+                                : undefined
+                            }
                           />
                         )}
                         {el.shape === 'rounded' && (
@@ -1536,10 +2303,17 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                             y={sw / 2}
                             width={Math.max(2, el.width - sw)}
                             height={Math.max(2, el.height - sw)}
-                            rx={18}
+                            rx={el.cornerRadius ?? 18}
                             fill={filled ? el.color : 'transparent'}
                             stroke={el.color}
                             strokeWidth={sw}
+                            strokeDasharray={
+                              el.borderStyle === 'dashed'
+                                ? '8 5'
+                                : el.borderStyle === 'dotted'
+                                ? '2 4'
+                                : undefined
+                            }
                           />
                         )}
                         {el.shape === 'ellipse' && (
@@ -1602,13 +2376,16 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                             value={el.text || ''}
                             onPointerDown={(e) => e.stopPropagation()}
                             onChange={(e) =>
-                              updateSingleElement(el.id, (prev) =>
+                              liveSingleElement(el.id, (prev) =>
                                 prev.type === 'shape'
                                   ? { ...prev, text: e.target.value, updatedAt: Date.now() }
                                   : prev
                               )
                             }
-                            onBlur={() => setEditingId(null)}
+                            onBlur={() => {
+                              commitElementNow(el.id);
+                              setEditingId(null);
+                            }}
                             className="w-full bg-transparent text-center resize-none outline-none font-semibold"
                             style={{
                               color: labelColor,
@@ -1710,13 +2487,198 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 </div>
               )}
 
+              {/* 7. Chained AI Agent Pipeline Node */}
+              {el.type === 'agent-node' && (
+                <div
+                  className={`w-full h-full rounded-2xl ${
+                    settings.dropShadows
+                      ? 'shadow-[0_18px_38px_-10px_rgba(15,23,42,0.22)]'
+                      : ''
+                  }`}
+                >
+                  <AgentNodeCard
+                    element={el}
+                    darkMode={settings.darkMode}
+                    onChange={(patch) =>
+                      updateSingleElement(el.id, (prev) =>
+                        prev.type === 'agent-node'
+                          ? { ...prev, ...patch, updatedAt: Date.now() }
+                          : prev
+                      )
+                    }
+                    onRunChain={() => onRunAgentChain(el.id)}
+                  />
+                </div>
+              )}
+
+              {/* 8. Smart Kanban Swimlane / Data Table */}
+              {el.type === 'swimlane' && (
+                <div
+                  className={`w-full h-full rounded-2xl ${
+                    settings.dropShadows
+                      ? 'shadow-[0_14px_32px_-10px_rgba(15,23,42,0.16)]'
+                      : ''
+                  }`}
+                >
+                  <SwimlaneCard
+                    element={el}
+                    darkMode={settings.darkMode}
+                    onChange={(patch) =>
+                      updateSingleElement(el.id, (prev) =>
+                        prev.type === 'swimlane'
+                          ? { ...prev, ...patch, updatedAt: Date.now() }
+                          : prev
+                      )
+                    }
+                    onAddKanbanCard={(colIdx) => {
+                      const colCount = Math.max(1, el.columns.length);
+                      const colW = (el.width - 32) / colCount;
+                      const card: StickyElement = {
+                        id: `sticky-lane-${Date.now()}`,
+                        type: 'sticky',
+                        x: Math.round(el.x + 20 + colIdx * colW),
+                        y: Math.round(el.y + 92),
+                        width: Math.max(150, Math.round(colW - 20)),
+                        height: 135,
+                        color: colIdx % 2 === 0 ? '#fde047' : '#93c5fd',
+                        text: `New ${el.columns[colIdx] || 'Task'} card`,
+                        author: profile.name,
+                        zIndex: maxZ + 1,
+                        updatedAt: Date.now(),
+                      };
+                      const seeded = [...elements, card];
+                      const { updatedLane, updatedCards } = reflowCardsIntoSwimlane(el, seeded);
+                      const byId = new Map<string, CanvasElement>(updatedCards.map((c) => [c.id, c]));
+                      const syncList: CanvasElement[] = updatedCards.length > 0 ? [...updatedCards] : [card];
+                      if (updatedLane.height !== el.height) {
+                        byId.set(updatedLane.id, updatedLane);
+                        syncList.push(updatedLane);
+                      }
+                      const finalList = seeded.map((item) => byId.get(item.id) || item);
+                      onCommitElements(finalList, syncList);
+                    }}
+                    onReflowCards={() => {
+                      const { updatedLane, updatedCards } = reflowCardsIntoSwimlane(el, elements);
+                      if (updatedCards.length > 0) {
+                        const byId = new Map<string, CanvasElement>(updatedCards.map((c) => [c.id, c]));
+                        const syncList: CanvasElement[] = [...updatedCards];
+                        if (updatedLane.height !== el.height) {
+                          byId.set(updatedLane.id, updatedLane);
+                          syncList.push(updatedLane);
+                        }
+                        onCommitElements(
+                          elements.map((item) => byId.get(item.id) || item),
+                          syncList
+                        );
+                        onNotify(`Reflowed ${updatedCards.length} card(s) into "${el.title}"`);
+                      } else {
+                        onNotify('Drag sticky notes into this swimlane to reflow columns');
+                      }
+                    }}
+                    onExportCsv={() => {
+                      const csv = swimlaneToCsv(el, elements);
+                      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+                      const url = URL.createObjectURL(blob);
+                      triggerBrowserDownload(`${el.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'swimlane'}.csv`, url);
+                      setTimeout(() => URL.revokeObjectURL(url), 2000);
+                      onNotify(`Exported "${el.title}" as CSV`);
+                    }}
+                  />
+                </div>
+              )}
+
+              {/* 9. Spatial Pin Comment, @Mentions, Emoji Stamps & Voice Notes */}
+              {el.type === 'comment-pin' && (
+                <CommentPinMarker
+                  element={el}
+                  darkMode={effectiveDark}
+                  currentAuthor={profile.name}
+                  currentColor={profile.color}
+                  onUpdate={(nextPin) => updateSingleElement(el.id, () => nextPin)}
+                />
+              )}
+
+              {/* 10. Mind-Map Tree Node */}
+              {el.type === 'mindmap' && (
+                <MindMapNodeCard
+                  element={el}
+                  darkMode={effectiveDark}
+                  isEditing={editingId === el.id}
+                  onStartEdit={() => {
+                    if (!el.locked) setEditingId(el.id);
+                  }}
+                  onStopEdit={() => {
+                    commitElementNow(el.id);
+                    setEditingId(null);
+                  }}
+                  onChangeText={(txt) =>
+                    liveSingleElement(el.id, (prev) =>
+                      prev.type === 'mindmap' ? { ...prev, text: txt, updatedAt: Date.now() } : prev
+                    )
+                  }
+                  onAddChild={() => {
+                    const { node, connector } = createMindMapChild(el, elements, maxZ);
+                    onCommitElements([...elements, connector, node], [connector, node]);
+                    onSelectIds([node.id]);
+                    setEditingId(node.id);
+                  }}
+                  onTidyTree={() => {
+                    const { nextElements, updatedNodes } = tidyMindMapTree(el.id, elements);
+                    if (updatedNodes.length > 0) {
+                      onCommitElements(nextElements, updatedNodes);
+                      onNotify(`Tidied ${updatedNodes.length} mind-map nodes`);
+                    }
+                  }}
+                />
+              )}
+
+              {/* 11. Syntax-Highlighted Code Block Card */}
+              {el.type === 'code-block' && (
+                <CodeBlockCard
+                  element={el}
+                  darkMode={effectiveDark}
+                  onChange={(patch) =>
+                    updateSingleElement(el.id, (prev) =>
+                      prev.type === 'code-block'
+                        ? { ...prev, ...patch, updatedAt: Date.now() }
+                        : prev
+                    )
+                  }
+                />
+              )}
+
+              {/* 12. Web Embed & Bookmark Card */}
+              {el.type === 'embed-card' && (
+                <EmbedCard
+                  element={el}
+                  darkMode={effectiveDark}
+                  onChange={(patch) =>
+                    updateSingleElement(el.id, (prev) =>
+                      prev.type === 'embed-card'
+                        ? { ...prev, ...patch, updatedAt: Date.now() }
+                        : prev
+                    )
+                  }
+                />
+              )}
+
+              {/* 13. Vector Stamp & Reaction Badge */}
+              {el.type === 'stamp' && <StampBadgeCard element={el} />}
+
+              {/* Lock Indicator Pill */}
+              {el.locked && (
+                <div className="absolute -top-3 -right-2 w-5 h-5 rounded-full bg-amber-500 text-white flex items-center justify-center shadow-sm pointer-events-none z-30">
+                  <Lock className="w-2.5 h-2.5" />
+                </div>
+              )}
+
               {/* Magnetic Snap Target Ring */}
               {isSnapTarget && (
                 <div className="absolute -inset-2 rounded-2xl border-2 border-emerald-500 bg-emerald-500/5 pointer-events-none animate-pulse" />
               )}
 
-              {/* 4-Side Magnetic Sticky/Shape Connection Ports */}
-              {showPorts &&
+              {/* 4-Side Magnetic Sticky/Shape Connection Ports (pure CSS hover, zero React re-renders) */}
+              {connectable &&
                 ANCHOR_SIDES.map((side) => {
                   const posMap: Record<AnchorSide, string> = {
                     top: '-top-3.5 left-1/2 -translate-x-1/2',
@@ -1732,7 +2694,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       type="button"
                       title="Drag to connect — or click to quick-branch a linked sticky!"
                       onPointerDown={(ev) => startPortWire(ev, el, side)}
-                      className={`pointer-events-auto absolute w-4 h-4 rounded-full flex items-center justify-center transition-transform z-30 ${posMap[side]} ${
+                      className={`absolute w-4 h-4 rounded-full flex items-center justify-center transition-all z-30 ${posMap[side]} ${
+                        forceShowPorts
+                          ? 'opacity-100 pointer-events-auto'
+                          : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto'
+                      } ${
                         isSnappedPort
                           ? 'bg-emerald-500 text-white scale-135 ring-4 ring-emerald-500/30'
                           : 'bg-indigo-600 text-white hover:scale-125 shadow-sm ring-2 ring-white dark:ring-zinc-900'
@@ -1742,6 +2708,35 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     </button>
                   );
                 })}
+
+              {/* Floating Quick AI Action Pill above single selected Image */}
+              {isSelected &&
+                selectedIds.length === 1 &&
+                el.type === 'image' && (
+                  <div
+                    onPointerDown={(ev) => ev.stopPropagation()}
+                    className={`pointer-events-auto absolute -top-10 left-1/2 -translate-x-1/2 px-2 py-1 rounded-full border shadow-md flex items-center gap-1.5 whitespace-nowrap z-40 ${
+                      settings.darkMode
+                        ? 'bg-zinc-900 border-zinc-700 text-zinc-100'
+                        : 'bg-white border-zinc-200 text-zinc-800'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onDecompileImage(el.id)}
+                      className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:opacity-95 text-white text-[10px] font-semibold flex items-center gap-1"
+                    >
+                      <ScanSearch className="w-3 h-3" /> Decompile → Editable Nodes
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onAISketchToUIElement(el.id)}
+                      className="px-2 py-0.5 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:opacity-95 text-white text-[10px] font-semibold flex items-center gap-1"
+                    >
+                      <AppWindow className="w-3 h-3" /> Sketch → UI
+                    </button>
+                  </div>
+                )}
 
               {/* Floating Quick AI Action Pill above single selected Sticky/Shape */}
               {isSelected &&
@@ -1788,35 +2783,54 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 </div>
               )}
 
-              {/* Selection Frame & 8-Way Resize Handles */}
-              {isSelected && (
+              {/* Selection Frame, Rotation Handle & 8-Way Resize Handles */}
+              {isSelected && el.type !== 'comment-pin' && (
                 <div className="absolute -inset-1.5 rounded-2xl border-[1.5px] border-indigo-500 pointer-events-none">
-                  {(['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as ResizeHandle[]).map(
-                    (h) => {
-                      const posCls: Record<ResizeHandle, string> = {
-                        nw: '-top-1.5 -left-1.5 cursor-nwse-resize',
-                        n: '-top-1.5 left-1/2 -translate-x-1/2 cursor-ns-resize',
-                        ne: '-top-1.5 -right-1.5 cursor-nesw-resize',
-                        e: 'top-1/2 -right-1.5 -translate-y-1/2 cursor-ew-resize',
-                        se: '-bottom-1.5 -right-1.5 cursor-nwse-resize',
-                        s: '-bottom-1.5 left-1/2 -translate-x-1/2 cursor-ns-resize',
-                        sw: '-bottom-1.5 -left-1.5 cursor-nesw-resize',
-                        w: 'top-1/2 -left-1.5 -translate-y-1/2 cursor-ew-resize',
-                      };
-                      return (
-                        <div
-                          key={h}
-                          onPointerDown={(ev) => handleResizePointerDown(ev, el, h)}
-                          className={`pointer-events-auto absolute w-3 h-3 rounded-full bg-white border-2 border-indigo-600 shadow-xs hover:scale-125 transition-transform ${posCls[h]}`}
-                        />
-                      );
-                    }
+                  {/* Top Rotation Handle */}
+                  {selectedIds.length === 1 && !el.locked && (
+                    <div
+                      onPointerDown={(ev) => handleRotatePointerDown(ev, el)}
+                      title="Drag to rotate (Hold Shift for 15° snap)"
+                      className="pointer-events-auto absolute -top-7 left-1/2 -translate-x-1/2 w-5 h-5 rounded-full bg-white border-2 border-indigo-600 text-indigo-600 flex items-center justify-center shadow-xs cursor-grab hover:scale-115 transition-transform"
+                    >
+                      <RotateCw className="w-2.5 h-2.5" />
+                    </div>
                   )}
 
-                  {(activeResizeBadge?.id === el.id || selectedIds.length === 1) && (
-                    <div className="absolute -bottom-7 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-indigo-600 text-white text-[10px] font-mono whitespace-nowrap shadow-xs">
-                      {Math.round(el.width)} × {Math.round(el.height)}
+                  {!el.locked &&
+                    (['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as ResizeHandle[]).map(
+                      (h) => {
+                        const posCls: Record<ResizeHandle, string> = {
+                          nw: '-top-1.5 -left-1.5 cursor-nwse-resize',
+                          n: '-top-1.5 left-1/2 -translate-x-1/2 cursor-ns-resize',
+                          ne: '-top-1.5 -right-1.5 cursor-nesw-resize',
+                          e: 'top-1/2 -right-1.5 -translate-y-1/2 cursor-ew-resize',
+                          se: '-bottom-1.5 -right-1.5 cursor-nwse-resize',
+                          s: '-bottom-1.5 left-1/2 -translate-x-1/2 cursor-ns-resize',
+                          sw: '-bottom-1.5 -left-1.5 cursor-nesw-resize',
+                          w: 'top-1/2 -left-1.5 -translate-y-1/2 cursor-ew-resize',
+                        };
+                        return (
+                          <div
+                            key={h}
+                            onPointerDown={(ev) => handleResizePointerDown(ev, el, h)}
+                            className={`pointer-events-auto absolute w-3 h-3 rounded-full bg-white border-2 border-indigo-600 shadow-xs hover:scale-125 transition-transform ${posCls[h]}`}
+                          />
+                        );
+                      }
+                    )}
+
+                  {activeRotateBadge?.id === el.id ? (
+                    <div className="absolute -bottom-7 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-violet-600 text-white text-[10px] font-mono whitespace-nowrap shadow-xs">
+                      {activeRotateBadge.deg}°
                     </div>
+                  ) : (
+                    (activeResizeBadge?.id === el.id || selectedIds.length === 1) && (
+                      <div className="absolute -bottom-7 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-indigo-600 text-white text-[10px] font-mono whitespace-nowrap shadow-xs">
+                        {Math.round(el.width)} × {Math.round(el.height)}
+                        {el.rotation ? ` · ${el.rotation}°` : ''}
+                      </div>
+                    )
                   )}
                 </div>
               )}
@@ -1868,6 +2882,40 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           />
         )}
 
+        {/* Direct-DOM Live Freehand Stroke Overlay (zero React renders during draw) */}
+        <svg className="absolute top-0 left-0 overflow-visible pointer-events-none z-[10000]">
+          <path
+            ref={liveStrokePathRef}
+            d=""
+            fill="none"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+
+        {/* Ephemeral Laser Pointer Trail */}
+        {laserPoints.length >= 2 && (
+          <svg className="absolute top-0 left-0 overflow-visible pointer-events-none z-[10001]">
+            <path
+              d={pointsToSmoothSvgPath(laserPoints, 0, 0)}
+              fill="none"
+              stroke="#f43f5e"
+              strokeWidth={10 / Math.max(0.4, viewport.zoom)}
+              strokeOpacity={0.28}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <path
+              d={pointsToSmoothSvgPath(laserPoints, 0, 0)}
+              fill="none"
+              stroke="#fb7185"
+              strokeWidth={4 / Math.max(0.4, viewport.zoom)}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        )}
+
         {/* Remote Collaborator Named Cursors */}
         {settings.showCollaboratorCursors &&
           peers.map((peer) => (
@@ -1914,14 +2962,12 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           ))}
       </div>
 
-      {/* Own Named Cursor Badge & Slash (/) Chat Input Overlay */}
-      {(settings.showOwnNamedCursor || isTypingCursorChat || cursorChatText) && ownScreenPos && (
+      {/* Own Named Cursor Badge & Slash (/) Chat Input Overlay (hidden in Solo Mode) */}
+      {(!customization.soloMode &&
+        (settings.showOwnNamedCursor || isTypingCursorChat || cursorChatText)) && (
         <div
-          className="fixed z-30 pointer-events-none"
-          style={{
-            left: ownScreenPos.x + 14,
-            top: ownScreenPos.y + 14,
-          }}
+          ref={ownCursorRef}
+          className="fixed top-0 left-0 z-30 pointer-events-none opacity-0"
         >
           <div
             className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold text-white shadow-md flex items-center gap-1.5 whitespace-nowrap"
@@ -1962,4 +3008,4 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       )}
     </div>
   );
-};
+});
