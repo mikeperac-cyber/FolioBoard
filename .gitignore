@@ -7,3 +7,4 @@ src-tauri/target/
 *.msix
 *.log
 *.tsbuildinfo
+store-screenshots/
