@@ -1,7 +1,7 @@
 {
-  "name": "atelier-whiteboard",
+  "name": "folioboard",
   "private": true,
-  "version": "1.0.0",
+  "version": "5.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -10,7 +10,9 @@
     "start": "node server.mjs",
     "test": "vitest run",
     "desktop:dev": "tauri dev",
-    "desktop:build": "tauri build"
+    "desktop:build": "tauri build",
+    "store:assets": "node scripts/generate-store-assets.mjs",
+    "store:msix": "node scripts/build-msix.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.0",

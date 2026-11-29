@@ -77,6 +77,10 @@ import { expandSelectionWithGroups } from '../../services/layoutOperations';
 import { createMindMapChild, tidyMindMapTree } from '../../services/mindMapEngine';
 import { STUDIO_THEMES, getShadowPresetCss } from '../../services/studioCustomization';
 import { getStampDefinition } from '../../services/embedAndCodeEngine';
+import {
+  computeRedlineMeasurements,
+  convertPenToRecognizedShape,
+} from '../../services/premiumStudioEngine';
 
 type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 
@@ -126,6 +130,9 @@ interface CanvasStageProps {
   onSpawnStickyCluster: (notes: string[], anchorX: number, anchorY: number, color?: string) => void;
   onSpawnArtboardFrame: (w: number, h: number, label: string, anchorX: number, anchorY: number) => void;
   onRenderedCountChange: (count: number) => void;
+  magicInkEnabled?: boolean;
+  redlineMode?: boolean;
+  spotlightMode?: boolean;
 }
 
 const SHAPE_KINDS: ShapeKind[] = [
@@ -180,6 +187,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
   onSpawnStickyCluster,
   onSpawnArtboardFrame,
   onRenderedCountChange,
+  magicInkEnabled = false,
+  redlineMode = false,
+  spotlightMode = false,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const worldStageRef = useRef<HTMLDivElement | null>(null);
@@ -1430,6 +1440,15 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
         createdBy: profile.name,
         updatedAt: Date.now(),
       };
+      if (magicInkEnabled && !g.isHighlighter) {
+        const recognized = convertPenToRecognizedShape(committed);
+        if (recognized) {
+          onCommitElements([...elementsRef.current, recognized], [recognized]);
+          onSelectIds([recognized.id]);
+          onNotify(`Magic Ink converted stroke → ${recognized.shape}`);
+          return;
+        }
+      }
       onCommitElements([...elementsRef.current, committed], [committed]);
       return;
     }
@@ -2429,17 +2448,30 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                     onChangeActiveProvider={onChangeActiveProvider}
                     onUpdateProviderConfig={onUpdateProviderConfig}
                     onOpenAIModal={onOpenAIModal}
-                    onUpdateData={(wid, patch) =>
+                    onUpdateData={(wid, patch) => {
+                      if (el.locked) return;
                       updateSingleElement(wid, (prev) =>
-                        prev.type === 'widget'
+                        prev.type === 'widget' && !prev.locked
                           ? {
                               ...prev,
                               data: { ...prev.data, ...patch },
                               updatedAt: Date.now(),
                             }
                           : prev
-                      )
-                    }
+                      );
+                    }}
+                    onLiveUpdateData={(wid, patch) => {
+                      if (el.locked) return;
+                      liveSingleElement(wid, (prev) =>
+                        prev.type === 'widget' && !prev.locked
+                          ? {
+                              ...prev,
+                              data: { ...prev.data, ...patch },
+                              updatedAt: Date.now(),
+                            }
+                          : prev
+                      );
+                    }}
                     onSelectColor={onSelectColor}
                     onSpawnStickyCluster={onSpawnStickyCluster}
                     onSpawnArtboardFrame={onSpawnArtboardFrame}
@@ -2961,6 +2993,125 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
             </motion.div>
           ))}
       </div>
+
+      {/* Design Redline Spacing Overlay (Alt+M) */}
+      {redlineMode && selectedIds.length > 0 && (() => {
+        const selEls = elements.filter((e) => selectedIds.includes(e.id) && e.type !== 'connector');
+        const primary = selEls[0];
+        if (!primary) return null;
+        const lines = computeRedlineMeasurements(selEls, visibleNodeElements);
+        return (
+          <svg
+            className="absolute inset-0 w-full h-full pointer-events-none z-[25] overflow-visible"
+            aria-hidden="true"
+          >
+            {/* Primary Dimension Pill */}
+            <g
+              transform={`translate(${(primary.x + primary.width / 2) * viewport.zoom + viewport.x}, ${
+                primary.y * viewport.zoom + viewport.y - 16
+              })`}
+            >
+              <rect x={-38} y={-11} width={76} height={20} rx={6} fill="#ec4899" />
+              <text
+                textAnchor="middle"
+                y={3}
+                fill="#ffffff"
+                fontSize={10}
+                fontFamily="monospace"
+                fontWeight="700"
+              >
+                {Math.round(primary.width)}×{Math.round(primary.height)}
+              </text>
+            </g>
+            {lines.map((m) => {
+              const sx1 = m.x1 * viewport.zoom + viewport.x;
+              const sy1 = m.y1 * viewport.zoom + viewport.y;
+              const sx2 = m.x2 * viewport.zoom + viewport.x;
+              const sy2 = m.y2 * viewport.zoom + viewport.y;
+              const mx = (sx1 + sx2) / 2;
+              const my = (sy1 + sy2) / 2;
+              return (
+                <g key={m.id}>
+                  <line
+                    x1={sx1}
+                    y1={sy1}
+                    x2={sx2}
+                    y2={sy2}
+                    stroke="#ec4899"
+                    strokeWidth={1.5}
+                    strokeDasharray="4 3"
+                  />
+                  <rect x={mx - 20} y={my - 9} width={40} height={18} rx={5} fill="#ec4899" />
+                  <text
+                    x={mx}
+                    y={my + 3}
+                    textAnchor="middle"
+                    fill="#ffffff"
+                    fontSize={9}
+                    fontFamily="monospace"
+                    fontWeight="700"
+                  >
+                    {m.distancePx}px
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+        );
+      })()}
+
+      {/* Spatial Presentation Spotlight Dimmer (Alt+S) */}
+      {spotlightMode && selectedIds.length > 0 && (() => {
+        const selEls = elements.filter((e) => selectedIds.includes(e.id) && e.type !== 'connector');
+        if (selEls.length === 0) return null;
+        const pad = 18;
+        let minX = Infinity;
+        let minY = Infinity;
+        let maxX = -Infinity;
+        let maxY = -Infinity;
+        for (const el of selEls) {
+          minX = Math.min(minX, el.x * viewport.zoom + viewport.x);
+          minY = Math.min(minY, el.y * viewport.zoom + viewport.y);
+          maxX = Math.max(maxX, (el.x + el.width) * viewport.zoom + viewport.x);
+          maxY = Math.max(maxY, (el.y + el.height) * viewport.zoom + viewport.y);
+        }
+        const holeX = minX - pad;
+        const holeY = minY - pad;
+        const holeW = Math.max(40, maxX - minX + pad * 2);
+        const holeH = Math.max(40, maxY - minY + pad * 2);
+        return (
+          <svg
+            className="fixed inset-0 w-screen h-screen pointer-events-none z-[24]"
+            aria-hidden="true"
+          >
+            <defs>
+              <mask id="atelier-spotlight-mask">
+                <rect x="0" y="0" width="100%" height="100%" fill="white" />
+                <rect x={holeX} y={holeY} width={holeW} height={holeH} rx={20} fill="black" />
+              </mask>
+            </defs>
+            <rect
+              x="0"
+              y="0"
+              width="100%"
+              height="100%"
+              fill="rgba(9, 9, 11, 0.58)"
+              mask="url(#atelier-spotlight-mask)"
+            />
+            <rect
+              x={holeX}
+              y={holeY}
+              width={holeW}
+              height={holeH}
+              rx={20}
+              fill="none"
+              stroke="#6366f1"
+              strokeWidth={2}
+              strokeOpacity={0.85}
+            />
+          </svg>
+        );
+      })()}
 
       {/* Own Named Cursor Badge & Slash (/) Chat Input Overlay (hidden in Solo Mode) */}
       {(!customization.soloMode &&

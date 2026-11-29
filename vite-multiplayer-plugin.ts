@@ -33,22 +33,42 @@ interface ManagedSessionRecord {
 }
 
 const managedSessions = new Map<string, ManagedSessionRecord>();
+const MAX_MANAGED_SESSIONS = 2000;
+
+function putManagedSession(token: string, record: ManagedSessionRecord) {
+  if (managedSessions.size >= MAX_MANAGED_SESSIONS) {
+    const oldestKey = managedSessions.keys().next().value;
+    if (oldestKey) managedSessions.delete(oldestKey);
+  }
+  managedSessions.set(token, record);
+}
 
 function readJsonBody(req: IncomingMessage): Promise<any> {
   return new Promise((resolve) => {
     let raw = '';
+    let settled = false;
+    const finish = (val: any) => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
     req.on('data', (chunk) => {
+      if (settled) return;
       raw += chunk.toString();
-      if (raw.length > 512_000) req.destroy();
+      if (raw.length > 512_000) {
+        finish({});
+        req.destroy();
+      }
     });
     req.on('end', () => {
       try {
-        resolve(raw ? JSON.parse(raw) : {});
+        finish(raw ? JSON.parse(raw) : {});
       } catch {
-        resolve({});
+        finish({});
       }
     });
-    req.on('error', () => resolve({}));
+    req.on('error', () => finish({}));
+    req.on('close', () => finish({}));
   });
 }
 
@@ -72,13 +92,16 @@ ssrfBlockList.addSubnet('224.0.0.0', 4, 'ipv4');
 ssrfBlockList.addSubnet('240.0.0.0', 4, 'ipv4');
 ssrfBlockList.addAddress('::', 'ipv6');
 ssrfBlockList.addAddress('::1', 'ipv6');
+ssrfBlockList.addSubnet('::', 96, 'ipv6');
 ssrfBlockList.addSubnet('fe80::', 10, 'ipv6');
 ssrfBlockList.addSubnet('fc00::', 7, 'ipv6');
 ssrfBlockList.addSubnet('ff00::', 8, 'ipv6');
 ssrfBlockList.addSubnet('::ffff:0:0', 96, 'ipv6');
 ssrfBlockList.addSubnet('64:ff9b::', 96, 'ipv6');
 ssrfBlockList.addSubnet('100::', 64, 'ipv6');
+ssrfBlockList.addSubnet('2001::', 32, 'ipv6');
 ssrfBlockList.addSubnet('2001:db8::', 32, 'ipv6');
+ssrfBlockList.addSubnet('2002::', 16, 'ipv6');
 
 function isBlockedIpAddress(ipRaw: string): boolean {
   const ip = ipRaw.toLowerCase().replace(/^\[|\]$/g, '').split('%')[0].trim();
@@ -109,8 +132,12 @@ function fetchPinnedPublicHtml(
         method: 'GET',
         servername: parsedUrl.hostname.replace(/^\[|\]$/g, ''),
         timeout: timeoutMs,
-        lookup: (_host, _opts, cb: any) => {
-          cb(null, pinnedIp, pinnedFamily);
+        lookup: (_host, opts, cb: any) => {
+          if (opts && (opts as any).all) {
+            cb(null, [{ address: pinnedIp, family: pinnedFamily }]);
+          } else {
+            cb(null, pinnedIp, pinnedFamily);
+          }
         },
         headers: {
           Host: parsedUrl.host,
@@ -166,7 +193,7 @@ function validatePublicUrlForImport(rawUrl: string): { valid: boolean; reason?: 
   if (parsed.username || parsed.password) {
     return { valid: false, reason: 'Embedded credentials are not allowed' };
   }
-  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').trim();
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '').trim();
   if (
     !host ||
     host === 'localhost' ||
@@ -227,7 +254,13 @@ export async function handleAtelierApiRequest(
   req: IncomingMessage,
   res: ServerResponse
 ): Promise<boolean> {
-  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  let url: URL;
+  try {
+    url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  } catch {
+    sendJson(res, 400, { error: 'Malformed request URL or Host header' });
+    return true;
+  }
 
   // 1. Zero-API-Key Sign-In Session Issuer
   if (req.method === 'POST' && url.pathname === '/api/auth/session') {
@@ -247,7 +280,7 @@ export async function handleAtelierApiRequest(
       creditsRemaining: 100,
       createdAt: Date.now(),
     };
-    managedSessions.set(token, record);
+    putManagedSession(token, record);
 
     sendJson(res, 200, {
       userId,
@@ -436,10 +469,20 @@ export function attachMultiplayerWss(server: import('http').Server) {
   const wss = new WebSocketServer({ noServer: true });
   const rooms = new Map<string, RoomState>();
 
+  const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
   const getOrCreateRoom = (roomId: string): RoomState => {
     let room = rooms.get(roomId);
     if (!room) {
-      room = { elements: {}, peers: new Map() };
+      if (rooms.size >= 500) {
+        for (const [k, r] of rooms.entries()) {
+          if (r.peers.size === 0) {
+            rooms.delete(k);
+            if (rooms.size < 500) break;
+          }
+        }
+      }
+      room = { elements: Object.create(null), peers: new Map() };
       rooms.set(roomId, room);
     }
     return room;
@@ -455,16 +498,29 @@ export function attachMultiplayerWss(server: import('http').Server) {
   };
 
   server.on('upgrade', (request: IncomingMessage, socket, head) => {
-    const url = new URL(request.url || '/', `http://${request.headers.host || 'localhost'}`);
+    let url: URL;
+    try {
+      url = new URL(request.url || '/', `http://${request.headers.host || 'localhost'}`);
+    } catch {
+      socket.destroy();
+      return;
+    }
     if (url.pathname !== '/ws-whiteboard') return;
 
     wss.handleUpgrade(request, socket, head, (ws) => {
+      ws.on('error', () => {});
       const roomId = (url.searchParams.get('room') || 'studio-main').slice(0, 64);
       const peerId = (url.searchParams.get('peerId') || Math.random().toString(36).slice(2, 10)).slice(0, 40);
       const name = (url.searchParams.get('name') || 'Designer').slice(0, 32);
       const color = (url.searchParams.get('color') || '#6366f1').slice(0, 16);
 
       const room = getOrCreateRoom(roomId);
+      const prevPeer = room.peers.get(peerId);
+      if (prevPeer && prevPeer.ws !== ws) {
+        try {
+          prevPeer.ws.close();
+        } catch {}
+      }
       const peer: RoomPeer = { ws, peerId, name, color, x: 0, y: 0 };
       room.peers.set(peerId, peer);
 
@@ -529,7 +585,11 @@ export function attachMultiplayerWss(server: import('http').Server) {
               break;
             }
             case 'element-upsert': {
-              if (msg.element && typeof msg.element.id === 'string') {
+              if (
+                msg.element &&
+                typeof msg.element.id === 'string' &&
+                !UNSAFE_KEYS.has(msg.element.id)
+              ) {
                 room.elements[msg.element.id] = msg.element;
                 broadcast(room, peerId, {
                   type: 'element-upsert',
@@ -542,10 +602,10 @@ export function attachMultiplayerWss(server: import('http').Server) {
             case 'elements-batch': {
               if (Array.isArray(msg.elements)) {
                 if (msg.replaceAll) {
-                  room.elements = {};
+                  room.elements = Object.create(null);
                 }
                 for (const el of msg.elements) {
-                  if (el && typeof el.id === 'string') {
+                  if (el && typeof el.id === 'string' && !UNSAFE_KEYS.has(el.id)) {
                     room.elements[el.id] = el;
                   }
                 }
@@ -561,7 +621,9 @@ export function attachMultiplayerWss(server: import('http').Server) {
             case 'element-delete': {
               const ids: string[] = Array.isArray(msg.ids) ? msg.ids : [];
               for (const id of ids) {
-                delete room.elements[id];
+                if (typeof id === 'string' && !UNSAFE_KEYS.has(id)) {
+                  delete room.elements[id];
+                }
               }
               broadcast(room, peerId, {
                 type: 'element-delete',
@@ -601,8 +663,10 @@ export function attachMultiplayerWss(server: import('http').Server) {
       });
 
       ws.on('close', () => {
-        room.peers.delete(peerId);
-        broadcast(room, peerId, { type: 'peer-leave', peerId });
+        if (room.peers.get(peerId) === peer) {
+          room.peers.delete(peerId);
+          broadcast(room, peerId, { type: 'peer-leave', peerId });
+        }
         if (room.peers.size === 0 && Object.keys(room.elements).length === 0) {
           rooms.delete(roomId);
         }
@@ -618,8 +682,12 @@ export function multiplayerVitePlugin(): Plugin {
     name: 'atelier-multiplayer-ws',
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
-        const handled = await handleAtelierApiRequest(req, res);
-        if (!handled) next();
+        try {
+          const handled = await handleAtelierApiRequest(req, res);
+          if (!handled) next();
+        } catch (err) {
+          next(err);
+        }
       });
       if (server.httpServer) {
         attachMultiplayerWss(server.httpServer as import('http').Server);

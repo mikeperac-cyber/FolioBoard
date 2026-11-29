@@ -4,5 +4,6 @@ src-tauri/target/
 .superpowers/
 .worktrees/
 *.exe
+*.msix
 *.log
 *.tsbuildinfo

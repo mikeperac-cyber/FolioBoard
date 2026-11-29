@@ -77,7 +77,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     boardTitle
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '') || 'atelier-board';
+      .replace(/^-|-$/g, '') || 'folioboard';
 
   const generatedRepoFiles = React.useMemo(
     () => (open ? compileBoardToReactTailwindProject(boardTitle, elements) : {}),
@@ -113,7 +113,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       type: 'application/json;charset=utf-8',
     });
     const url = URL.createObjectURL(blob);
-    triggerBrowserDownload(`${safeSlug}.atelier-codebundle.json`, url);
+    triggerBrowserDownload(`${safeSlug}.folio-codebundle.json`, url);
     setTimeout(() => URL.revokeObjectURL(url), 2500);
     onNotify(`Downloaded ${Object.keys(generatedRepoFiles).length}-file React + Tailwind code bundle`);
   };
@@ -190,9 +190,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     const raw = serializeAtelierDocument(boardTitle, elements);
     const blob = new Blob([raw], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
-    triggerBrowserDownload(`${safeSlug}.atelier`, url);
+    triggerBrowserDownload(`${safeSlug}.folio`, url);
     setTimeout(() => URL.revokeObjectURL(url), 2500);
-    onNotify(`Saved ${safeSlug}.atelier project file`);
+    onNotify(`Saved ${safeSlug}.folio project file`);
   };
 
   const handleExportPdfDeck = () => {
@@ -293,7 +293,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       onImportAtelierBoard(doc.title, doc.elements);
       onClose();
     } catch {
-      setErrorMsg('Invalid .atelier project file. Please choose a valid Atelier JSON file.');
+      setErrorMsg('Invalid .folio / .atelier project file. Please choose a valid FolioBoard JSON file.');
     }
   };
 
@@ -425,7 +425,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     <FileJson className="w-4 h-4" />
                   </div>
                   <div>
-                    <div className="text-xs font-bold">Portable .atelier Project File</div>
+                    <div className="text-xs font-bold">Portable .folio Project File</div>
                     <p className="text-[11px] text-zinc-500">
                       Save full interactive widgets, frames & connections offline or open an existing board
                     </p>
@@ -438,7 +438,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     onClick={handleSaveProjectFile}
                     className="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
                   >
-                    <Download className="w-3.5 h-3.5" /> Save .atelier
+                    <Download className="w-3.5 h-3.5" /> Save .folio
                   </button>
                   <button
                     type="button"
@@ -450,7 +450,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".atelier,.json,application/json"
+                    accept=".folio,.atelier,.json,application/json"
                     className="hidden"
                     onChange={(e) => {
                       const f = e.target.files?.[0];

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Atelier Studio",
-  "version": "4.2.0",
-  "identifier": "studio.atelier.whiteboard",
+  "productName": "FolioBoard",
+  "version": "5.0.0",
+  "identifier": "app.folioboard.desktop",
   "build": {
     "beforeDevCommand": "npm run dev -- --port 5173",
     "devUrl": "http://localhost:5173",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Atelier · Collaborative Design & Whiteboarding Studio",
+        "title": "FolioBoard — Infinite Whiteboard for Design, Lessons & Meetings",
         "width": 1440,
         "height": 920,
         "minWidth": 960,
@@ -22,12 +22,25 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self' tauri: http://tauri.localhost https://tauri.localhost; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' data: blob:; frame-src https://www.youtube.com https://www.figma.com https://www.loom.com https://codepen.io https://player.vimeo.com; connect-src 'self' https: wss: ws://localhost:* http://localhost:*"
     }
   },
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "publisher": "FolioBoard",
+    "category": "Productivity",
+    "copyright": "Copyright (c) 2026 FolioBoard",
+    "shortDescription": "Infinite whiteboard for design critiques, interactive lessons, and team meetings.",
+    "longDescription": "FolioBoard is a local-first infinite canvas combining freehand Magic Ink drawing, 18 interactive design/lesson/meeting widgets, reusable component libraries, redline spacing measurements, mind maps, presentation spotlight mode, and vector SVG/PNG/PDF/React export.",
+    "fileAssociations": [
+      {
+        "ext": ["folio", "atelier"],
+        "name": "FolioBoard Project",
+        "description": "FolioBoard Infinite Whiteboard Project File",
+        "mimeType": "application/vnd.folioboard.project+json"
+      }
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -35,6 +48,9 @@
       "icons/icon.ico"
     ],
     "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      },
       "nsis": {
         "installMode": "currentUser"
       }

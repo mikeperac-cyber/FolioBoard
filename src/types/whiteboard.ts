@@ -52,7 +52,9 @@ export type WidgetKind =
   | 'lesson-flashcard'
   | 'lesson-objectives'
   | 'meeting-agenda'
-  | 'action-items';
+  | 'action-items'
+  | 'confidence-meter'
+  | 'math-formula';
 
 export interface Point {
   x: number;

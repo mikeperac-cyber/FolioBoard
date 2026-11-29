@@ -162,7 +162,7 @@ export function compileBoardToReactTailwindProject(
 
   files['src/tokens.css'] = `@import "tailwindcss";\n\n:root {\n${cssVars}\n}\n`;
 
-  const usedNames = new Set<string>();
+  const usedNames = new Set<string>(['React', 'App']);
   const screenRecords = graph.screens.map((screen, idx) => {
     const label = getPrototypeScreenLabel(screen);
     const baseName = toPascalIdentifier(label, idx);
@@ -267,7 +267,14 @@ export function compileBoardToReactTailwindProject(
 }
 
 function stripTags(html: string): string {
-  return html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+  const unwrapped = html.replace(/\{\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s*\}/g, (_m, lit: string) => {
+    try {
+      return JSON.parse(lit.startsWith("'") ? `"${lit.slice(1, -1).replace(/"/g, '\\"')}"` : lit);
+    } catch {
+      return lit.slice(1, -1);
+    }
+  });
+  return unwrapped.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
 }
 
 export function parseReactJsxToCanvasElements(
@@ -282,16 +289,17 @@ export function parseReactJsxToCanvasElements(
 
   for (const [filePath, source] of Object.entries(files)) {
     if (!source || !source.trim()) continue;
+    if (/\.(json|css|scss|md|txt|html|svg|yml|yaml|lock)$/i.test(filePath)) continue;
     const baseName =
       filePath
         .split(/[\\/]/)
         .pop()
         ?.replace(/\.(tsx|jsx|ts|js)$/i, '') || `Component ${colIdx + 1}`;
 
-    const headingMatch = source.match(/<h[1-4][^>]*>([\s\S]*?)<\/h[1-4]>/i);
-    const paraMatch = source.match(/<p[^>]*>([\s\S]*?)<\/p>/i);
+    const headingMatch = source.match(/<h[1-4]\b(?:"[^"]*"|'[^']*'|\{[^}]*\}|[^>])*>([\s\S]*?)<\/h[1-4]>/i);
+    const paraMatch = source.match(/<p\b(?:"[^"]*"|'[^']*'|\{[^}]*\}|[^>])*>([\s\S]*?)<\/p>/i);
     const buttonMatches = Array.from(
-      source.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/gi)
+      source.matchAll(/<button\b(?:"[^"]*"|'[^']*'|\{[^}]*\}|[^>])*>([\s\S]*?)<\/button>/gi)
     ).map((m) => stripTags(m[1]));
 
     const headline = headingMatch ? stripTags(headingMatch[1]) : baseName;

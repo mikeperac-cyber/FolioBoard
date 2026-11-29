@@ -74,14 +74,14 @@ export function collectUpstreamContext(
   for (const conn of incoming) {
     const src = byId.get(conn.fromId);
     if (!src) continue;
-    if (src.type === 'sticky' && src.text.trim()) {
+    if (src.type === 'sticky' && src.text?.trim()) {
       chunks.push(`Sticky: ${src.text.trim()}`);
     } else if (src.type === 'shape' && src.text?.trim()) {
       chunks.push(`Shape: ${src.text.trim()}`);
     } else if (src.type === 'ui-preview') {
       chunks.push(`Screen "${src.title}": ${src.headline} — ${src.subheadline}`);
     } else if (src.type === 'agent-node') {
-      const out = src.lastOutput?.trim() || src.promptTemplate.trim();
+      const out = src.lastOutput?.trim() || src.promptTemplate?.trim() || '';
       if (out) chunks.push(`Agent (${src.roleTitle}): ${out}`);
     }
   }
@@ -176,18 +176,31 @@ export async function executeAgentPipeline(
       .join('\n\n');
 
     const intent = mapOutputModeToIntent(node.outputMode);
-    const res = await runAIDesignAssistant({
-      intent,
-      prompt: combinedPrompt || node.roleTitle,
-      elements: workingElements,
-      selectedIds: [node.id],
-      providerId: node.providerId,
-      modelOverride: node.model,
-      vault,
-      authSession,
-      anchorWorld: { x: node.x + node.width + 260, y: node.y + 80 },
-      authorName: node.roleTitle || 'AI Agent',
-    });
+    let res;
+    try {
+      res = await runAIDesignAssistant({
+        intent,
+        prompt: combinedPrompt || node.roleTitle,
+        elements: workingElements,
+        selectedIds: [node.id],
+        providerId: node.providerId,
+        modelOverride: node.model,
+        vault,
+        authSession,
+        anchorWorld: { x: node.x + node.width + 260, y: node.y + 80 },
+        authorName: node.roleTitle || 'AI Agent',
+      });
+    } catch (err) {
+      const failedNode: AgentNodeElement = {
+        ...node,
+        status: 'error',
+        errorMessage: err instanceof Error ? err.message : 'Agent execution failed',
+        updatedAt: Date.now(),
+      };
+      workingElements[idx] = failedNode;
+      updatedMap.set(nodeId, failedNode);
+      continue;
+    }
 
     const finishedNode: AgentNodeElement = {
       ...node,

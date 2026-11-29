@@ -190,14 +190,16 @@ export function groupElements(
   selectedIds: string[]
 ): { nextElements: CanvasElement[]; changed: CanvasElement[]; groupId: string | null } {
   const idSet = new Set(selectedIds);
-  const targets = elements.filter((el) => idSet.has(el.id) && el.type !== 'connector');
+  const targets = elements.filter(
+    (el) => idSet.has(el.id) && el.type !== 'connector' && !el.locked
+  );
   if (targets.length < 2) return { nextElements: elements, changed: [], groupId: null };
 
   const groupId = `grp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const now = Date.now();
   const changed: CanvasElement[] = [];
   const nextElements = elements.map((el) => {
-    if (!idSet.has(el.id) || el.type === 'connector') return el;
+    if (!idSet.has(el.id) || el.type === 'connector' || el.locked) return el;
     const updated = { ...el, groupId, updatedAt: now };
     changed.push(updated);
     return updated;
@@ -211,14 +213,16 @@ export function ungroupElements(
 ): { nextElements: CanvasElement[]; changed: CanvasElement[] } {
   const idSet = new Set(selectedIds);
   const groupIds = new Set(
-    elements.filter((el) => idSet.has(el.id) && el.groupId).map((el) => el.groupId!)
+    elements
+      .filter((el) => idSet.has(el.id) && el.groupId && !el.locked)
+      .map((el) => el.groupId!)
   );
   if (groupIds.size === 0) return { nextElements: elements, changed: [] };
 
   const now = Date.now();
   const changed: CanvasElement[] = [];
   const nextElements = elements.map((el) => {
-    if (!el.groupId || !groupIds.has(el.groupId)) return el;
+    if (!el.groupId || !groupIds.has(el.groupId) || el.locked) return el;
     const updated = { ...el, groupId: undefined, updatedAt: now };
     changed.push(updated);
     return updated;

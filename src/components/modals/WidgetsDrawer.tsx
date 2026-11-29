@@ -13,7 +13,7 @@ interface WidgetsDrawerProps {
 }
 
 const CATEGORY_TABS: { id: 'all' | WidgetCategory; label: string }[] = [
-  { id: 'all', label: 'All (16)' },
+  { id: 'all', label: `All (${DESIGNER_WIDGETS.length})` },
   { id: 'design', label: 'Design' },
   { id: 'lesson', label: 'Lessons' },
   { id: 'meeting', label: 'Meetings' },

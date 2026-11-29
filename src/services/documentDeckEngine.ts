@@ -35,7 +35,7 @@ export function validatePublicImportUrl(rawUrl: string): {
     return { valid: false, reason: 'Embedded URL credentials are not allowed' };
   }
 
-  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').trim();
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '').trim();
   if (!host) {
     return { valid: false, reason: 'Missing hostname' };
   }
@@ -50,16 +50,18 @@ export function validatePublicImportUrl(rawUrl: string): {
     return { valid: false, reason: 'Local/internal hostnames are blocked' };
   }
 
-  // Block IPv6 loopback, unspecified, link-local, unique-local, and IPv4-mapped IPv6
+  // Block IPv6 loopback, unspecified, link-local (fe80::/10), unique-local, multicast, NAT64, IPv4-compat/mapped
   if (host.includes(':')) {
     if (
       host === '::1' ||
       host === '::' ||
       host === '0:0:0:0:0:0:0:1' ||
       host === '0:0:0:0:0:0:0:0' ||
-      host.startsWith('fe80:') ||
-      host.startsWith('fc') ||
-      host.startsWith('fd') ||
+      /^fe[89ab][0-9a-f]:/i.test(host) ||
+      /^f[cd][0-9a-f]{2}:/i.test(host) ||
+      /^ff[0-9a-f]{2}:/i.test(host) ||
+      host.startsWith('64:ff9b:') ||
+      /^::[0-9a-f:.]+$/i.test(host) ||
       host.includes('ffff:')
     ) {
       return { valid: false, reason: 'Private or loopback IPv6 addresses are blocked' };
@@ -134,7 +136,9 @@ export function convertUrlMetadataToCanvas(
     subheadline: meta.url,
     primaryCta: meta.ctas[0] || 'Visit Page',
     secondaryCta: meta.ctas[1] || 'Inspect Flow',
-    codeSnippet: `<section className="p-6 rounded-2xl bg-white shadow"><h1>${baseTitle}</h1><p>${meta.url}</p></section>`,
+    codeSnippet: `<section className="p-6 rounded-2xl bg-white shadow"><h1>{${JSON.stringify(
+      baseTitle
+    )}}</h1><p>{${JSON.stringify(meta.url)}}</p></section>`,
     zIndex: startZ + 1,
     updatedAt: now,
   };
@@ -166,12 +170,24 @@ export function convertUrlMetadataToCanvas(
 
 function unescapePdfLiteral(str: string): string {
   return str
-    .replace(/\\n/g, '\n')
-    .replace(/\\r/g, '')
-    .replace(/\\t/g, ' ')
-    .replace(/\\\(/g, '(')
-    .replace(/\\\)/g, ')')
-    .replace(/\\\\/g, '\\')
+    .replace(/\\([nrt()\\])/g, (_m, ch: string) => {
+      switch (ch) {
+        case 'n':
+          return '\n';
+        case 'r':
+          return '';
+        case 't':
+          return ' ';
+        case '(':
+          return '(';
+        case ')':
+          return ')';
+        case '\\':
+          return '\\';
+        default:
+          return ch;
+      }
+    })
     .replace(/[^\x20-\x7E\n]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -450,9 +466,10 @@ export function generateMultiPagePdfBytes(
     const scale = Math.min(availW / slide.width, availH / slide.height);
 
     for (const child of slide.children.slice(0, 40)) {
-      const rx = 36 + (child.x - slide.x) * scale;
       const rw = Math.max(48, Math.min(availW, child.width * scale));
       const rh = Math.max(26, Math.min(availH, child.height * scale));
+      const rawRx = 36 + (child.x - slide.x) * scale;
+      const rx = Math.max(24, Math.min(PAGE_W - 24 - rw, rawRx));
       const ry = Math.max(28, PAGE_H - 68 - (child.y - slide.y) * scale - rh);
 
       ops.push(`${hexToPdfRgb(child.color || '#fde047')} rg`);

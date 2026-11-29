@@ -93,6 +93,18 @@ import {
   buildLessonSummaryMarkdown,
   buildMeetingMinutesMarkdown,
 } from './services/studioWorkflows';
+import {
+  clusterStickiesByColor,
+  convertPenToRecognizedShape,
+  createComponentFromSelection,
+  flipElements,
+  instantiateStudioComponent,
+  loadComponentLibrary,
+  nudgeElements,
+  saveComponentLibrary,
+  selectSimilarElements,
+  type SavedStudioComponent,
+} from './services/premiumStudioEngine';
 
 const WidgetsDrawer = lazy(() =>
   import('./components/modals/WidgetsDrawer').then((m) => ({ default: m.WidgetsDrawer }))
@@ -141,6 +153,16 @@ const ShortcutsAndStatsModal = lazy(() =>
 const PersonalNotesDrawer = lazy(() =>
   import('./components/inspector/PersonalNotesDrawer').then((m) => ({
     default: m.PersonalNotesDrawer,
+  }))
+);
+const ComponentLibraryDrawer = lazy(() =>
+  import('./components/modals/ComponentLibraryDrawer').then((m) => ({
+    default: m.ComponentLibraryDrawer,
+  }))
+);
+const StoreComplianceModal = lazy(() =>
+  import('./components/modals/StoreComplianceModal').then((m) => ({
+    default: m.StoreComplianceModal,
   }))
 );
 import {
@@ -239,7 +261,7 @@ function buildStarterElements(): CanvasElement[] {
       width: 345,
       height: 60,
       color: '#6366f1',
-      text: 'Atelier · Collaborative Design Space',
+      text: 'FolioBoard · Infinite Design, Lesson & Meeting Canvas',
       filled: true,
       zIndex: 2,
       updatedAt: now,
@@ -483,6 +505,16 @@ export function App() {
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [prototypeModalOpen, setPrototypeModalOpen] = useState(false);
   const [timelineOpen, setTimelineOpen] = useState(false);
+
+  // v5.0 Premium Studio States (Magic Ink, Redlines, Spotlight, Component Library, Backup/Privacy)
+  const [magicInkEnabled, setMagicInkEnabled] = useState(false);
+  const [redlineMode, setRedlineMode] = useState(false);
+  const [spotlightMode, setSpotlightMode] = useState(false);
+  const [componentsOpen, setComponentsOpen] = useState(false);
+  const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
+  const [savedComponents, setSavedComponents] = useState<SavedStudioComponent[]>(() =>
+    loadComponentLibrary()
+  );
 
   // Pillar 1: Multi-Board Workspace State
   const [activeBoardId, setActiveBoardId] = useState<string>(() => {
@@ -1116,9 +1148,12 @@ export function App() {
       const list = Array.from(files);
       const anchor = worldAnchor || getViewportCenterWorld();
 
-      // Check for .atelier board file first
+      // Check for .folio or .atelier board file first
       const boardFile = list.find(
-        (f) => f.name.endsWith('.atelier') || f.name.endsWith('.json')
+        (f) =>
+          f.name.endsWith('.folio') ||
+          f.name.endsWith('.atelier') ||
+          f.name.endsWith('.json')
       );
       if (boardFile) {
         try {
@@ -1129,7 +1164,7 @@ export function App() {
           showToast(`Opened "${doc.title}" (${doc.elements.length} items)`);
           return;
         } catch {
-          showToast('Could not parse .atelier file');
+          showToast('Could not parse FolioBoard (.folio / .atelier) file');
           return;
         }
       }
@@ -1973,6 +2008,9 @@ export function App() {
         setTemplatesModalOpen(false);
         setPrototypeModalOpen(false);
         setTimelineOpen(false);
+        setComponentsOpen(false);
+        setPrivacyModalOpen(false);
+        setSpotlightMode(false);
         if (customization.zenMode) {
           setCustomization((c) => ({ ...c, zenMode: false }));
         }
@@ -1991,7 +2029,9 @@ export function App() {
         prototypeModalOpen ||
         settingsOpen ||
         aiCopilotOpen ||
-        notesOpen;
+        notesOpen ||
+        componentsOpen ||
+        privacyModalOpen;
       if (anyModalOpen) return;
 
       if ((e.ctrlKey || e.metaKey) && lower === 'z') {
@@ -2050,6 +2090,42 @@ export function App() {
       if (e.altKey && lower === 'i') {
         e.preventDefault();
         setActiveTool('stamp');
+        return;
+      }
+      if (e.altKey && lower === 'm') {
+        e.preventDefault();
+        const next = !redlineMode;
+        setRedlineMode(next);
+        showToast(next ? 'Design Redline Spacing ON (Alt+M)' : 'Design Redline Spacing OFF');
+        return;
+      }
+      if (e.altKey && lower === 's') {
+        e.preventDefault();
+        const next = !spotlightMode;
+        setSpotlightMode(next);
+        showToast(next ? 'Presentation Spotlight ON (Alt+S)' : 'Presentation Spotlight OFF');
+        return;
+      }
+
+      // Precision Keyboard Nudge (Arrow = 1px, Shift+Arrow = 10px)
+      if (
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        selectedIds.length > 0 &&
+        (e.key === 'ArrowLeft' ||
+          e.key === 'ArrowRight' ||
+          e.key === 'ArrowUp' ||
+          e.key === 'ArrowDown')
+      ) {
+        e.preventDefault();
+        const step = e.shiftKey ? 10 : 1;
+        const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+        const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+        const res = nudgeElements(elementsRef.current, selectedIds, dx, dy);
+        if (res.changed.length > 0) {
+          commitElements(res.nextElements, res.changed, false, 'Nudge');
+        }
         return;
       }
 
@@ -2190,6 +2266,10 @@ export function App() {
     settingsOpen,
     aiCopilotOpen,
     notesOpen,
+    componentsOpen,
+    privacyModalOpen,
+    redlineMode,
+    spotlightMode,
     handleUndo,
     handleRedo,
     handleDuplicateSelected,
@@ -2279,8 +2359,14 @@ export function App() {
         category: 'Lesson',
         run: () => {
           const md = buildLessonSummaryMarkdown(boardTitle, elementsRef.current);
-          navigator.clipboard?.writeText(md).catch(() => {});
-          showToast('Copied Lesson Study Guide (Markdown)');
+          if (!navigator.clipboard?.writeText) {
+            showToast('Clipboard unavailable in this context');
+            return;
+          }
+          navigator.clipboard
+            .writeText(md)
+            .then(() => showToast('Copied Lesson Study Guide (Markdown)'))
+            .catch(() => showToast('Could not copy to clipboard'));
         },
       },
       { id: 'cmd-meeting-agenda', label: 'Meeting: Drop Agenda & Timeboxer', category: 'Meeting', run: () => handleSpawnWidget('meeting-agenda') },
@@ -2291,9 +2377,97 @@ export function App() {
         category: 'Meeting',
         run: () => {
           const md = buildMeetingMinutesMarkdown(boardTitle, elementsRef.current);
-          navigator.clipboard?.writeText(md).catch(() => {});
-          showToast('Copied Meeting Minutes (Markdown)');
+          if (!navigator.clipboard?.writeText) {
+            showToast('Clipboard unavailable in this context');
+            return;
+          }
+          navigator.clipboard
+            .writeText(md)
+            .then(() => showToast('Copied Meeting Minutes (Markdown)'))
+            .catch(() => showToast('Could not copy to clipboard'));
         },
+      },
+      {
+        id: 'cmd-magic-ink',
+        label: `Premium: Toggle Magic Ink Shape Recognition (${magicInkEnabled ? 'ON' : 'OFF'})`,
+        category: 'Premium',
+        run: () => {
+          setMagicInkEnabled((v) => !v);
+          showToast(!magicInkEnabled ? 'Magic Ink ON — draw shapes freehand!' : 'Magic Ink OFF');
+        },
+      },
+      {
+        id: 'cmd-redline',
+        label: `Design: Toggle Redline Spacing & Distance Overlay (${redlineMode ? 'ON' : 'OFF'})`,
+        category: 'Design',
+        shortcut: '⌥M',
+        run: () => setRedlineMode((r) => !r),
+      },
+      {
+        id: 'cmd-spotlight',
+        label: `Present: Toggle Presentation Spotlight Dimmer (${spotlightMode ? 'ON' : 'OFF'})`,
+        category: 'Lesson',
+        shortcut: '⌥S',
+        run: () => setSpotlightMode((s) => !s),
+      },
+      {
+        id: 'cmd-components',
+        label: 'Design: Open Reusable Component Library',
+        category: 'Design',
+        run: () => setComponentsOpen(true),
+      },
+      {
+        id: 'cmd-cluster-stickies',
+        label: 'Meeting: Auto-Cluster Stickies by Color',
+        category: 'Meeting',
+        run: () => {
+          const res = clusterStickiesByColor(
+            elementsRef.current,
+            selectedIds.length >= 2 ? selectedIds : undefined
+          );
+          if (res.clusterCount > 0) {
+            commitElements(res.nextElements, res.changed, false, 'Cluster stickies');
+            showToast(`Clustered stickies into ${res.clusterCount} labeled columns`);
+          } else {
+            showToast('Add at least 2 unlocked sticky notes to auto-cluster');
+          }
+        },
+      },
+      {
+        id: 'cmd-widget-confidence',
+        label: 'Meeting / Lesson: Drop Confidence & Fist-of-Five Poll',
+        category: 'Meeting',
+        run: () => handleSpawnWidget('confidence-meter'),
+      },
+      {
+        id: 'cmd-widget-math',
+        label: 'Lesson: Drop Math & Equation Formula Renderer',
+        category: 'Lesson',
+        run: () => handleSpawnWidget('math-formula'),
+      },
+      {
+        id: 'cmd-flip-h',
+        label: 'Design: Flip Selection Horizontally',
+        category: 'Design',
+        run: () => {
+          const res = flipElements(elementsRef.current, selectedIds, 'horizontal');
+          if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, 'Flip H');
+        },
+      },
+      {
+        id: 'cmd-flip-v',
+        label: 'Design: Flip Selection Vertically',
+        category: 'Design',
+        run: () => {
+          const res = flipElements(elementsRef.current, selectedIds, 'vertical');
+          if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, 'Flip V');
+        },
+      },
+      {
+        id: 'cmd-privacy-backup',
+        label: 'Studio: Full Workspace Backup, Privacy Center & About',
+        category: 'Studio',
+        run: () => setPrivacyModalOpen(true),
       },
     ];
 
@@ -2354,7 +2528,21 @@ export function App() {
     }
 
     return items;
-  }, [commandPaletteOpen, customization.bookmarks, elements, handleAddBookmark, handleFitBoard]);
+  }, [
+    commandPaletteOpen,
+    customization.bookmarks,
+    elements,
+    boardTitle,
+    selectedIds,
+    magicInkEnabled,
+    redlineMode,
+    spotlightMode,
+    handleAddBookmark,
+    handleFitBoard,
+    handleSpawnWidget,
+    commitElements,
+    showToast,
+  ]);
 
   return (
     <main className={effectiveDark ? 'dark' : ''}>
@@ -2631,6 +2819,9 @@ export function App() {
         }
         onSpawnArtboardFrame={handleSpawnArtboardFrame}
         onRenderedCountChange={setRenderedCount}
+        magicInkEnabled={magicInkEnabled}
+        redlineMode={redlineMode}
+        spotlightMode={spotlightMode}
       />
 
       {!customization.zenMode && (
@@ -2749,6 +2940,28 @@ export function App() {
             }}
             onCopyStyle={() => handleCopyStyle()}
             onPasteStyle={handlePasteStyle}
+            onFlip={(axis) => {
+              const res = flipElements(elementsRef.current, selectedIds, axis);
+              if (res.changed.length > 0) {
+                commitElements(res.nextElements, res.changed, false, `Flip ${axis}`);
+              }
+            }}
+            onBeautifyStroke={() => {
+              const pen = elementsRef.current.find(
+                (e) => e.id === selectedIds[0] && e.type === 'pen' && !e.locked
+              );
+              if (!pen || pen.type !== 'pen') return;
+              const shape = convertPenToRecognizedShape(pen);
+              if (!shape) {
+                showToast('Could not recognize a geometric shape from this stroke');
+                return;
+              }
+              const next = elementsRef.current.map((e) => (e.id === pen.id ? shape : e));
+              commitElements(next, undefined, true, 'Magic Ink beautify');
+              setSelectedIds([shape.id]);
+              showToast(`Converted stroke → ${shape.shape}`);
+            }}
+            onSaveAsComponent={() => setComponentsOpen(true)}
           />
 
           <LayersOutlinePanel
@@ -2845,6 +3058,23 @@ export function App() {
         }}
         onAddBookmark={() => handleAddBookmark(`View ${customization.bookmarks.length + 1}`)}
         onDelete={() => deleteByIds(selectedIds)}
+        onSelectSameColor={() => {
+          if (!selectedIds[0]) return;
+          const ids = selectSimilarElements(elementsRef.current, selectedIds[0], 'same-color');
+          if (ids.length > 0) {
+            setSelectedIds(ids);
+            showToast(`Selected ${ids.length} element(s) with matching color`);
+          }
+        }}
+        onSelectSameType={() => {
+          if (!selectedIds[0]) return;
+          const ids = selectSimilarElements(elementsRef.current, selectedIds[0], 'same-type');
+          if (ids.length > 0) {
+            setSelectedIds(ids);
+            showToast(`Selected ${ids.length} matching element(s)`);
+          }
+        }}
+        onSaveComponent={() => setComponentsOpen(true)}
       />
 
       {/* Lazy-Loaded Drawers & Modals */}
@@ -3184,6 +3414,61 @@ export function App() {
               setNotesOpen(false);
             }}
             onClose={() => setNotesOpen(false)}
+          />
+        )}
+
+        {componentsOpen && (
+          <ComponentLibraryDrawer
+            open={componentsOpen}
+            darkMode={effectiveDark}
+            components={savedComponents}
+            selectedCount={selectedIds.length}
+            onClose={() => setComponentsOpen(false)}
+            onSaveSelection={(name, category) => {
+              const created = createComponentFromSelection(
+                name,
+                category,
+                selectedIds,
+                elementsRef.current
+              );
+              if (!created) return;
+              const next = [created, ...savedComponents];
+              setSavedComponents(next);
+              saveComponentLibrary(next);
+              showToast(`Saved component "${created.name}"`);
+            }}
+            onInsertComponent={(comp) => {
+              const maxZ = elementsRef.current.reduce((m, e) => Math.max(m, e.zIndex), 0);
+              const spawned = instantiateStudioComponent(
+                comp,
+                getViewportCenterWorld(),
+                maxZ
+              );
+              commitElements([...elementsRef.current, ...spawned], spawned, false, `Insert ${comp.name}`);
+              setSelectedIds(spawned.filter((s) => s.type !== 'connector').map((s) => s.id));
+              showToast(`Inserted "${comp.name}"`);
+            }}
+            onDeleteComponent={(id) => {
+              const next = savedComponents.filter((c) => c.id !== id);
+              setSavedComponents(next);
+              saveComponentLibrary(next);
+            }}
+          />
+        )}
+
+        {privacyModalOpen && (
+          <StoreComplianceModal
+            open={privacyModalOpen}
+            darkMode={effectiveDark}
+            onClose={() => setPrivacyModalOpen(false)}
+            onNotify={showToast}
+            onAfterRestore={() => {
+              const idx = loadWorkspaceIndex();
+              setWorkspaceFolders(idx.folders);
+              setWorkspaceBoards(idx.boards);
+              setSavedComponents(loadComponentLibrary());
+              setCustomization(loadCustomizationConfig());
+            }}
           />
         )}
       </Suspense>

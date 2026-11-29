@@ -1,32 +1,19 @@
-# Atelier — Collaborative Design Whiteboard
+# FolioBoard — Infinite Whiteboard for Design, Lessons & Meetings
 
-A slick, minimal, collaborative whiteboarding & product design space built with **React 19**, **TypeScript**, **Tailwind CSS v4**, **Framer Motion**, and a built-in **WebSocket + BroadcastChannel Multiplayer Room Engine**.
+A local-first, collaborative infinite canvas built with **React 19**, **TypeScript**, **Tailwind CSS v4**, **Framer Motion**, **Tauri v2**, and a built-in **WebSocket + BroadcastChannel Multiplayer Engine**.
 
 ## Highlights
 
-- **Open Infinite Canvas & Floating Bottom Toolbox**:
-  - Smooth pan & cursor-anchored zoom, Select (`V`), Hand (`H`), Freehand Bezier Pen (`P`), Highlighter (`M`), Eraser (`E`), Sticky Notes (`S`), and 7 Resizable Shapes (`Rect`, `Rounded Card`, `Ellipse`, `Decision Diamond`, `Triangle`, `Connector Arrow`, `Display Text`).
-  - **Unified Color & Style Bar**: Recolor strokes, sticky notes, shapes, and widget accents at any time via studio swatches or custom color wheel, with 8-way resize handles and live `W × H` dimension pills.
-- **Real Multiplayer Session Links (`?room=<sessionId>`)**:
-  - Shareable room invite URLs powered by `/ws-whiteboard` WebSocket sync + instant `BroadcastChannel` multi-tab sync.
-  - Named cursor pills (both your own customizable cursor and remote collaborators' spring-animated cursors) + live `/` Slash Cursor Chat bubbles.
-- **10 Interactive Designer Widgets**:
-  1. WCAG Contrast Lab (AA/AAA)
-  2. Color Harmony Studio
-  3. Modular Type Scale Calculator
-  4. Spatial 4/8pt Grid Tokens
-  5. Critique & Sprint Pomodoro Timer
-  6. Team Dot Voting Poll
-  7. Artboard & Aspect Ratio Sizer (spawns frames onto canvas)
-  8. Motion & Cubic-Bezier Lab
-  9. UX Microcopy Deck (drops stickies onto canvas)
-  10. AI Co-Designer Prompt Widget
-- **20 AI Provider API Key Integrations**:
-  - Local key vault supporting OpenAI, Anthropic, Google Gemini, xAI Grok, Mistral, DeepSeek, Groq, Cohere, Perplexity, Together AI, Fireworks AI, OpenRouter, Hugging Face, Replicate, Cerebras, SambaNova, AI21 Labs, NVIDIA NIM, Cloudflare Workers AI, and Ollama (Local).
-- **20 Functional Feature Toggles in Settings**:
-  - Across **Performance** (5), **Style** (5), **Control** (5), and **Collaboration & HUD** (5).
-- **5 Starter Design Templates**:
-  - Product Brainstorm & Affinity Map, Design System Foundation Board, User Journey & Onboarding Flow, Sprint Retro (4Ls), and Wireframe & Motion Handoff Sheet.
+- **Infinite Canvas & Precision Tools**:
+  - Smooth pan & cursor-anchored zoom, Magic Ink hand-drawn shape recognition, Redline spacing & distance measurements (`Alt+M`), Presentation Spotlight dimmer (`Alt+S`), Precision pixel rulers (`Shift+R`), Keyboard Arrow nudge (`1px`/`10px`), Flip H/V, and Smart Selection Filters.
+- **18 Interactive Studio Widgets (Design · Lessons · Meetings)**:
+  - **Design**: WCAG Contrast Lab, Color Harmony Studio, Modular Type Scale, Spatial 4/8pt Grid, Device Artboard Spawner, Design Critique Scorecard, Artboard & Ratio Sizer, Motion & Bezier Lab, UX Microcopy Deck, AI Co-Designer.
+  - **Lessons**: Interactive Flashcards, Lesson Objectives & Rubric Checklist, Math & Equation Formula Renderer.
+  - **Meetings**: Meeting Agenda & Timeboxer, Action Items & Owners, Confidence & Fist-of-Five Poll, Critique & Sprint Timer, Team Dot Voting Poll.
+- **Reusable Component Library & 55 Templates**:
+  - Save multi-element symbols with internal connectors, auto-cluster stickies by color, export to SVG, 2x PNG, Multi-Page PDF Deck, React/Tailwind code, Markdown minutes/study guides, or portable `.folio` board files.
+- **Windows Desktop & Microsoft Store Ready**:
+  - Includes hardened CSP, `.folio` / `.atelier` file associations, full workspace backup & privacy controls, NSIS installer, and MSIX Store packaging (`npm run store:msix`).
 
 ## Getting Started
 
@@ -35,9 +22,9 @@ npm install
 npm run dev
 ```
 
-For a standalone production build + WebSocket room server:
+Build the Windows desktop app and Microsoft Store MSIX package:
 
 ```bash
-npm run build
-npm start
+npm run desktop:build
+npm run store:msix
 ```

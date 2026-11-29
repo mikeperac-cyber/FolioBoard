@@ -314,7 +314,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         <button
           type="button"
           onClick={onOpenExportModal}
-          title="Export PNG / SVG / PDF Deck / React Code / .atelier"
+          title="Export PNG / SVG / PDF Deck / React Code / .folio"
           className={`p-1.5 rounded-xl text-xs font-medium flex items-center gap-1 transition ${btnCls}`}
         >
           <Download className="w-3.5 h-3.5 text-sky-500" />

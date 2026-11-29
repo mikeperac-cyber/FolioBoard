@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlignCenterHorizontal,
   AlignCenterVertical,
@@ -47,6 +47,9 @@ interface PropertiesInspectorProps {
   onReorderZ: (action: ZOrderAction) => void;
   onCopyStyle: () => void;
   onPasteStyle: () => void;
+  onFlip?: (axis: 'horizontal' | 'vertical') => void;
+  onBeautifyStroke?: () => void;
+  onSaveAsComponent?: () => void;
 }
 
 export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.memo(({
@@ -64,10 +67,21 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
   onReorderZ,
   onCopyStyle,
   onPasteStyle,
+  onFlip,
+  onBeautifyStroke,
+  onSaveAsComponent,
 }) => {
   const first = selectedElements[0];
   const [geomDraft, setGeomDraft] = useState({ x: '', y: '', w: '', h: '' });
   const [copiedToken, setCopiedToken] = useState<'css' | 'tw' | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setCopiedToken(null);
+    return () => {
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+    };
+  }, [first?.id]);
 
   useEffect(() => {
     if (selectedElements.length === 1 && first && first.type !== 'connector') {
@@ -83,6 +97,9 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
   if (selectedElements.length === 0) return null;
 
   const ids = selectedElements.map((e) => e.id);
+  const cornerIds = selectedElements
+    .filter((e) => e.type !== 'connector' && e.type !== 'pen')
+    .map((e) => e.id);
   const stickyIds = selectedElements.filter((e) => e.type === 'sticky').map((e) => e.id);
   const connectorIds = selectedElements.filter((e) => e.type === 'connector').map((e) => e.id);
   const allLocked = selectedElements.every((e) => Boolean(e.locked));
@@ -91,7 +108,8 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
   const hasSticky = stickyIds.length > 0;
 
   const commitGeom = (field: 'x' | 'y' | 'w' | 'h', raw: string) => {
-    const parsed = Number(raw);
+    const trimmed = raw.trim();
+    const parsed = trimmed === '' ? NaN : Number(trimmed);
     if (!Number.isFinite(parsed)) {
       setGeomDraft({
         x: String(Math.round(first.x)),
@@ -270,7 +288,7 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
           />
         </label>
 
-        {first.type !== 'connector' && first.type !== 'pen' && (
+        {cornerIds.length > 0 && (
           <label className="block text-[10px] text-zinc-500">
             Corner Radius ({first.cornerRadius ?? 16}px)
             <input
@@ -280,7 +298,7 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
               step={2}
               value={first.cornerRadius ?? 16}
               onChange={(e) =>
-                onPatchElements(ids, { cornerRadius: Number(e.target.value) }, 'Inspector radius')
+                onPatchElements(cornerIds, { cornerRadius: Number(e.target.value) }, 'Inspector radius')
               }
               className="w-full accent-indigo-600"
             />
@@ -418,7 +436,10 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
 
       {/* Multi-Select Alignment & Distribution */}
       {selectedElements.length >= 2 && (
-        <div className="space-y-1.5 pt-2 border-t border-zinc-500/15">
+        <fieldset
+          disabled={allLocked}
+          className={`space-y-1.5 pt-2 border-0 border-t border-zinc-500/15 p-0 m-0 ${allLocked ? 'opacity-50 pointer-events-none' : ''}`}
+        >
           <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
             Pro Layout & Group
           </div>
@@ -498,7 +519,7 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
               </button>
             )}
           </div>
-        </div>
+        </fieldset>
       )}
 
       {/* Layer Order */}
@@ -519,15 +540,61 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
         </button>
       </div>
 
+      {/* Flip, Magic Ink & Component Save */}
+      <div className="flex flex-wrap items-center gap-1 pt-2 border-t border-zinc-500/15">
+        {onFlip && !allLocked && (
+          <>
+            <button
+              type="button"
+              onClick={() => onFlip('horizontal')}
+              className={`flex-1 py-1 rounded-lg border text-[10px] font-semibold ${btnCls}`}
+            >
+              Flip H
+            </button>
+            <button
+              type="button"
+              onClick={() => onFlip('vertical')}
+              className={`flex-1 py-1 rounded-lg border text-[10px] font-semibold ${btnCls}`}
+            >
+              Flip V
+            </button>
+          </>
+        )}
+        {onBeautifyStroke && !allLocked && selectedElements.length === 1 && first.type === 'pen' && (
+          <button
+            type="button"
+            onClick={onBeautifyStroke}
+            className="w-full py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-semibold"
+          >
+            ✨ Magic Ink: Convert to Shape
+          </button>
+        )}
+        {onSaveAsComponent && (
+          <button
+            type="button"
+            onClick={onSaveAsComponent}
+            className={`w-full py-1 rounded-lg border text-[10px] font-semibold ${btnCls}`}
+          >
+            + Save to Component Library
+          </button>
+        )}
+      </div>
+
       {/* Design Handoff: 1-Click Copy CSS / Tailwind */}
       {selectedElements.length === 1 && first.type !== 'connector' && (
         <div className="flex items-center gap-1 pt-2 border-t border-zinc-500/15">
           <button
             type="button"
             onClick={() => {
-              navigator.clipboard?.writeText(buildElementCssSnippet(first)).catch(() => {});
-              setCopiedToken('css');
-              setTimeout(() => setCopiedToken(null), 1400);
+              if (!navigator.clipboard?.writeText) return;
+              navigator.clipboard
+                .writeText(buildElementCssSnippet(first))
+                .then(() => {
+                  setCopiedToken('css');
+                  if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+                  copyTimerRef.current = window.setTimeout(() => setCopiedToken(null), 1400);
+                })
+                .catch(() => {});
             }}
             className={`flex-1 py-1 rounded-lg border text-[10px] font-mono font-semibold ${btnCls}`}
           >
@@ -536,9 +603,15 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
           <button
             type="button"
             onClick={() => {
-              navigator.clipboard?.writeText(buildElementTailwindClasses(first)).catch(() => {});
-              setCopiedToken('tw');
-              setTimeout(() => setCopiedToken(null), 1400);
+              if (!navigator.clipboard?.writeText) return;
+              navigator.clipboard
+                .writeText(buildElementTailwindClasses(first))
+                .then(() => {
+                  setCopiedToken('tw');
+                  if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+                  copyTimerRef.current = window.setTimeout(() => setCopiedToken(null), 1400);
+                })
+                .catch(() => {});
             }}
             className={`flex-1 py-1 rounded-lg border text-[10px] font-mono font-semibold ${btnCls}`}
           >

@@ -176,6 +176,32 @@ export const DESIGNER_WIDGETS: WidgetCatalogEntry[] = [
     },
   },
   {
+    kind: 'confidence-meter',
+    category: 'meeting',
+    title: 'Confidence & Fist-of-Five',
+    subtitle: 'Live 1–5 team & classroom readiness pulse meter',
+    accent: '#7c3aed',
+    defaultWidth: 330,
+    defaultHeight: 270,
+    defaultData: {
+      prompt: 'How confident are we to ship / move on?',
+      votes: [0, 1, 2, 4, 3],
+    },
+  },
+  {
+    kind: 'math-formula',
+    category: 'lesson',
+    title: 'Math & Equation Renderer',
+    subtitle: 'Pretty-print formulas, Greek symbols, roots & fractions',
+    accent: '#0891b2',
+    defaultWidth: 340,
+    defaultHeight: 265,
+    defaultData: {
+      title: 'Quadratic Formula',
+      expression: 'x = (-b +- \\sqrt{b^2 - 4ac}) / (2a)',
+    },
+  },
+  {
     kind: 'pomodoro-timer',
     category: 'meeting',
     title: 'Critique & Sprint Timer',

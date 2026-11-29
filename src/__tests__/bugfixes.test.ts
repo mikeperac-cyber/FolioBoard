@@ -27,6 +27,10 @@ import {
   buildMeetingMinutesMarkdown,
 } from '../services/studioWorkflows';
 import { DESIGNER_WIDGETS } from '../data/widgetsRegistry';
+import { groupElements } from '../services/layoutOperations';
+import { parseVoiceCanvasCommand } from '../services/voiceAndHuddle';
+import { validatePublicImportUrl } from '../services/documentDeckEngine';
+import { parseReactJsxToCanvasElements } from '../services/codebaseSync';
 
 describe('Atelier Studio Debug & Improvement Regression Tests', () => {
   it('preserves relative z-order on multi-select front/back and steps past sparse peers on forward/backward', () => {
@@ -228,7 +232,7 @@ describe('Atelier Studio Debug & Improvement Regression Tests', () => {
   });
 
   it('supports Design, Lesson, and Meeting widgets, CSS/Tailwind handoff, and Markdown exports', () => {
-    expect(DESIGNER_WIDGETS.length).toBe(16);
+    expect(DESIGNER_WIDGETS.length).toBe(18);
     expect(DEVICE_ARTBOARD_PRESETS.length).toBe(5);
     expect(DESIGNER_WIDGETS.some((w) => w.kind === 'device-artboards' && w.category === 'design')).toBe(true);
     expect(DESIGNER_WIDGETS.some((w) => w.kind === 'lesson-flashcard' && w.category === 'lesson')).toBe(true);
@@ -332,5 +336,54 @@ describe('Atelier Studio Debug & Improvement Regression Tests', () => {
     expect(lessonMd).toContain('# Study Guide: Design 101');
     expect(lessonMd).toContain('- [x] Master visual hierarchy');
     expect(lessonMd).toContain('**Q:** What is AA contrast?');
+  });
+
+  it('fixes voice command word-boundaries, locked grouping, SSRF edge cases, and JSX round-trip parsing', () => {
+    // Voice command: "open sticky" must select 'sticky', not 'pen' (substring of 'open')
+    expect(parseVoiceCanvasCommand('open sticky').toolSwitch).toBe('sticky');
+    expect(parseVoiceCanvasCommand('open frame').toolSwitch).toBe('frame');
+    expect(parseVoiceCanvasCommand('use pen').toolSwitch).toBe('pen');
+
+    // Locked elements cannot be grouped
+    const s1: ShapeElement = {
+      id: 'l1',
+      type: 'shape',
+      shape: 'rect',
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 100,
+      color: '#6366f1',
+      locked: true,
+      zIndex: 1,
+      updatedAt: 1,
+    };
+    const s2: ShapeElement = { ...s1, id: 'l2', locked: false };
+    expect(groupElements([s1, s2], ['l1', 'l2']).changed).toHaveLength(0);
+
+    // SSRF edge cases: trailing dots and full IPv6 link-local / multicast / IPv4-compat
+    expect(validatePublicImportUrl('http://localhost./').valid).toBe(false);
+    expect(validatePublicImportUrl('https://api.internal./v1').valid).toBe(false);
+    expect(validatePublicImportUrl('https://[fe81::1]/').valid).toBe(false);
+    expect(validatePublicImportUrl('https://[ff02::1]/').valid).toBe(false);
+    expect(validatePublicImportUrl('https://[::7f00:1]/').valid).toBe(false);
+
+    // JSX round-trip unwraps {"..."}, handles arrow-function props, and skips non-JSX files
+    const parsed = parseReactJsxToCanvasElements(
+      {
+        'package.json': '{"name":"demo"}',
+        'src/Hero.tsx':
+          '<section><h1>{"Welcome Home"}</h1><p>{"Subcopy"}</p><button onClick={() => go()}>{"Get Started"}</button></section>',
+      },
+      { x: 0, y: 0 },
+      1
+    );
+    expect(parsed).toHaveLength(1);
+    const hero = parsed[0];
+    expect(hero.type).toBe('ui-preview');
+    if (hero.type === 'ui-preview') {
+      expect(hero.headline).toBe('Welcome Home');
+      expect(hero.primaryCta).toBe('Get Started');
+    }
   });
 });

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
   Check,
@@ -24,6 +24,10 @@ import type {
 import { generateHarmonyPalette, getContrastRatio } from '../../utils/geometry';
 import { AI_PROVIDERS, generateDesignStickies, isProviderReady } from '../../data/aiProviders';
 import { DEVICE_ARTBOARD_PRESETS } from '../../services/studioWorkflows';
+import {
+  MATH_PRESETS,
+  formatMathExpression,
+} from '../../services/premiumStudioEngine';
 
 interface DesignerWidgetCardProps {
   element: WidgetElement;
@@ -35,6 +39,7 @@ interface DesignerWidgetCardProps {
   onUpdateProviderConfig?: (id: AIProviderId, patch: Partial<AIProviderUserConfig>) => void;
   onOpenAIModal: () => void;
   onUpdateData: (id: string, patch: Record<string, any>) => void;
+  onLiveUpdateData?: (id: string, patch: Record<string, any>) => void;
   onSelectColor: (hex: string) => void;
   onSpawnStickyCluster: (notes: string[], anchorX: number, anchorY: number, color?: string) => void;
   onSpawnArtboardFrame: (w: number, h: number, label: string, anchorX: number, anchorY: number) => void;
@@ -82,6 +87,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
   onUpdateProviderConfig,
   onOpenAIModal,
   onUpdateData,
+  onLiveUpdateData,
   onSelectColor,
   onSpawnStickyCluster,
   onSpawnArtboardFrame,
@@ -93,27 +99,49 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
   const [newCardAnswer, setNewCardAnswer] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [easingReplayKey, setEasingReplayKey] = useState(0);
+  const copyTimerRef = useRef<number | null>(null);
+  const remainingRef = useRef<number>(Number(data.remainingSec) || 0);
+  remainingRef.current = Number(data.remainingSec) || 0;
+  const liveUpdateRef = useRef(onLiveUpdateData || onUpdateData);
+  liveUpdateRef.current = onLiveUpdateData || onUpdateData;
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   const copyToClipboard = (val: string) => {
-    navigator.clipboard?.writeText(val).catch(() => {});
-    setCopiedText(val);
-    setTimeout(() => setCopiedText(null), 1400);
+    if (!navigator.clipboard?.writeText) return;
+    navigator.clipboard
+      .writeText(val)
+      .then(() => {
+        setCopiedText(val);
+        if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = window.setTimeout(() => setCopiedText(null), 1400);
+      })
+      .catch(() => {});
   };
 
-  // Timer tick for pomodoro-timer and meeting-agenda widgets
+  // Timer tick for pomodoro-timer and meeting-agenda widgets (live mutate only, never floods undo!)
   useEffect(() => {
-    if ((widgetKind !== 'pomodoro-timer' && widgetKind !== 'meeting-agenda') || !data.running) {
+    if (
+      element.locked ||
+      (widgetKind !== 'pomodoro-timer' && widgetKind !== 'meeting-agenda') ||
+      !data.running
+    ) {
       return;
     }
     const interval = window.setInterval(() => {
-      const next = Math.max(0, (Number(data.remainingSec) || 0) - 1);
-      onUpdateData(id, {
+      const next = Math.max(0, remainingRef.current - 1);
+      remainingRef.current = next;
+      liveUpdateRef.current(id, {
         remainingSec: next,
         running: next > 0,
       });
     }, 1000);
     return () => clearInterval(interval);
-  }, [widgetKind, data.running, data.remainingSec, id, onUpdateData]);
+  }, [widgetKind, data.running, id, element.locked]);
 
   const stopProp = (e: React.PointerEvent | React.MouseEvent | React.KeyboardEvent) => {
     e.stopPropagation();
@@ -154,6 +182,8 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
             {widgetKind === 'lesson-objectives' && 'Lesson Objectives & Rubric'}
             {widgetKind === 'meeting-agenda' && 'Meeting Agenda & Timeboxer'}
             {widgetKind === 'action-items' && 'Action Items & Owners'}
+            {widgetKind === 'confidence-meter' && 'Confidence & Fist-of-Five'}
+            {widgetKind === 'math-formula' && 'Math & Equation Renderer'}
           </span>
         </div>
         <span className={`text-[10px] font-mono uppercase tracking-wider ${mutedCls}`}>
@@ -163,7 +193,9 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
 
       {/* Interactive body */}
       <div
-        className="flex-1 p-3.5 flex flex-col justify-between gap-2.5 overflow-y-auto text-xs cursor-default"
+        className={`flex-1 p-3.5 flex flex-col justify-between gap-2.5 overflow-y-auto text-xs cursor-default ${
+          element.locked ? 'pointer-events-none opacity-65' : ''
+        }`}
         onPointerDown={stopProp}
         onDoubleClick={stopProp}
       >
@@ -450,12 +482,13 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
 
         {/* 5. Critique & Sprint Timer */}
         {widgetKind === 'pomodoro-timer' && (() => {
-          const duration = Number(data.durationSec) || 1500;
-          const remaining = Number(data.remainingSec ?? duration);
+          const duration = Math.max(1, Number(data.durationSec) || 1500);
+          const rawRem = Number(data.remainingSec ?? duration);
+          const remaining = Number.isFinite(rawRem) ? Math.max(0, Math.floor(rawRem)) : duration;
           const running = Boolean(data.running);
           const mins = String(Math.floor(remaining / 60)).padStart(2, '0');
           const secs = String(remaining % 60).padStart(2, '0');
-          const pct = duration > 0 ? ((duration - remaining) / duration) * 100 : 0;
+          const pct = Math.max(0, Math.min(100, ((duration - remaining) / duration) * 100));
           return (
             <>
               <div className="flex items-center justify-center gap-1">
@@ -904,23 +937,30 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   disabled={aiLoading}
                   onClick={async () => {
                     setAiLoading(true);
-                    const res = await generateDesignStickies(
-                      prompt,
-                      activeDef.id,
-                      aiVault,
-                      authSession,
-                      chosenModel
-                    );
-                    onSpawnStickyCluster(
-                      res.notes,
-                      element.x + element.width + 36,
-                      element.y,
-                      '#c4b5fd'
-                    );
-                    onUpdateData(id, {
-                      lastStatus: `Spawned ${res.notes.length} stickies via ${res.providerName}`,
-                    });
-                    setAiLoading(false);
+                    try {
+                      const res = await generateDesignStickies(
+                        prompt,
+                        activeDef.id,
+                        aiVault,
+                        authSession,
+                        chosenModel
+                      );
+                      onSpawnStickyCluster(
+                        res.notes,
+                        element.x + element.width + 36,
+                        element.y,
+                        '#c4b5fd'
+                      );
+                      onUpdateData(id, {
+                        lastStatus: `Spawned ${res.notes.length} stickies via ${res.providerName}`,
+                      });
+                    } catch {
+                      onUpdateData(id, {
+                        lastStatus: 'AI request failed — check provider key or retry',
+                      });
+                    } finally {
+                      setAiLoading(false);
+                    }
                   }}
                   className="px-3 py-1.5 rounded-xl text-white font-semibold text-[11px] flex items-center gap-1.5 shadow-sm disabled:opacity-50 shrink-0"
                   style={{ backgroundColor: color }}
@@ -1042,10 +1082,12 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
 
         {/* 13. Lesson: Interactive Flashcards */}
         {widgetKind === 'lesson-flashcard' && (() => {
-          const cards: { id: string; q: string; a: string; mastered?: boolean }[] =
-            Array.isArray(data.cards) && data.cards.length > 0
-              ? data.cards
-              : [{ id: 'fc-0', q: 'Add your first study question below', a: 'Reveal answer here' }];
+          const savedCards: { id: string; q: string; a: string; mastered?: boolean }[] =
+            Array.isArray(data.cards) ? data.cards : [];
+          const hasSavedCards = savedCards.length > 0;
+          const cards = hasSavedCards
+            ? savedCards
+            : [{ id: 'fc-0', q: 'Add your first study question below', a: 'Reveal answer here' }];
           const idx = Math.max(0, Math.min(cards.length - 1, Number(data.index) || 0));
           const card = cards[idx];
           const flipped = Boolean(data.flipped);
@@ -1129,7 +1171,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   const a = newCardAnswer.trim();
                   if (!q || !a) return;
                   const nextCards = [
-                    ...cards,
+                    ...savedCards,
                     { id: `fc-${Date.now()}`, q, a, mastered: false },
                   ];
                   onUpdateData(id, { cards: nextCards, index: nextCards.length - 1, flipped: false });
@@ -1177,7 +1219,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                 <div className="flex items-center justify-between">
                   <input
                     type="text"
-                    value={data.lessonTitle || 'Lesson Objectives'}
+                    value={data.lessonTitle ?? 'Lesson Objectives'}
                     onChange={(e) => onUpdateData(id, { lessonTitle: e.target.value })}
                     className="bg-transparent font-semibold text-xs outline-none flex-1 min-w-0"
                   />
@@ -1360,11 +1402,14 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
             done: boolean;
           }[] = Array.isArray(data.items) ? data.items : [];
           const md = items
-            .map(
-              (i) =>
-                `- [${i.done ? 'x' : ' '}] ${i.text}${i.owner ? ` (@${i.owner})` : ''} [${i.priority}]`
-            )
+            .map((i) => {
+              const cleanText = (i.text || '').replace(/\s+/g, ' ').trim();
+              const cleanOwner = (i.owner || '').replace(/\s+/g, ' ').trim();
+              const prio = i.priority ? ` [${i.priority}]` : '';
+              return `- [${i.done ? 'x' : ' '}] ${cleanText}${cleanOwner ? ` (@${cleanOwner})` : ''}${prio}`;
+            })
             .join('\n');
+          const copyPayload = md || 'No action items';
           return (
             <div className="space-y-2 flex flex-col h-full justify-between">
               <div className="flex items-center justify-between">
@@ -1373,10 +1418,10 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                 </span>
                 <button
                   type="button"
-                  onClick={() => copyToClipboard(md || 'No action items')}
+                  onClick={() => copyToClipboard(copyPayload)}
                   className="px-2 py-0.5 rounded-lg bg-sky-500/15 text-sky-500 hover:bg-sky-500/25 text-[10px] font-semibold flex items-center gap-1"
                 >
-                  {copiedText === md ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                  {copiedText === copyPayload ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                   Copy MD
                 </button>
               </div>
@@ -1456,6 +1501,142 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   <Plus className="w-3 h-3" />
                 </button>
               </form>
+            </div>
+          );
+        })()}
+
+        {/* 17. Meeting / Lesson: Confidence Meter & Fist-of-Five */}
+        {widgetKind === 'confidence-meter' && (() => {
+          const votes: number[] =
+            Array.isArray(data.votes) && data.votes.length === 5
+              ? data.votes.map((v: unknown) => Math.max(0, Number(v) || 0))
+              : [0, 0, 0, 0, 0];
+          const total = votes.reduce((a, b) => a + b, 0);
+          const avg =
+            total > 0
+              ? (votes.reduce((sum, count, i) => sum + count * (i + 1), 0) / total).toFixed(1)
+              : '0.0';
+          const maxBucket = Math.max(1, ...votes);
+          return (
+            <div className="space-y-2 flex flex-col h-full justify-between">
+              <div className="flex items-center justify-between gap-2">
+                <input
+                  type="text"
+                  value={data.prompt ?? 'How confident are we?'}
+                  onChange={(e) => onUpdateData(id, { prompt: e.target.value })}
+                  className="bg-transparent font-semibold text-xs outline-none flex-1 min-w-0"
+                />
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-violet-500/15 text-violet-500 shrink-0">
+                  {avg} ★ ({total})
+                </span>
+              </div>
+
+              <div className="grid grid-cols-5 gap-1.5 items-end h-20 pt-2">
+                {votes.map((count, i) => {
+                  const barPct = Math.round((count / maxBucket) * 100);
+                  return (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => {
+                        const next = votes.slice();
+                        next[i] += 1;
+                        onUpdateData(id, { votes: next });
+                      }}
+                      title={`Vote ${i + 1}/5`}
+                      className="flex flex-col items-center gap-1 group h-full justify-end"
+                    >
+                      <span className="text-[9px] font-mono opacity-65">{count}</span>
+                      <div className="w-full h-11 rounded-lg bg-zinc-500/15 overflow-hidden flex items-end">
+                        <div
+                          className="w-full bg-violet-600 group-hover:bg-violet-500 transition-all rounded-t-md"
+                          style={{ height: `${Math.max(count > 0 ? 18 : 6, barPct)}%` }}
+                        />
+                      </div>
+                      <span className="text-[10px] font-mono font-bold">{i + 1}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onUpdateData(id, { votes: [0, 0, 0, 0, 0] })}
+                  className={`px-2.5 py-1 rounded-lg border text-[10px] font-semibold ${subSurfaceCls}`}
+                >
+                  Reset
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSpawnStickyCluster(
+                      [`Pulse Check "${data.prompt || 'Confidence'}": ${avg}/5 across ${total} vote(s)`],
+                      element.x + element.width + 36,
+                      element.y,
+                      '#ddd6fe'
+                    )
+                  }
+                  className="flex-1 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-[10px] font-semibold"
+                >
+                  Drop Summary Sticky
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* 18. Lesson / Technical: Math & Equation Formula Renderer */}
+        {widgetKind === 'math-formula' && (() => {
+          const expr = String(data.expression ?? 'a^2 + b^2 = c^2');
+          const pretty = formatMathExpression(expr);
+          return (
+            <div className="space-y-2 flex flex-col h-full justify-between">
+              <div className="flex items-center justify-between gap-2">
+                <input
+                  type="text"
+                  value={data.title ?? 'Formula'}
+                  onChange={(e) => onUpdateData(id, { title: e.target.value })}
+                  className="bg-transparent font-semibold text-xs outline-none flex-1 min-w-0"
+                />
+                <button
+                  type="button"
+                  onClick={() => copyToClipboard(pretty)}
+                  className="px-2 py-0.5 rounded-lg bg-cyan-500/15 text-cyan-500 hover:bg-cyan-500/25 text-[10px] font-semibold flex items-center gap-1 shrink-0"
+                >
+                  {copiedText === pretty ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                  Copy
+                </button>
+              </div>
+
+              <div
+                className={`p-3 rounded-xl border text-center font-serif text-base font-semibold tracking-wide break-words ${subSurfaceCls}`}
+              >
+                {pretty}
+              </div>
+
+              <input
+                type="text"
+                value={expr}
+                onChange={(e) => onUpdateData(id, { expression: e.target.value })}
+                placeholder="Type e.g. \sqrt{x^2 + y^2} or \sum_{i=1}^{n} x_i"
+                className={`w-full px-2 py-1 rounded-lg border text-[10px] font-mono outline-none ${subSurfaceCls}`}
+              />
+
+              <div className="flex items-center gap-1 flex-wrap">
+                {MATH_PRESETS.map((p) => (
+                  <button
+                    key={p.label}
+                    type="button"
+                    onClick={() =>
+                      onUpdateData(id, { title: p.label, expression: p.expr })
+                    }
+                    className={`px-1.5 py-0.5 rounded-md border text-[9px] font-medium hover:border-cyan-500 ${subSurfaceCls}`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
             </div>
           );
         })()}

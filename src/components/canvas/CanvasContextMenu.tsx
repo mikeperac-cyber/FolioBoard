@@ -33,6 +33,9 @@ interface CanvasContextMenuProps {
   onSendBack: () => void;
   onAddBookmark: () => void;
   onDelete: () => void;
+  onSelectSameColor?: () => void;
+  onSelectSameType?: () => void;
+  onSaveComponent?: () => void;
 }
 
 export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
@@ -55,6 +58,9 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
   onSendBack,
   onAddBookmark,
   onDelete,
+  onSelectSameColor,
+  onSelectSameType,
+  onSaveComponent,
 }) => {
   useEffect(() => {
     if (!open) return;
@@ -211,6 +217,43 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
               </span>
               <kbd className="text-[10px] font-mono opacity-55">⇧[</kbd>
             </button>
+            <div className="my-1 border-t border-zinc-500/15" />
+            {onSelectSameColor && (
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectSameColor();
+                  onClose();
+                }}
+                className={itemCls}
+              >
+                <span>Select Same Color</span>
+              </button>
+            )}
+            {onSelectSameType && (
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectSameType();
+                  onClose();
+                }}
+                className={itemCls}
+              >
+                <span>Select Same Type</span>
+              </button>
+            )}
+            {onSaveComponent && (
+              <button
+                type="button"
+                onClick={() => {
+                  onSaveComponent();
+                  onClose();
+                }}
+                className={itemCls}
+              >
+                <span>Save as Component…</span>
+              </button>
+            )}
             <div className="my-1 border-t border-zinc-500/15" />
             <button
               type="button"

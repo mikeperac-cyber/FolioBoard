@@ -81,10 +81,10 @@ describe('Atelier Collaborative Whiteboard Core Specs', () => {
     expect(synth.providerName).toContain('deepseek-r1-distill-llama-70b');
   });
 
-  it('defines 16 studio widgets and 55 slide-ready templates across 11 categories', () => {
-    expect(DESIGNER_WIDGETS).toHaveLength(16);
+  it('defines 18 studio widgets and 55 slide-ready templates across 11 categories', () => {
+    expect(DESIGNER_WIDGETS).toHaveLength(18);
     const widgetKinds = new Set(DESIGNER_WIDGETS.map((w) => w.kind));
-    expect(widgetKinds.size).toBe(16);
+    expect(widgetKinds.size).toBe(18);
 
     expect(TEMPLATE_CATEGORIES).toHaveLength(11);
     expect(BOARD_TEMPLATES).toHaveLength(55);

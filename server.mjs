@@ -15,30 +15,59 @@ const port = Number(process.env.PORT || 4173);
 const mimeTypes = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.ico': 'image/x-icon',
   '.json': 'application/json',
+  '.wasm': 'application/wasm',
+  '.woff': 'font/woff',
   '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
 };
 
 const managedSessions = new Map();
+const MAX_MANAGED_SESSIONS = 2000;
+
+function putManagedSession(token, record) {
+  if (managedSessions.size >= MAX_MANAGED_SESSIONS) {
+    const oldestKey = managedSessions.keys().next().value;
+    if (oldestKey) managedSessions.delete(oldestKey);
+  }
+  managedSessions.set(token, record);
+}
 
 function readJsonBody(req) {
   return new Promise((resolve) => {
     let raw = '';
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
     req.on('data', (c) => {
+      if (settled) return;
       raw += c.toString();
-      if (raw.length > 512000) req.destroy();
+      if (raw.length > 512000) {
+        finish({});
+        req.destroy();
+      }
     });
     req.on('end', () => {
       try {
-        resolve(raw ? JSON.parse(raw) : {});
+        finish(raw ? JSON.parse(raw) : {});
       } catch {
-        resolve({});
+        finish({});
       }
     });
-    req.on('error', () => resolve({}));
+    req.on('error', () => finish({}));
+    req.on('close', () => finish({}));
   });
 }
 
@@ -54,13 +83,16 @@ ssrfBlockList.addSubnet('224.0.0.0', 4, 'ipv4');
 ssrfBlockList.addSubnet('240.0.0.0', 4, 'ipv4');
 ssrfBlockList.addAddress('::', 'ipv6');
 ssrfBlockList.addAddress('::1', 'ipv6');
+ssrfBlockList.addSubnet('::', 96, 'ipv6');
 ssrfBlockList.addSubnet('fe80::', 10, 'ipv6');
 ssrfBlockList.addSubnet('fc00::', 7, 'ipv6');
 ssrfBlockList.addSubnet('ff00::', 8, 'ipv6');
 ssrfBlockList.addSubnet('::ffff:0:0', 96, 'ipv6');
 ssrfBlockList.addSubnet('64:ff9b::', 96, 'ipv6');
 ssrfBlockList.addSubnet('100::', 64, 'ipv6');
+ssrfBlockList.addSubnet('2001::', 32, 'ipv6');
 ssrfBlockList.addSubnet('2001:db8::', 32, 'ipv6');
+ssrfBlockList.addSubnet('2002::', 16, 'ipv6');
 
 function isBlockedIpAddress(ipRaw) {
   const ip = String(ipRaw || '').toLowerCase().replace(/^\[|\]$/g, '').split('%')[0].trim();
@@ -85,8 +117,12 @@ function fetchPinnedPublicHtml(parsedUrl, pinnedIp, pinnedFamily, timeoutMs = 50
         method: 'GET',
         servername: parsedUrl.hostname.replace(/^\[|\]$/g, ''),
         timeout: timeoutMs,
-        lookup: (_host, _opts, cb) => {
-          cb(null, pinnedIp, pinnedFamily);
+        lookup: (_host, opts, cb) => {
+          if (opts && opts.all) {
+            cb(null, [{ address: pinnedIp, family: pinnedFamily }]);
+          } else {
+            cb(null, pinnedIp, pinnedFamily);
+          }
         },
         headers: {
           Host: parsedUrl.host,
@@ -142,7 +178,7 @@ function validatePublicUrlForImport(rawUrl) {
   if (parsed.username || parsed.password) {
     return { valid: false, reason: 'Embedded credentials are not allowed' };
   }
-  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').trim();
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '').trim();
   if (
     !host ||
     host === 'localhost' ||
@@ -200,7 +236,14 @@ function parseHtmlMetadata(html, finalUrl) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const parsedUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'text/plain' });
+    res.end('Bad Request');
+    return;
+  }
   const urlPath = parsedUrl.pathname;
 
   if (req.method === 'POST' && urlPath === '/api/auth/session') {
@@ -216,7 +259,7 @@ const server = http.createServer(async (req, res) => {
       creditsRemaining: 100,
       signedInAt: Date.now(),
     };
-    managedSessions.set(token, record);
+    putManagedSession(token, record);
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify(record));
     return;
@@ -228,6 +271,11 @@ const server = http.createServer(async (req, res) => {
     if (!session) {
       res.writeHead(401, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'Invalid session' }));
+      return;
+    }
+    if (session.creditsRemaining <= 0) {
+      res.writeHead(429, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Managed session credits exhausted' }));
       return;
     }
     session.creditsRemaining = Math.max(0, session.creditsRemaining - 1);
@@ -316,8 +364,8 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  let filePath = path.join(distDir, urlPath === '/' ? 'index.html' : urlPath);
-  if (!filePath.startsWith(distDir)) {
+  let filePath = path.resolve(distDir, urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, ''));
+  if (filePath !== distDir && !filePath.startsWith(distDir + path.sep)) {
     res.writeHead(403);
     res.end('Forbidden');
     return;
@@ -330,28 +378,58 @@ const server = http.createServer(async (req, res) => {
     res.end('Build not found. Run npm run build first.');
     return;
   }
-  const ext = path.extname(filePath);
+  const ext = path.extname(filePath).toLowerCase();
   res.writeHead(200, { 'Content-Type': mimeTypes[ext] || 'application/octet-stream' });
-  fs.createReadStream(filePath).pipe(res);
+  const stream = fs.createReadStream(filePath);
+  stream.on('error', () => {
+    if (!res.headersSent) res.writeHead(500);
+    res.end();
+  });
+  stream.pipe(res);
 });
 
 const wss = new WebSocketServer({ noServer: true });
 const rooms = new Map();
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 server.on('upgrade', (request, socket, head) => {
-  const url = new URL(request.url || '/', `http://${request.headers.host || 'localhost'}`);
-  if (url.pathname !== '/ws-whiteboard') return;
+  let url;
+  try {
+    url = new URL(request.url || '/', `http://${request.headers.host || 'localhost'}`);
+  } catch {
+    socket.destroy();
+    return;
+  }
+  if (url.pathname !== '/ws-whiteboard') {
+    socket.destroy();
+    return;
+  }
 
   wss.handleUpgrade(request, socket, head, (ws) => {
+    ws.on('error', () => {});
     const roomId = (url.searchParams.get('room') || 'studio-main').slice(0, 64);
     const peerId = (url.searchParams.get('peerId') || Math.random().toString(36).slice(2, 10)).slice(0, 40);
     const name = (url.searchParams.get('name') || 'Designer').slice(0, 32);
     const color = (url.searchParams.get('color') || '#6366f1').slice(0, 16);
 
     if (!rooms.has(roomId)) {
-      rooms.set(roomId, { elements: {}, peers: new Map() });
+      if (rooms.size >= 500) {
+        for (const [k, r] of rooms.entries()) {
+          if (r.peers.size === 0) {
+            rooms.delete(k);
+            if (rooms.size < 500) break;
+          }
+        }
+      }
+      rooms.set(roomId, { elements: Object.create(null), peers: new Map() });
     }
     const room = rooms.get(roomId);
+    const prevPeer = room.peers.get(peerId);
+    if (prevPeer && prevPeer.ws !== ws) {
+      try {
+        prevPeer.ws.close();
+      } catch {}
+    }
     const peer = { ws, peerId, name, color, x: 0, y: 0 };
     room.peers.set(peerId, peer);
 
@@ -396,17 +474,19 @@ server.on('upgrade', (request, socket, head) => {
           peer.chatText = msg.chatText;
           if (msg.viewport) peer.viewport = msg.viewport;
           broadcast(peerId, { ...msg, peerId, name: peer.name, color: peer.color });
-        } else if (msg.type === 'element-upsert' && msg.element?.id) {
+        } else if (msg.type === 'element-upsert' && typeof msg.element?.id === 'string' && !UNSAFE_KEYS.has(msg.element.id)) {
           room.elements[msg.element.id] = msg.element;
           broadcast(peerId, { type: 'element-upsert', peerId, element: msg.element });
         } else if (msg.type === 'elements-batch' && Array.isArray(msg.elements)) {
-          if (msg.replaceAll) room.elements = {};
+          if (msg.replaceAll) room.elements = Object.create(null);
           for (const el of msg.elements) {
-            if (el?.id) room.elements[el.id] = el;
+            if (typeof el?.id === 'string' && !UNSAFE_KEYS.has(el.id)) room.elements[el.id] = el;
           }
           broadcast(peerId, { type: 'elements-batch', peerId, elements: msg.elements, replaceAll: Boolean(msg.replaceAll) });
         } else if (msg.type === 'element-delete' && Array.isArray(msg.ids)) {
-          for (const id of msg.ids) delete room.elements[id];
+          for (const id of msg.ids) {
+            if (typeof id === 'string' && !UNSAFE_KEYS.has(id)) delete room.elements[id];
+          }
           broadcast(peerId, { type: 'element-delete', peerId, ids: msg.ids });
         } else if (msg.type === 'rtc-signal' && typeof msg.targetPeerId === 'string') {
           const targetPeer = room.peers.get(msg.targetPeerId);
@@ -432,8 +512,13 @@ server.on('upgrade', (request, socket, head) => {
     });
 
     ws.on('close', () => {
-      room.peers.delete(peerId);
-      broadcast(peerId, { type: 'peer-leave', peerId });
+      if (room.peers.get(peerId) === peer) {
+        room.peers.delete(peerId);
+        broadcast(peerId, { type: 'peer-leave', peerId });
+      }
+      if (room.peers.size === 0 && Object.keys(room.elements).length === 0) {
+        rooms.delete(roomId);
+      }
     });
   });
 });

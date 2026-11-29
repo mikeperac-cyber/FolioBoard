@@ -1,12 +1,12 @@
 [package]
-name = "atelier-desktop"
-version = "4.2.0"
-description = "Atelier Collaborative Whiteboard & Design Studio for Windows"
-authors = ["Atelier Studio"]
+name = "folioboard-desktop"
+version = "5.0.0"
+description = "FolioBoard — Infinite Whiteboard for Design, Lessons & Meetings on Windows"
+authors = ["FolioBoard"]
 edition = "2021"
 
 [lib]
-name = "atelier_desktop_lib"
+name = "folioboard_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

@@ -1,7 +1,7 @@
 #[tauri::command]
 fn studio_platform_info() -> serde_json::Value {
     serde_json::json!({
-        "app": "Atelier Studio Desktop",
+        "app": "FolioBoard Desktop",
         "os": std::env::consts::OS,
         "arch": std::env::consts::ARCH,
         "stylusSupport": true
@@ -13,5 +13,5 @@ pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![studio_platform_info])
         .run(tauri::generate_context!())
-        .expect("error while running Atelier Tauri desktop application");
+        .expect("error while running FolioBoard desktop application");
 }
