@@ -116,6 +116,14 @@ export const FEATURE_TOGGLES: FeatureToggleDefinition[] = [
     category: 'Control',
     defaultValue: false,
   },
+  {
+    key: 'singleKeyShortcuts',
+    label: 'Single-Key Tool Shortcuts',
+    description: 'Enable single-character keyboard shortcuts (V, S, R, /, ?). Turn off for voice dictation or switch access.',
+    category: 'Control',
+    defaultValue: true,
+    badge: 'A11Y',
+  },
 
   // 16-20: Collaboration
   {
