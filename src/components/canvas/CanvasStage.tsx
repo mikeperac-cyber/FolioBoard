@@ -69,6 +69,7 @@ import { MindMapNodeCard } from './MindMapNodeCard';
 import { CodeBlockCard } from './CodeBlockCard';
 import { EmbedCard } from './EmbedCard';
 import { StampBadgeCard } from './StampBadgeCard';
+import { ErrorBoundary } from '../ErrorBoundary';
 import { CanvasRulers } from './CanvasRulers';
 import { createCommentPin } from '../../services/commentThreads';
 import { reflowCardsIntoSwimlane, swimlaneToCsv } from '../../services/autoLayoutEngine';
@@ -158,7 +159,10 @@ interface CanvasStageProps {
     syncUpserts?: CanvasElement[],
     previousSnapshot?: CanvasElement[]
   ) => void;
-  onLiveMutateElements: (nextElements: CanvasElement[], syncUpsert?: CanvasElement) => void;
+  onLiveMutateElements: (
+    nextElements: CanvasElement[],
+    syncUpsert?: CanvasElement | CanvasElement[]
+  ) => void;
   onDeleteIds: (ids: string[]) => void;
   onSampleStyle: (el: CanvasElement) => void;
   onOpenContextMenu: (screenX: number, screenY: number, elementId?: string) => void;
@@ -2525,7 +2529,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                   aria-label={connLabel}
                   aria-pressed={isSelected}
                   data-element-id={conn.id}
-                  className="cursor-pointer focus:outline-none"
+                  className="cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)]"
                   onFocus={() => {
                     setActiveFocusId(conn.id);
                     setFocusedConnectorId(conn.id);
@@ -2685,7 +2689,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                             commitElementNow(conn.id);
                             setEditingId(null);
                           }}
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold border shadow-sm outline-none text-center w-28 ${
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold border shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] text-center w-28 ${
                             settings.darkMode
                               ? 'bg-zinc-900 border-indigo-500 text-white'
                               : 'bg-white border-indigo-500 text-zinc-900'
@@ -2879,6 +2883,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                 isConnectTargetCandidate ? 'ring-2 ring-emerald-500/60 ring-offset-2 cursor-crosshair' : ''
               }`}
             >
+              <ErrorBoundary variant="element" resetKey={el.updatedAt}>
               {/* 0. Section Frame (Slide Container) */}
               {el.type === 'frame' && (
                 <div
@@ -2929,7 +2934,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                           commitElementNow(el.id);
                           setEditingId(null);
                         }}
-                        className="bg-transparent outline-none text-xs font-semibold w-48"
+                        className="bg-transparent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] text-xs font-semibold w-48"
                       />
                     ) : (
                       <span
@@ -3052,7 +3057,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                           commitElementNow(el.id);
                           setEditingId(null);
                         }}
-                        className="w-full h-full bg-transparent resize-none outline-none leading-relaxed"
+                        className="w-full h-full bg-transparent resize-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] leading-relaxed"
                         style={{
                           fontSize: `${el.fontSize || (settings.sketchyHandDrawn ? 21 : 14)}px`,
                           fontWeight: 500,
@@ -3225,7 +3230,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                               commitElementNow(el.id);
                               setEditingId(null);
                             }}
-                            className="w-full bg-transparent text-center resize-none outline-none font-semibold"
+                            className="w-full bg-transparent text-center resize-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] font-semibold"
                             style={{
                               color: labelColor,
                               fontSize: el.shape === 'text' ? '22px' : '13px',
@@ -3383,7 +3388,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                       )
                     }
                     onAddKanbanCard={(colIdx) => {
-                      const colCount = Math.max(1, el.columns.length);
+                      const safeColumns =
+                        Array.isArray(el.columns) && el.columns.length > 0
+                          ? el.columns
+                          : ['Todo', 'Doing', 'Done'];
+                      const colCount = Math.max(1, safeColumns.length);
                       const colW = (el.width - 32) / colCount;
                       const card: StickyElement = {
                         id: `sticky-lane-${Date.now()}`,
@@ -3393,7 +3402,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                         width: Math.max(150, Math.round(colW - 20)),
                         height: 135,
                         color: colIdx % 2 === 0 ? '#fde047' : '#93c5fd',
-                        text: `New ${el.columns[colIdx] || 'Task'} card`,
+                        text: `New ${safeColumns[colIdx] || 'Task'} card`,
                         author: profile.name,
                         zIndex: maxZ + 1,
                         updatedAt: Date.now(),
@@ -3516,6 +3525,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
 
               {/* 13. Vector Stamp & Reaction Badge */}
               {el.type === 'stamp' && <StampBadgeCard element={el} />}
+              </ErrorBoundary>
 
               {/* Lock Indicator Pill */}
               {el.locked && (
@@ -3830,9 +3840,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                 className="ml-3.5 -mt-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold text-white whitespace-nowrap shadow-md"
                 style={{ backgroundColor: peer.color }}
               >
-                {peer.name}
+                {typeof peer.name === 'string' ? peer.name : 'Peer'}
               </div>
-              {peer.chatText && (
+              {typeof peer.chatText === 'string' && peer.chatText.length > 0 && (
                 <div
                   className="ml-3.5 mt-1 px-3 py-1.5 rounded-2xl rounded-tl-xs text-xs text-white max-w-[220px] shadow-lg"
                   style={{ backgroundColor: peer.color }}
@@ -4039,7 +4049,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                     }
                   }}
                   placeholder="Say something live..."
-                  className="bg-transparent outline-none placeholder:text-white/70 text-white w-full"
+                  className="bg-transparent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] placeholder:text-white/70 text-white w-full"
                 />
               ) : (
                 <span>{cursorChatText}</span>
