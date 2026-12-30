@@ -19,11 +19,16 @@ export const SwimlaneCard: React.FC<SwimlaneCardProps> = ({
   onReflowCards,
   onExportCsv,
 }) => {
-  const cols = element.columns.length > 0 ? element.columns : ['Todo', 'Doing', 'Done'];
+  const rawColumns = Array.isArray(element.columns)
+    ? element.columns.filter((c): c is string => typeof c === 'string')
+    : [];
+  const cols = rawColumns.length > 0 ? rawColumns : ['Todo', 'Doing', 'Done'];
+  const rawRows = Array.isArray(element.rows)
+    ? element.rows.filter((r): r is string[] => Array.isArray(r))
+    : [];
   const rows =
-    element.rows && element.rows.length > 0
-      ? element.rows
-      : [cols.map(() => ''), cols.map(() => '')];
+    rawRows.length > 0 ? rawRows : [cols.map(() => ''), cols.map(() => '')];
+  const safeTitle = typeof element.title === 'string' ? element.title : '';
 
   const updateCell = (rIdx: number, cIdx: number, val: string) => {
     const nextRows = rows.map((r, ri) =>
@@ -54,7 +59,7 @@ export const SwimlaneCard: React.FC<SwimlaneCardProps> = ({
           )}
           <input
             type="text"
-            value={element.title}
+            value={safeTitle}
             onPointerDown={(e) => e.stopPropagation()}
             onChange={(e) => onChange({ title: e.target.value })}
             className="bg-transparent text-xs font-bold outline-none truncate w-full"
