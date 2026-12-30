@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { useAnnounce, type AnnouncePoliteness } from './components/a11y/LiveAnnouncer';
 import {
   ChevronLeft,
   ChevronRight,
@@ -375,10 +376,17 @@ export function App() {
   });
   const [profile, setProfile] = useState<UserProfile>(loadInitialProfile);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const announce = useAnnounce();
 
-  const showToast = useCallback((msg: string) => {
-    setToastMessage(msg);
-  }, []);
+  const showToast = useCallback(
+    (msg: string, options?: { politeness?: AnnouncePoliteness; announce?: boolean }) => {
+      setToastMessage(msg);
+      if (options?.announce !== false) {
+        announce(msg, { politeness: options?.politeness ?? 'polite' });
+      }
+    },
+    [announce]
+  );
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -641,13 +649,25 @@ export function App() {
     [activeBoardId, roomId, boardTitle, settings.autoSaveLocal]
   );
 
+  const hasMountedAutoSaveRef = useRef(false);
+  const lastAutoSaveAnnouncedAtRef = useRef(0);
+
   useEffect(() => {
     if (!settings.autoSaveLocal) return;
+    const isInitialMount = !hasMountedAutoSaveRef.current;
+    hasMountedAutoSaveRef.current = true;
     const timer = window.setTimeout(() => {
       persistCurrentBoardNow(false);
       const idx = loadWorkspaceIndex();
       setWorkspaceFolders(idx.folders);
       setWorkspaceBoards(idx.boards);
+      if (!isInitialMount) {
+        const now = Date.now();
+        if (now - lastAutoSaveAnnouncedAtRef.current >= 30_000) {
+          lastAutoSaveAnnouncedAtRef.current = now;
+          announce('Board saved automatically', { politeness: 'polite' });
+        }
+      }
     }, 1200);
 
     const onBeforeUnload = () => persistCurrentBoardNow(false);
@@ -657,7 +677,7 @@ export function App() {
       window.clearTimeout(timer);
       window.removeEventListener('beforeunload', onBeforeUnload);
     };
-  }, [elements, persistCurrentBoardNow, settings.autoSaveLocal]);
+  }, [elements, persistCurrentBoardNow, settings.autoSaveLocal, announce]);
 
   useEffect(() => {
     const mgr = new RoomAudioHuddleManager(
@@ -1164,7 +1184,7 @@ export function App() {
           showToast(`Opened "${doc.title}" (${doc.elements.length} items)`);
           return;
         } catch {
-          showToast('Could not parse FolioBoard (.folio / .atelier) file');
+          showToast('Could not parse FolioBoard (.folio / .atelier) file', { politeness: 'assertive' });
           return;
         }
       }
@@ -1189,7 +1209,7 @@ export function App() {
             `Imported ${imported.filter((e) => e.type === 'frame').length} slide frame(s) from ${pdfFile.name}`
           );
         } catch {
-          showToast(`Could not import PDF "${pdfFile.name}"`);
+          showToast(`Could not import PDF "${pdfFile.name}"`, { politeness: 'assertive' });
         }
         return;
       }
@@ -1213,7 +1233,7 @@ export function App() {
           setSelectedIds([lane.id]);
           showToast(`Imported CSV Swimlane (${lane.columns.length} columns)`);
         } catch {
-          showToast(`Could not import CSV "${csvFile.name}"`);
+          showToast(`Could not import CSV "${csvFile.name}"`, { politeness: 'assertive' });
         }
         return;
       }
@@ -1246,7 +1266,7 @@ export function App() {
             updatedAt: Date.now(),
           });
         } catch {
-          showToast(`Skipped unreadable image "${imageFiles[i].name}"`);
+          showToast(`Skipped unreadable image "${imageFiles[i].name}"`, { politeness: 'assertive' });
         }
       }
 
@@ -1528,7 +1548,7 @@ export function App() {
       );
 
       if (res.hasCycle) {
-        showToast('Cycle detected in Agent Pipeline — loop halted safely');
+        showToast('Cycle detected in Agent Pipeline — loop halted safely', { politeness: 'assertive' });
       } else {
         showToast(
           `Completed ${res.executedOrder.length} AI Agent node(s)${
@@ -2283,6 +2303,18 @@ export function App() {
 
   const peersList = useMemo(() => Object.values(peersMap), [peersMap]);
   const followedPeer = followingPeerId ? peersMap[followingPeerId] : undefined;
+  const prevFollowedPeerNameRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const nextName = followedPeer?.name ?? null;
+    const prevName = prevFollowedPeerNameRef.current;
+    if (nextName && nextName !== prevName) {
+      announce(`Following ${nextName}’s camera`, { politeness: 'polite' });
+    } else if (!nextName && prevName) {
+      announce(`Stopped following ${prevName}’s camera`, { politeness: 'polite' });
+    }
+    prevFollowedPeerNameRef.current = nextName;
+  }, [followedPeer?.name, announce]);
 
   const configuredAICount = useMemo(
     () => AI_PROVIDERS.filter((p) => isProviderReady(p.id, aiVault)).length,
@@ -2360,13 +2392,13 @@ export function App() {
         run: () => {
           const md = buildLessonSummaryMarkdown(boardTitle, elementsRef.current);
           if (!navigator.clipboard?.writeText) {
-            showToast('Clipboard unavailable in this context');
+            showToast('Clipboard unavailable in this context', { politeness: 'assertive' });
             return;
           }
           navigator.clipboard
             .writeText(md)
             .then(() => showToast('Copied Lesson Study Guide (Markdown)'))
-            .catch(() => showToast('Could not copy to clipboard'));
+            .catch(() => showToast('Could not copy to clipboard', { politeness: 'assertive' }));
         },
       },
       { id: 'cmd-meeting-agenda', label: 'Meeting: Drop Agenda & Timeboxer', category: 'Meeting', run: () => handleSpawnWidget('meeting-agenda') },
@@ -2378,13 +2410,13 @@ export function App() {
         run: () => {
           const md = buildMeetingMinutesMarkdown(boardTitle, elementsRef.current);
           if (!navigator.clipboard?.writeText) {
-            showToast('Clipboard unavailable in this context');
+            showToast('Clipboard unavailable in this context', { politeness: 'assertive' });
             return;
           }
           navigator.clipboard
             .writeText(md)
             .then(() => showToast('Copied Meeting Minutes (Markdown)'))
-            .catch(() => showToast('Could not copy to clipboard'));
+            .catch(() => showToast('Could not copy to clipboard', { politeness: 'assertive' }));
         },
       },
       {
@@ -2657,7 +2689,7 @@ export function App() {
             setFollowingPeerId((cur) => {
               const next = cur === peerId ? null : peerId;
               if (next && peersMap[next]) {
-                showToast(`Following ${peersMap[next].name}`);
+                showToast(`Following ${peersMap[next].name}`, { announce: false });
               }
               return next;
             });
@@ -3019,7 +3051,7 @@ export function App() {
         }}
         onApplyReplace={(nextElements, changed, count) => {
           commitElements(nextElements, changed, false, 'Find & Replace');
-          showToast(`Replaced ${count} item(s)`);
+          showToast(`Replaced ${count} item(s)`, { announce: false });
         }}
       />
 
@@ -3399,10 +3431,14 @@ export function App() {
               setFocusRemainingSec(sec);
             }}
             onToggleFocusRunning={() => {
-              if (!focusRunning && focusRemainingSec <= 0) {
+              const nextRunning = !focusRunning;
+              if (nextRunning && focusRemainingSec <= 0) {
                 setFocusRemainingSec(focusDurationSec);
               }
-              setFocusRunning((r) => !r);
+              setFocusRunning(nextRunning);
+              announce(nextRunning ? 'Focus timer started' : 'Focus timer paused', {
+                politeness: 'polite',
+              });
             }}
             onResetFocusTimer={() => {
               setFocusRunning(false);
