@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import {
   ChevronLeft,
   ChevronRight,
@@ -59,7 +59,7 @@ import {
   saveAuthSession,
 } from './services/aiAuth';
 import { runAIDesignAssistant } from './services/aiAssistant';
-import { MultiplayerSessionClient } from './services/multiplayer';
+import { MultiplayerSessionClient, shouldSyncBoardOnPeerJoin } from './services/multiplayer';
 import { CanvasStage } from './components/canvas/CanvasStage';
 import { MinimapAndHud } from './components/canvas/MinimapAndHud';
 import { CanvasContextMenu } from './components/canvas/CanvasContextMenu';
@@ -171,7 +171,9 @@ import {
   createNamedSnapshot,
   createWorkspaceFolder,
   deleteWorkspaceBoard,
+  isQuotaExceededError,
   loadBoardElementsFromWorkspace,
+  loadSnapshotElementsFromWorkspace,
   loadWorkspaceIndex,
   saveBoardToWorkspace,
 } from './services/workspaceStore';
@@ -366,15 +368,44 @@ function readImageFileWithDimensions(
   });
 }
 
+export function persistCurrentBoardToWorkspace(
+  params: {
+    autoSaveLocal: boolean;
+    activeBoardId: string;
+    roomId: string;
+    boardTitle: string;
+    elements: CanvasElement[];
+    withPreview?: boolean;
+  },
+  storage?: Storage
+): WorkspaceBoardMeta | null {
+  if (!params.autoSaveLocal) return null;
+  return saveBoardToWorkspace(
+    { id: params.activeBoardId, roomId: params.roomId, title: params.boardTitle },
+    params.elements,
+    storage,
+    { skipPreview: !params.withPreview }
+  );
+}
+
 export function App() {
-  const [roomId, setRoomId] = useState<string>(getRoomFromUrl);
-  const [boardTitle, setBoardTitle] = useState<string>(() => {
-    const idx = loadWorkspaceIndex();
-    return (
-      idx.boards.find((b) => b.roomId === getRoomFromUrl())?.title ||
-      'Product Studio Sprint'
-    );
-  });
+  const initialWorkspaceRef = useRef<{
+    roomId: string;
+    index: { folders: WorkspaceFolder[]; boards: WorkspaceBoardMeta[] };
+    matchedBoard: WorkspaceBoardMeta | undefined;
+  } | null>(null);
+  if (initialWorkspaceRef.current === null) {
+    const initialRoom = getRoomFromUrl();
+    const index = loadWorkspaceIndex();
+    const matchedBoard = index.boards.find((b) => b.roomId === initialRoom);
+    initialWorkspaceRef.current = { roomId: initialRoom, index, matchedBoard };
+  }
+  const initialWorkspace = initialWorkspaceRef.current;
+
+  const [roomId, setRoomId] = useState<string>(() => initialWorkspace.roomId);
+  const [boardTitle, setBoardTitle] = useState<string>(
+    () => initialWorkspace.matchedBoard?.title || 'Product Studio Sprint'
+  );
   const [profile, setProfile] = useState<UserProfile>(loadInitialProfile);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -393,7 +424,14 @@ export function App() {
       const saved = localStorage.getItem('atelier_settings_v1');
       if (saved) return { ...DEFAULT_FEATURE_SETTINGS, ...JSON.parse(saved) };
     } catch {}
-    return DEFAULT_FEATURE_SETTINGS;
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    return {
+      ...DEFAULT_FEATURE_SETTINGS,
+      reducedMotion: prefersReducedMotion,
+    };
   });
 
   const [aiVault, setAiVault] = useState<AIProvidersVault>(() => {
@@ -442,17 +480,17 @@ export function App() {
   );
 
   const [elements, setElements] = useState<CanvasElement[]>(() => {
-    const initialRoom = getRoomFromUrl();
+    const initialRoom = initialWorkspace.roomId;
     try {
+      const matched = initialWorkspace.matchedBoard;
+      if (matched) {
+        const wsEls = loadBoardElementsFromWorkspace(matched.id);
+        if (Array.isArray(wsEls)) return wsEls;
+      }
       const saved = localStorage.getItem(`atelier_board_v2_${initialRoom}`);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) return parsed;
-      }
-      const matched = loadWorkspaceIndex().boards.find((b) => b.roomId === initialRoom);
-      if (matched) {
-        const wsEls = loadBoardElementsFromWorkspace(matched.id);
-        if (Array.isArray(wsEls)) return wsEls;
       }
     } catch {}
     return buildStarterElements();
@@ -536,18 +574,14 @@ export function App() {
   );
 
   // Pillar 1: Multi-Board Workspace State
-  const [activeBoardId, setActiveBoardId] = useState<string>(() => {
-    const initialRoom = getRoomFromUrl();
-    return (
-      loadWorkspaceIndex().boards.find((b) => b.roomId === initialRoom)?.id ||
-      `brd-${initialRoom}`
-    );
-  });
+  const [activeBoardId, setActiveBoardId] = useState<string>(
+    () => initialWorkspace.matchedBoard?.id || `brd-${initialWorkspace.roomId}`
+  );
   const [workspaceFolders, setWorkspaceFolders] = useState<WorkspaceFolder[]>(
-    () => loadWorkspaceIndex().folders
+    () => initialWorkspace.index.folders
   );
   const [workspaceBoards, setWorkspaceBoards] = useState<WorkspaceBoardMeta[]>(
-    () => loadWorkspaceIndex().boards
+    () => initialWorkspace.index.boards
   );
 
   // Pillar 2: Time-Travel Replay & Visual Canvas Branching State
@@ -642,34 +676,44 @@ export function App() {
   }, [focusRunning, focusRemainingSec, focusDurationSec]);
 
   const persistCurrentBoardNow = useCallback(
-    (withPreview = false) => {
-      if (!settings.autoSaveLocal) return;
+    (withPreview = false): WorkspaceBoardMeta | null => {
       try {
-        localStorage.setItem(
-          `atelier_board_v2_${roomId}`,
-          JSON.stringify(elementsRef.current)
-        );
-      } catch {}
-      saveBoardToWorkspace(
-        { id: activeBoardId, roomId, title: boardTitle },
-        elementsRef.current,
-        undefined,
-        { skipPreview: !withPreview }
-      );
+        return persistCurrentBoardToWorkspace({
+          autoSaveLocal: settings.autoSaveLocal,
+          activeBoardId,
+          roomId,
+          boardTitle,
+          elements: elementsRef.current,
+          withPreview,
+        });
+      } catch (err) {
+        if (isQuotaExceededError(err)) {
+          showToast('Browser storage quota exceeded — delete unused boards or checkpoints to free space.');
+        }
+        return null;
+      }
     },
-    [activeBoardId, roomId, boardTitle, settings.autoSaveLocal]
+    [activeBoardId, roomId, boardTitle, settings.autoSaveLocal, showToast]
   );
 
   useEffect(() => {
     if (!settings.autoSaveLocal) return;
     const timer = window.setTimeout(() => {
-      persistCurrentBoardNow(false);
-      const idx = loadWorkspaceIndex();
-      setWorkspaceFolders(idx.folders);
-      setWorkspaceBoards(idx.boards);
+      const savedMeta = persistCurrentBoardNow(false);
+      if (!savedMeta) return;
+      const { previewSvg: _omitPreview, ...lightweightMeta } = savedMeta;
+      setWorkspaceBoards((prev) => {
+        const exists = prev.some((b) => b.id === lightweightMeta.id);
+        const next = exists
+          ? prev.map((b) => (b.id === lightweightMeta.id ? lightweightMeta : b))
+          : [lightweightMeta, ...prev];
+        return [...next].sort((a, b) => b.updatedAt - a.updatedAt);
+      });
     }, 1200);
 
-    const onBeforeUnload = () => persistCurrentBoardNow(false);
+    const onBeforeUnload = () => {
+      persistCurrentBoardNow(false);
+    };
     window.addEventListener('beforeunload', onBeforeUnload);
 
     return () => {
@@ -734,9 +778,11 @@ export function App() {
         for (const p of serverPeers) map[p.peerId] = p;
         setPeersMap((prev) => ({ ...prev, ...map }));
       },
-      onPeerJoin: (peer) => {
+      onPeerJoin: (peer, transport) => {
         setPeersMap((prev) => ({ ...prev, [peer.peerId]: peer }));
-        client.sendElementsBatch(elementsRef.current, false);
+        if (shouldSyncBoardOnPeerJoin(transport, client.isWebSocketConnected())) {
+          client.sendElementsBatch(elementsRef.current, false);
+        }
       },
       onPeerLeave: (peerId) => {
         setFollowingPeerId((cur) => (cur === peerId ? null : cur));
@@ -870,6 +916,7 @@ export function App() {
   }, [followingPeerId, peersMap]);
 
   const lastCommitRef = useRef<{ label: string; at: number }>({ label: '', at: 0 });
+  const inspectorPreDragSnapshotRef = useRef<CanvasElement[] | null>(null);
 
   const syncBranchAndTimeline = useCallback(
     (next: CanvasElement[], actionLabel: string, coalesce = false) => {
@@ -917,9 +964,12 @@ export function App() {
       lastCommitRef.current = { label: actionLabel, at: now };
 
       if (!shouldCoalesce) {
-        setHistory((h) => [...h.slice(-49), previousSnapshot ?? elementsRef.current]);
+        const historyEntry = previousSnapshot ?? elementsRef.current;
+        setHistory((h) => [...h.slice(-49), historyEntry]);
       }
+      inspectorPreDragSnapshotRef.current = null;
       setRedoStack([]);
+      elementsRef.current = next;
       setElements(next);
       syncBranchAndTimeline(next, actionLabel, shouldCoalesce);
 
@@ -935,10 +985,11 @@ export function App() {
   );
 
   const liveMutateElements = useCallback(
-    (next: CanvasElement[], syncUpsert?: CanvasElement) => {
+    (next: CanvasElement[], syncUpsert?: CanvasElement | CanvasElement[]) => {
+      elementsRef.current = next;
       setElements(next);
       if (syncUpsert) {
-        mpRef.current?.sendElementUpsert(syncUpsert);
+        mpRef.current?.sendElementUpsertLive(syncUpsert);
       }
     },
     []
@@ -962,9 +1013,12 @@ export function App() {
         }
       }
       const allDeleted = Array.from(idSet);
-      const next = elementsRef.current.filter((el) => !idSet.has(el.id));
-      setHistory((h) => [...h.slice(-49), elementsRef.current]);
+      const previousElements = elementsRef.current;
+      const next = previousElements.filter((el) => !idSet.has(el.id));
+      inspectorPreDragSnapshotRef.current = null;
+      setHistory((h) => [...h.slice(-49), previousElements]);
       setRedoStack([]);
+      elementsRef.current = next;
       setElements(next);
       syncBranchAndTimeline(next, 'Deleted items');
       setSelectedIds((prev) => prev.filter((id) => !idSet.has(id)));
@@ -973,13 +1027,12 @@ export function App() {
     [syncBranchAndTimeline, showToast]
   );
 
-  // v4 Pro Layout, Grouping, Locking, Style Painter & Viewport Fit Actions
-  const handlePatchElements = useCallback(
-    (ids: string[], patchInput: ElementPatchInput, actionLabel = 'Inspector edit') => {
+  const applyElementPatch = useCallback(
+    (elements: CanvasElement[], ids: string[], patchInput: ElementPatchInput) => {
       const idSet = new Set(ids);
       const changed: CanvasElement[] = [];
       const now = Date.now();
-      const next = elementsRef.current.map((el) => {
+      const next = elements.map((el) => {
         if (!idSet.has(el.id)) return el;
         const patch = typeof patchInput === 'function' ? patchInput(el) : patchInput;
         if (el.locked && patch.locked !== false) return el;
@@ -1013,9 +1066,32 @@ export function App() {
         changed.push(updated);
         return updated;
       });
-      if (changed.length > 0) commitElements(next, changed, false, actionLabel);
+      return { next, changed };
     },
-    [commitElements]
+    []
+  );
+
+  // v4 Pro Layout, Grouping, Locking, Style Painter & Viewport Fit Actions
+  const handlePreviewPatchElements = useCallback(
+    (ids: string[], patchInput: ElementPatchInput) => {
+      const { next, changed } = applyElementPatch(elementsRef.current, ids, patchInput);
+      if (changed.length === 0) return;
+      if (!inspectorPreDragSnapshotRef.current) {
+        inspectorPreDragSnapshotRef.current = elementsRef.current;
+      }
+      liveMutateElements(next, changed);
+    },
+    [applyElementPatch, liveMutateElements]
+  );
+
+  const handlePatchElements = useCallback(
+    (ids: string[], patchInput: ElementPatchInput, actionLabel = 'Inspector edit') => {
+      const previousSnapshot = inspectorPreDragSnapshotRef.current ?? undefined;
+      inspectorPreDragSnapshotRef.current = null;
+      const { next, changed } = applyElementPatch(elementsRef.current, ids, patchInput);
+      if (changed.length > 0) commitElements(next, changed, false, actionLabel, previousSnapshot);
+    },
+    [applyElementPatch, commitElements]
   );
 
   const handleCopyStyle = useCallback(
@@ -1084,10 +1160,12 @@ export function App() {
     const previous = h[h.length - 1];
     const nextHistory = h.slice(0, -1);
     const nextRedo = [...redoStackRef.current, elementsRef.current];
+    inspectorPreDragSnapshotRef.current = null;
     historyRef.current = nextHistory;
     redoStackRef.current = nextRedo;
     setHistory(nextHistory);
     setRedoStack(nextRedo);
+    elementsRef.current = previous;
     setElements(previous);
     const validIds = new Set(previous.map((e) => e.id));
     setSelectedIds((prev) => prev.filter((id) => validIds.has(id)));
@@ -1101,10 +1179,12 @@ export function App() {
     const restored = r[r.length - 1];
     const nextRedo = r.slice(0, -1);
     const nextHistory = [...historyRef.current, elementsRef.current];
+    inspectorPreDragSnapshotRef.current = null;
     redoStackRef.current = nextRedo;
     historyRef.current = nextHistory;
     setRedoStack(nextRedo);
     setHistory(nextHistory);
+    elementsRef.current = restored;
     setElements(restored);
     const validIds = new Set(restored.map((e) => e.id));
     setSelectedIds((prev) => prev.filter((id) => validIds.has(id)));
@@ -1852,7 +1932,15 @@ export function App() {
       const newRoom = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
       const newId = `brd-${newRoom}`;
       const starter: CanvasElement[] = blank ? [] : buildStarterElements();
-      saveBoardToWorkspace({ id: newId, roomId: newRoom, title, folderId }, starter);
+      try {
+        saveBoardToWorkspace({ id: newId, roomId: newRoom, title, folderId }, starter);
+      } catch (err) {
+        if (isQuotaExceededError(err)) {
+          showToast('Browser storage quota exceeded — unable to save new board.');
+          return;
+        }
+        throw err;
+      }
       const idx = loadWorkspaceIndex();
       setWorkspaceFolders(idx.folders);
       setWorkspaceBoards(idx.boards);
@@ -2640,7 +2728,17 @@ export function App() {
   ]);
 
   return (
-    <div className={`workspace-grid-shell ${effectiveDark ? 'dark' : ''}`}>
+    <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
+      <div
+        className={`workspace-grid-shell ${effectiveDark ? 'dark' : ''}`}
+        data-reduced-motion={settings.reducedMotion ? 'true' : undefined}
+      >
+        <a
+          href="#canvas-stage"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-3 focus:py-2 focus:rounded-xl focus:bg-indigo-600 focus:text-white focus:text-xs focus:font-semibold focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus-visible:ring-2 focus-visible:ring-indigo-400"
+        >
+          Skip to canvas
+        </a>
       {/* Subtle Studio Action Toast */}
       <AnimatePresence>
         {toastMessage && (
@@ -2971,10 +3069,13 @@ export function App() {
 
       {/* Center Canvas Stage Grid Cell */}
       <main
+        id="canvas-stage"
+        tabIndex={-1}
         data-dock-region="stage"
-        className="workspace-area-stage relative"
+        className="workspace-area-stage relative focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
       >
-      <CanvasStage
+        <h1 className="sr-only">FolioBoard Workspace</h1>
+        <CanvasStage
         elements={elements}
         selectedIds={selectedIds}
         onSelectIds={setSelectedIds}
@@ -3120,6 +3221,7 @@ export function App() {
                 darkMode={effectiveDark}
                 copiedStyle={copiedStyle}
                 onPatchElements={handlePatchElements}
+                onPreviewPatchElements={handlePreviewPatchElements}
                 onAlign={(mode) => {
                   const res = alignElements(elementsRef.current, selectedIds, mode);
                   if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, `Align ${mode}`);
@@ -3585,11 +3687,17 @@ export function App() {
               handleCreateBlankBoard(title, folderId, Boolean(blank))
             }
             onCreateFolder={(name, color) => {
-              createWorkspaceFolder(name, color);
-              const idx = loadWorkspaceIndex();
-              setWorkspaceFolders(idx.folders);
-              setWorkspaceBoards(idx.boards);
-              showToast(`Created folder "${name}"`);
+              try {
+                createWorkspaceFolder(name, color);
+                const idx = loadWorkspaceIndex();
+                setWorkspaceFolders(idx.folders);
+                setWorkspaceBoards(idx.boards);
+                showToast(`Created folder "${name}"`);
+              } catch (err) {
+                if (isQuotaExceededError(err)) {
+                  showToast('Browser storage quota exceeded — unable to create folder.');
+                }
+              }
             }}
             onDeleteBoard={(boardId) => {
               deleteWorkspaceBoard(boardId);
@@ -3634,18 +3742,32 @@ export function App() {
               showToast('Removed board from workspace');
             }}
             onSaveSnapshot={(label) => {
-              saveBoardToWorkspace(
-                { id: activeBoardId, roomId, title: boardTitle },
-                elementsRef.current
-              );
-              createNamedSnapshot(activeBoardId, label, profile.name, elementsRef.current);
-              const idx = loadWorkspaceIndex();
-              setWorkspaceFolders(idx.folders);
-              setWorkspaceBoards(idx.boards);
-              showToast(`Saved snapshot "${label}"`);
+              try {
+                saveBoardToWorkspace(
+                  { id: activeBoardId, roomId, title: boardTitle },
+                  elementsRef.current
+                );
+                createNamedSnapshot(activeBoardId, label, profile.name, elementsRef.current);
+                const idx = loadWorkspaceIndex();
+                setWorkspaceFolders(idx.folders);
+                setWorkspaceBoards(idx.boards);
+                showToast(`Saved snapshot "${label}"`);
+              } catch (err) {
+                if (isQuotaExceededError(err)) {
+                  showToast('Browser storage quota exceeded — unable to save checkpoint.');
+                }
+              }
             }}
             onRestoreSnapshot={(snap: BoardSnapshot) => {
-              const cloned = structuredClone(snap.elements);
+              const loaded =
+                loadSnapshotElementsFromWorkspace(activeBoardId, snap.id) ??
+                snap.elements ??
+                null;
+              if (!loaded) {
+                showToast(`Could not load snapshot "${snap.label}"`);
+                return;
+              }
+              const cloned = structuredClone(loaded);
               commitElements(cloned, cloned, true, `Restored snapshot: ${snap.label}`);
               setWorkspaceOpen(false);
               showToast(`Restored snapshot "${snap.label}"`);
@@ -3773,7 +3895,8 @@ export function App() {
           />
         )}
       </Suspense>
-    </div>
+      </div>
+    </MotionConfig>
   );
 }
 
