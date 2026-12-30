@@ -6,7 +6,11 @@ import {
   AlignEndVertical,
   AlignStartHorizontal,
   AlignStartVertical,
+  ArrowDown,
   ArrowDownToLine,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
   ArrowUpToLine,
   Columns3,
   Expand,
@@ -32,11 +36,15 @@ import {
   buildElementTailwindClasses,
 } from '../../services/studioWorkflows';
 
+export type ElementPatchInput =
+  | Partial<CanvasElement>
+  | ((el: CanvasElement) => Partial<CanvasElement>);
+
 interface PropertiesInspectorProps {
   selectedElements: CanvasElement[];
   darkMode: boolean;
   copiedStyle: CopiedElementStyle | null;
-  onPatchElements: (ids: string[], patch: Partial<CanvasElement>, actionLabel?: string) => void;
+  onPatchElements: (ids: string[], patch: ElementPatchInput, actionLabel?: string) => void;
   onAlign: (mode: AlignMode) => void;
   onDistribute: (axis: DistributeAxis) => void;
   onMatchSize: (dim: MatchSizeMode) => void;
@@ -75,6 +83,8 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
 }) => {
   const first = selectedElements[0];
   const [geomDraft, setGeomDraft] = useState({ x: '', y: '', w: '', h: '' });
+  const [multiStep, setMultiStep] = useState<number>(16);
+  const [multiSizeDraft, setMultiSizeDraft] = useState({ w: '', h: '' });
   const [copiedToken, setCopiedToken] = useState<'css' | 'tw' | null>(null);
   const copyTimerRef = useRef<number | null>(null);
 
@@ -93,12 +103,25 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
         w: String(Math.round(first.width)),
         h: String(Math.round(first.height)),
       });
+    } else if (selectedElements.length > 1) {
+      const resizable = selectedElements.filter((e) => e.type !== 'connector');
+      if (resizable.length > 0) {
+        const sameW = resizable.every((e) => Math.round(e.width) === Math.round(resizable[0].width));
+        const sameH = resizable.every((e) => Math.round(e.height) === Math.round(resizable[0].height));
+        setMultiSizeDraft({
+          w: sameW ? String(Math.round(resizable[0].width)) : '',
+          h: sameH ? String(Math.round(resizable[0].height)) : '',
+        });
+      }
     }
-  }, [selectedElements.length, first?.id, first?.x, first?.y, first?.width, first?.height, first?.type]);
+  }, [selectedElements, first?.id, first?.x, first?.y, first?.width, first?.height, first?.type]);
 
   if (selectedElements.length === 0 || suppressed) return null;
 
   const ids = selectedElements.map((e) => e.id);
+  const movableIds = selectedElements
+    .filter((e) => e.type !== 'connector')
+    .map((e) => e.id);
   const cornerIds = selectedElements
     .filter((e) => e.type !== 'connector' && e.type !== 'pen')
     .map((e) => e.id);
@@ -270,6 +293,300 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
               className="w-full accent-indigo-600"
             />
           </label>
+        </fieldset>
+      )}
+
+      {/* Multi-Element Relative Move, Resize & Rotation Controls (SC 2.5.7) */}
+      {selectedElements.length > 1 && movableIds.length > 0 && (
+        <fieldset
+          disabled={allLocked}
+          className={`space-y-2 border-0 p-0 m-0 ${allLocked ? 'opacity-50 pointer-events-none' : ''}`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+              Multi-Element Transform
+            </span>
+            <div className="flex items-center gap-0.5" role="group" aria-label="Move step size">
+              {[1, 16, 48].map((stepVal) => (
+                <button
+                  key={stepVal}
+                  type="button"
+                  aria-pressed={multiStep === stepVal}
+                  onClick={() => setMultiStep(stepVal)}
+                  className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold border transition ${
+                    multiStep === stepVal
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : darkMode
+                      ? 'border-zinc-700 text-zinc-400 hover:text-zinc-200'
+                      : 'border-zinc-200 text-zinc-600 hover:text-zinc-900'
+                  }`}
+                >
+                  {stepVal}px
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Relative X / Y Move Steppers */}
+          <div className="grid grid-cols-4 gap-1" role="group" aria-label="Move selected elements">
+            <button
+              type="button"
+              aria-label={`Move selection left by ${multiStep}px`}
+              title={`Move left (-${multiStep}px)`}
+              onClick={() =>
+                onPatchElements(
+                  movableIds,
+                  (el) => ({ x: Math.round(el.x - multiStep) }),
+                  'Inspector multi-move'
+                )
+              }
+              className={btnCls}
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              aria-label={`Move selection right by ${multiStep}px`}
+              title={`Move right (+${multiStep}px)`}
+              onClick={() =>
+                onPatchElements(
+                  movableIds,
+                  (el) => ({ x: Math.round(el.x + multiStep) }),
+                  'Inspector multi-move'
+                )
+              }
+              className={btnCls}
+            >
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              aria-label={`Move selection up by ${multiStep}px`}
+              title={`Move up (-${multiStep}px)`}
+              onClick={() =>
+                onPatchElements(
+                  movableIds,
+                  (el) => ({ y: Math.round(el.y - multiStep) }),
+                  'Inspector multi-move'
+                )
+              }
+              className={btnCls}
+            >
+              <ArrowUp className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              aria-label={`Move selection down by ${multiStep}px`}
+              title={`Move down (+${multiStep}px)`}
+              onClick={() =>
+                onPatchElements(
+                  movableIds,
+                  (el) => ({ y: Math.round(el.y + multiStep) }),
+                  'Inspector multi-move'
+                )
+              }
+              className={btnCls}
+            >
+              <ArrowDown className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {/* Multi-Element Width & Height Steppers + Shared Inputs */}
+          <div className="grid grid-cols-2 gap-1.5">
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[10px] text-zinc-500">
+                <span>W</span>
+                <div className="flex items-center gap-0.5">
+                  <button
+                    type="button"
+                    aria-label={`Decrease width by ${multiStep}px`}
+                    onClick={() =>
+                      onPatchElements(
+                        movableIds,
+                        (el) => ({ width: Math.max(24, Math.round(el.width - multiStep)) }),
+                        'Inspector multi-size'
+                      )
+                    }
+                    className={`px-1.5 py-0.5 rounded border text-[10px] font-mono ${btnCls}`}
+                  >
+                    −
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Increase width by ${multiStep}px`}
+                    onClick={() =>
+                      onPatchElements(
+                        movableIds,
+                        (el) => ({ width: Math.max(24, Math.round(el.width + multiStep)) }),
+                        'Inspector multi-size'
+                      )
+                    }
+                    className={`px-1.5 py-0.5 rounded border text-[10px] font-mono ${btnCls}`}
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+              <input
+                type="number"
+                min={24}
+                aria-label="Set width for all selected elements"
+                placeholder="Mixed"
+                value={multiSizeDraft.w}
+                onChange={(e) => setMultiSizeDraft((d) => ({ ...d, w: e.target.value }))}
+                onBlur={() => {
+                  const parsed = Number(multiSizeDraft.w.trim());
+                  if (multiSizeDraft.w.trim() !== '' && Number.isFinite(parsed)) {
+                    onPatchElements(
+                      movableIds,
+                      { width: Math.max(24, Math.round(parsed)) },
+                      'Inspector multi-size'
+                    );
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    const parsed = Number(multiSizeDraft.w.trim());
+                    if (multiSizeDraft.w.trim() !== '' && Number.isFinite(parsed)) {
+                      onPatchElements(
+                        movableIds,
+                        { width: Math.max(24, Math.round(parsed)) },
+                        'Inspector multi-size'
+                      );
+                    }
+                  }
+                }}
+                className={inputCls}
+              />
+            </div>
+
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[10px] text-zinc-500">
+                <span>H</span>
+                <div className="flex items-center gap-0.5">
+                  <button
+                    type="button"
+                    aria-label={`Decrease height by ${multiStep}px`}
+                    onClick={() =>
+                      onPatchElements(
+                        movableIds,
+                        (el) => ({ height: Math.max(24, Math.round(el.height - multiStep)) }),
+                        'Inspector multi-size'
+                      )
+                    }
+                    className={`px-1.5 py-0.5 rounded border text-[10px] font-mono ${btnCls}`}
+                  >
+                    −
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Increase height by ${multiStep}px`}
+                    onClick={() =>
+                      onPatchElements(
+                        movableIds,
+                        (el) => ({ height: Math.max(24, Math.round(el.height + multiStep)) }),
+                        'Inspector multi-size'
+                      )
+                    }
+                    className={`px-1.5 py-0.5 rounded border text-[10px] font-mono ${btnCls}`}
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+              <input
+                type="number"
+                min={24}
+                aria-label="Set height for all selected elements"
+                placeholder="Mixed"
+                value={multiSizeDraft.h}
+                onChange={(e) => setMultiSizeDraft((d) => ({ ...d, h: e.target.value }))}
+                onBlur={() => {
+                  const parsed = Number(multiSizeDraft.h.trim());
+                  if (multiSizeDraft.h.trim() !== '' && Number.isFinite(parsed)) {
+                    onPatchElements(
+                      movableIds,
+                      { height: Math.max(24, Math.round(parsed)) },
+                      'Inspector multi-size'
+                    );
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    const parsed = Number(multiSizeDraft.h.trim());
+                    if (multiSizeDraft.h.trim() !== '' && Number.isFinite(parsed)) {
+                      onPatchElements(
+                        movableIds,
+                        { height: Math.max(24, Math.round(parsed)) },
+                        'Inspector multi-size'
+                      );
+                    }
+                  }
+                }}
+                className={inputCls}
+              />
+            </div>
+          </div>
+
+          {/* Multi-Element Rotation */}
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-[10px] text-zinc-500">
+              <span>Rotation ({Math.round(first.rotation ?? 0)}°)</span>
+              <div className="flex items-center gap-0.5">
+                <button
+                  type="button"
+                  aria-label="Rotate selection counter-clockwise by 15 degrees"
+                  onClick={() =>
+                    onPatchElements(
+                      movableIds,
+                      (el) => {
+                        const raw = (el.rotation ?? 0) - 15;
+                        const norm = ((raw + 180) % 360 + 360) % 360 - 180;
+                        return { rotation: Math.round(norm) };
+                      },
+                      'Inspector multi-rotation'
+                    )
+                  }
+                  className={`px-1.5 py-0.5 rounded border text-[9px] font-mono ${btnCls}`}
+                >
+                  −15°
+                </button>
+                <button
+                  type="button"
+                  aria-label="Rotate selection clockwise by 15 degrees"
+                  onClick={() =>
+                    onPatchElements(
+                      movableIds,
+                      (el) => {
+                        const raw = (el.rotation ?? 0) + 15;
+                        const norm = ((raw + 180) % 360 + 360) % 360 - 180;
+                        return { rotation: Math.round(norm) };
+                      },
+                      'Inspector multi-rotation'
+                    )
+                  }
+                  className={`px-1.5 py-0.5 rounded border text-[9px] font-mono ${btnCls}`}
+                >
+                  +15°
+                </button>
+              </div>
+            </div>
+            <input
+              type="range"
+              aria-label="Set rotation for selected elements"
+              min={-180}
+              max={180}
+              value={first.rotation ?? 0}
+              onChange={(e) =>
+                onPatchElements(
+                  movableIds,
+                  { rotation: Number(e.target.value) },
+                  'Inspector multi-rotation'
+                )
+              }
+              className="w-full accent-indigo-600"
+            />
+          </div>
         </fieldset>
       )}
 
