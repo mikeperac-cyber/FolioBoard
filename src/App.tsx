@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import {
   ChevronLeft,
   ChevronRight,
@@ -392,7 +392,14 @@ export function App() {
       const saved = localStorage.getItem('atelier_settings_v1');
       if (saved) return { ...DEFAULT_FEATURE_SETTINGS, ...JSON.parse(saved) };
     } catch {}
-    return DEFAULT_FEATURE_SETTINGS;
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    return {
+      ...DEFAULT_FEATURE_SETTINGS,
+      reducedMotion: prefersReducedMotion,
+    };
   });
 
   const [aiVault, setAiVault] = useState<AIProvidersVault>(() => {
@@ -2663,7 +2670,17 @@ export function App() {
   ]);
 
   return (
-    <main className={effectiveDark ? 'dark' : ''}>
+    <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
+      <div
+        className={effectiveDark ? 'dark' : ''}
+        data-reduced-motion={settings.reducedMotion ? 'true' : undefined}
+      >
+        <a
+          href="#canvas-stage"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-3 focus:py-2 focus:rounded-xl focus:bg-indigo-600 focus:text-white focus:text-xs focus:font-semibold focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-indigo-400"
+        >
+          Skip to canvas
+        </a>
       {/* Subtle Studio Action Toast */}
       <AnimatePresence>
         {toastMessage && (
@@ -2856,7 +2873,9 @@ export function App() {
         </button>
       )}
 
-      <CanvasStage
+      <main id="canvas-stage" tabIndex={-1} className="focus:outline-none">
+        <h1 className="sr-only">FolioBoard Workspace</h1>
+        <CanvasStage
         elements={elements}
         selectedIds={selectedIds}
         onSelectIds={setSelectedIds}
@@ -2947,6 +2966,7 @@ export function App() {
         onCancelConnect={() => setPendingConnect(null)}
         focusRequest={focusRequest}
       />
+      </main>
 
       {!customization.zenMode && (
         <>
@@ -3671,7 +3691,8 @@ export function App() {
         }}
         onClose={() => setTimelineOpen(false)}
       />
-    </main>
+      </div>
+    </MotionConfig>
   );
 }
 
