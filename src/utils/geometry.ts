@@ -802,3 +802,75 @@ export function generateHarmonyPalette(
       ];
   }
 }
+
+export interface RectLike {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Computes the viewport pan delta (dx, dy) needed to bring a focused canvas
+ * element completely inside the visible CanvasStage bounds (avoiding rulers
+ * and optional stage HUD like the minimap).
+ */
+export function computeFocusPanDelta(
+  targetRect: RectLike,
+  stageRect: RectLike,
+  options?: {
+    padTop?: number;
+    padRight?: number;
+    padBottom?: number;
+    padLeft?: number;
+    avoidRect?: RectLike | null;
+  }
+): { dx: number; dy: number } {
+  const padTop = options?.padTop ?? 28;
+  const padRight = options?.padRight ?? 28;
+  const padBottom = options?.padBottom ?? 28;
+  const padLeft = options?.padLeft ?? 28;
+
+  const safeLeft = stageRect.left + padLeft;
+  const safeRight = stageRect.right - padRight;
+  const safeTop = stageRect.top + padTop;
+  const safeBottom = stageRect.bottom - padBottom;
+
+  let dx = 0;
+  let dy = 0;
+
+  if (targetRect.left < safeLeft) {
+    dx = safeLeft - targetRect.left;
+  } else if (targetRect.right > safeRight) {
+    dx = safeRight - targetRect.right;
+  }
+
+  if (targetRect.top < safeTop) {
+    dy = safeTop - targetRect.top;
+  } else if (targetRect.bottom > safeBottom) {
+    dy = safeBottom - targetRect.bottom;
+  }
+
+  if (options?.avoidRect) {
+    const a = options.avoidRect;
+    const nextLeft = targetRect.left + dx;
+    const nextRight = targetRect.right + dx;
+    const nextTop = targetRect.top + dy;
+    const nextBottom = targetRect.bottom + dy;
+    const overlapsX = nextLeft < a.right && nextRight > a.left;
+    const overlapsY = nextTop < a.bottom && nextBottom > a.top;
+    if (overlapsX && overlapsY) {
+      const nudgeUp = a.top - 16 - nextBottom;
+      if (nextTop + nudgeUp >= safeTop) {
+        dy += nudgeUp;
+      } else {
+        dx += a.left - 16 - nextRight;
+      }
+    }
+  }
+
+  return { dx: Math.round(dx), dy: Math.round(dy) };
+}
+

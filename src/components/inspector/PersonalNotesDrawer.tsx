@@ -109,15 +109,14 @@ export const PersonalNotesDrawer: React.FC<PersonalNotesDrawerProps> = React.mem
       : 'bg-zinc-50 border-zinc-200 text-zinc-900';
 
     return (
-      <aside
+      <div
         aria-label="Personal Solo Studio"
-        className={`fixed top-20 right-4 z-30 w-72 max-h-[calc(100vh-140px)] flex flex-col rounded-2xl border backdrop-blur-md shadow-xl overflow-hidden ${
-          darkMode
-            ? 'bg-zinc-900/94 border-zinc-800 text-zinc-100'
-            : 'bg-white/95 border-zinc-200 text-zinc-900'
+        data-dock-panel="personal-notes"
+        className={`w-full h-full flex flex-col min-h-0 overflow-hidden ${
+          darkMode ? 'text-zinc-100' : 'text-zinc-900'
         }`}
       >
-        <div className="px-3.5 py-2.5 border-b border-zinc-500/15 flex items-center justify-between">
+        <div className="shrink-0 px-3.5 py-2.5 border-b border-zinc-500/15 flex items-center justify-between">
           <div className="flex items-center gap-2 text-xs font-semibold">
             <NotebookPen className="w-3.5 h-3.5 text-indigo-500" />
             <span>Personal Workspace</span>
@@ -132,7 +131,7 @@ export const PersonalNotesDrawer: React.FC<PersonalNotesDrawerProps> = React.mem
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3 space-y-3">
+        <div className="flex-1 min-h-0 overflow-y-auto dock-scroll-container p-3 space-y-3">
           {/* Quick Blank Board */}
           <button
             type="button"
@@ -309,7 +308,7 @@ export const PersonalNotesDrawer: React.FC<PersonalNotesDrawerProps> = React.mem
             </div>
           </div>
         </div>
-      </aside>
+      </div>
     );
   }
 );

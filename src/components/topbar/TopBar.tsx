@@ -149,16 +149,21 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   const [quickCopied, setQuickCopied] = useState(false);
 
   const islandCls = [
-    'pointer-events-auto flex items-center gap-0.5 px-1.5 py-1 rounded-2xl border transition-all shrink-0',
+    'flex items-center gap-0.5 shrink-0',
+    darkMode ? 'text-zinc-100' : 'text-zinc-900',
+  ].join(' ');
+
+  const headerCls = [
+    'workspace-area-topbar w-full h-12 border-b px-3 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar transition-colors z-30',
     glassmorphism ? 'backdrop-blur-md' : '',
     darkMode
-      ? 'bg-zinc-900/94 border-zinc-800/90 text-zinc-100 shadow-[0_10px_28px_rgba(0,0,0,0.45)] ring-1 ring-white/5'
-      : 'bg-white/94 border-zinc-200/85 text-zinc-900 shadow-[0_8px_24px_rgba(15,23,42,0.06)] ring-1 ring-black/[0.02]',
+      ? 'bg-zinc-900/95 border-zinc-800 text-zinc-100'
+      : 'bg-white border-slate-200 text-slate-800',
   ].join(' ');
 
   const btnCls = darkMode
     ? 'hover:bg-zinc-800 text-zinc-300 hover:text-white'
-    : 'hover:bg-zinc-100/90 text-zinc-600 hover:text-zinc-950';
+    : 'hover:bg-slate-100 text-slate-600 hover:text-slate-900';
 
   const copyInviteQuick = () => {
     const url = new URL(window.location.href);
@@ -170,7 +175,9 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
 
   return (
     <header
-      className={`fixed ${showRulers ? 'top-6 left-6 right-3' : 'top-3 inset-x-3'} z-40 pointer-events-none flex items-center justify-between gap-1.5 overflow-x-auto no-scrollbar`}
+      data-dock-region="topbar"
+      data-rulers={showRulers ? 'true' : 'false'}
+      className={headerCls}
     >
       {/* Left Brand + Board + AI Copilot + Templates + Sign-In/Keys + Present + Export Island */}
       <div className={islandCls}>
@@ -354,7 +361,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
       </div>
 
       {/* Right Solo/Collab + Zoom + Settings Island */}
-      <div className="flex items-center gap-1.5 pointer-events-none shrink-0">
+      <div className="flex items-center gap-2 shrink-0">
         {!soloMode && (
           <div className={islandCls}>
             <VoiceHuddleBar

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { Plus, X } from 'lucide-react';
 import { DESIGNER_WIDGETS, type WidgetCategory } from '../../data/widgetsRegistry';
 import type { WidgetKind } from '../../types/whiteboard';
@@ -32,92 +32,89 @@ export const WidgetsDrawer: React.FC<WidgetsDrawerProps> = ({
       ? DESIGNER_WIDGETS
       : DESIGNER_WIDGETS.filter((w) => w.category === category);
 
+  if (!open) return null;
+
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          initial={reducedMotion ? { opacity: 1 } : { opacity: 0, y: 18, scale: 0.96 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.97 }}
-          transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-          className={`fixed bottom-24 left-1/2 -translate-x-1/2 z-50 w-[min(94vw,780px)] rounded-3xl border p-5 backdrop-blur-2xl ${
-            darkMode
-              ? 'bg-zinc-900/95 border-zinc-700/90 text-zinc-100 shadow-[0_24px_70px_rgba(0,0,0,0.65)]'
-              : 'bg-white/95 border-zinc-200 text-zinc-900 shadow-[0_24px_70px_rgba(15,23,42,0.16)]'
-          }`}
+    <motion.div
+      initial={reducedMotion ? { opacity: 1 } : { opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.16 }}
+      data-dock-panel="widgets-drawer"
+      className={`w-full flex flex-col min-h-0 max-h-[34vh] px-4 py-3 ${
+        darkMode ? 'text-zinc-100' : 'text-zinc-900'
+      }`}
+    >
+      <div className="shrink-0 flex items-center justify-between mb-2">
+        <div>
+          <h2 className="text-xs font-semibold tracking-tight">
+            Studio Widgets — Design, Lessons & Meetings
+          </h2>
+          <p className="text-[11px] text-zinc-500">
+            Drop live, interactive craft, teaching, and facilitation tools straight onto the canvas
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close Studio Widgets"
+          className="p-1.5 rounded-xl hover:bg-zinc-500/15 transition"
         >
-          <div className="flex items-center justify-between mb-3">
-            <div>
-              <h2 className="text-sm font-semibold tracking-tight">
-                Studio Widgets — Design, Lessons & Meetings
-              </h2>
-              <p className="text-xs text-zinc-500">
-                Drop live, interactive craft, teaching, and facilitation tools straight onto the canvas
-              </p>
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <div className="shrink-0 flex items-center gap-1.5 mb-2.5">
+        {CATEGORY_TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setCategory(t.id)}
+            className={`px-3 py-1 rounded-xl text-xs font-semibold transition ${
+              category === t.id
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : darkMode
+                ? 'bg-zinc-800/80 text-zinc-300 hover:bg-zinc-700'
+                : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex-1 min-h-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 overflow-y-auto dock-scroll-container pr-1">
+        {visibleWidgets.map((w, idx) => (
+          <button
+            key={w.kind}
+            type="button"
+            onClick={() => {
+              onSpawnWidget(w.kind);
+              onClose();
+            }}
+            className={`group text-left p-2.5 rounded-2xl border flex items-start justify-between gap-2.5 transition-all hover:scale-[1.01] ${
+              darkMode
+                ? 'bg-zinc-800/60 border-zinc-700/80 hover:border-indigo-500/60'
+                : 'bg-zinc-50/80 border-zinc-200/90 hover:bg-white hover:border-indigo-400'
+            }`}
+          >
+            <div className="flex items-start gap-2.5 min-w-0">
+              <span
+                className="w-6 h-6 rounded-lg flex items-center justify-center text-[11px] font-mono font-bold text-white shrink-0 mt-0.5"
+                style={{ backgroundColor: w.accent }}
+              >
+                {String(idx + 1).padStart(2, '0')}
+              </span>
+              <div className="min-w-0">
+                <div className="text-xs font-semibold truncate">{w.title}</div>
+                <div className="text-[11px] text-zinc-500 leading-snug">{w.subtitle}</div>
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1.5 rounded-xl hover:bg-zinc-500/15 transition"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="flex items-center gap-1.5 mb-3">
-            {CATEGORY_TABS.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setCategory(t.id)}
-                className={`px-3 py-1 rounded-xl text-xs font-semibold transition ${
-                  category === t.id
-                    ? 'bg-indigo-600 text-white shadow-xs'
-                    : darkMode
-                    ? 'bg-zinc-800/80 text-zinc-300 hover:bg-zinc-700'
-                    : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[52vh] overflow-y-auto pr-1">
-            {visibleWidgets.map((w, idx) => (
-              <button
-                key={w.kind}
-                type="button"
-                onClick={() => {
-                  onSpawnWidget(w.kind);
-                  onClose();
-                }}
-                className={`group text-left p-3 rounded-2xl border flex items-start justify-between gap-3 transition-all hover:scale-[1.01] ${
-                  darkMode
-                    ? 'bg-zinc-800/60 border-zinc-700/80 hover:border-indigo-500/60'
-                    : 'bg-zinc-50/80 border-zinc-200/90 hover:bg-white hover:border-indigo-400'
-                }`}
-              >
-                <div className="flex items-start gap-2.5 min-w-0">
-                  <span
-                    className="w-6 h-6 rounded-lg flex items-center justify-center text-[11px] font-mono font-bold text-white shrink-0 mt-0.5"
-                    style={{ backgroundColor: w.accent }}
-                  >
-                    {String(idx + 1).padStart(2, '0')}
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold truncate">{w.title}</div>
-                    <div className="text-[11px] text-zinc-500 leading-snug">{w.subtitle}</div>
-                  </div>
-                </div>
-                <span className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-500 opacity-70 group-hover:opacity-100 shrink-0">
-                  <Plus className="w-3.5 h-3.5" />
-                </span>
-              </button>
-            ))}
-          </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+            <span className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-500 opacity-70 group-hover:opacity-100 shrink-0">
+              <Plus className="w-3.5 h-3.5" />
+            </span>
+          </button>
+        ))}
+      </div>
+    </motion.div>
   );
 };

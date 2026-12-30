@@ -66,10 +66,9 @@ export const TimelineScrubberBar: React.FC<TimelineScrubberBarProps> = ({
 
   return (
     <div
-      className={`fixed bottom-20 left-1/2 -translate-x-1/2 z-40 w-[min(92vw,840px)] px-4 py-2.5 rounded-2xl border shadow-2xl backdrop-blur-xl flex flex-wrap items-center gap-3 ${
-        darkMode
-          ? 'bg-zinc-950/92 border-zinc-800 text-zinc-100'
-          : 'bg-white/92 border-zinc-200 text-zinc-900'
+      data-dock-panel="timeline-scrubber"
+      className={`w-full px-4 py-2.5 flex flex-wrap items-center gap-3 ${
+        darkMode ? 'text-zinc-100' : 'text-zinc-900'
       }`}
     >
       <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-500">
