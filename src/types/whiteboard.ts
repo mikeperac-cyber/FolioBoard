@@ -423,7 +423,8 @@ export interface BoardSnapshot {
   label: string;
   createdAt: number;
   author: string;
-  elements: CanvasElement[];
+  elementCount: number;
+  elements?: CanvasElement[];
 }
 
 export interface WorkspaceBoardMeta {

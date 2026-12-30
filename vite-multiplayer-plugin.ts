@@ -5,6 +5,12 @@ import https from 'node:https';
 import net from 'node:net';
 import dns from 'node:dns';
 import { handleManagedSessionApiRequest } from './atelier-session-api.mjs';
+import {
+  filterSafeIds,
+  filterValidElements,
+  isValidCanvasElement,
+  sanitizeCursorPayload,
+} from './shared/wsPayloadValidation.mjs';
 
 interface RoomPeer {
   ws: WebSocket;
@@ -305,8 +311,6 @@ export function attachMultiplayerWss(server: import('http').Server) {
   const wss = new WebSocketServer({ noServer: true });
   const rooms = new Map<string, RoomState>();
 
-  const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-
   const getOrCreateRoom = (roomId: string): RoomState => {
     let room = rooms.get(roomId);
     if (!room) {
@@ -393,19 +397,14 @@ export function attachMultiplayerWss(server: import('http').Server) {
 
           switch (msg.type) {
             case 'cursor': {
-              peer.x = Number(msg.x) || 0;
-              peer.y = Number(msg.y) || 0;
-              if (typeof msg.name === 'string') peer.name = msg.name.slice(0, 32);
-              if (typeof msg.color === 'string') peer.color = msg.color.slice(0, 16);
-              if (typeof msg.chatText === 'string' || msg.chatText === undefined) {
-                peer.chatText = msg.chatText;
-              }
-              if (msg.viewport && typeof msg.viewport === 'object') {
-                peer.viewport = {
-                  x: Number(msg.viewport.x) || 0,
-                  y: Number(msg.viewport.y) || 0,
-                  zoom: Number(msg.viewport.zoom) || 1,
-                };
+              const sanitized = sanitizeCursorPayload(msg, peer);
+              peer.x = sanitized.x;
+              peer.y = sanitized.y;
+              peer.name = sanitized.name;
+              peer.color = sanitized.color;
+              peer.chatText = sanitized.chatText;
+              if (sanitized.viewport) {
+                peer.viewport = sanitized.viewport;
               }
               broadcast(room, peerId, {
                 type: 'cursor',
@@ -415,17 +414,13 @@ export function attachMultiplayerWss(server: import('http').Server) {
                 x: peer.x,
                 y: peer.y,
                 chatText: peer.chatText,
-                selectedIds: msg.selectedIds,
+                selectedIds: sanitized.selectedIds,
                 viewport: peer.viewport,
               });
               break;
             }
             case 'element-upsert': {
-              if (
-                msg.element &&
-                typeof msg.element.id === 'string' &&
-                !UNSAFE_KEYS.has(msg.element.id)
-              ) {
+              if (isValidCanvasElement(msg.element)) {
                 room.elements[msg.element.id] = msg.element;
                 broadcast(room, peerId, {
                   type: 'element-upsert',
@@ -437,35 +432,37 @@ export function attachMultiplayerWss(server: import('http').Server) {
             }
             case 'elements-batch': {
               if (Array.isArray(msg.elements)) {
-                if (msg.replaceAll) {
+                const validElements = filterValidElements(msg.elements);
+                const replaceAll = Boolean(msg.replaceAll);
+                if (replaceAll && (msg.elements.length === 0 || validElements.length > 0)) {
                   room.elements = Object.create(null);
                 }
-                for (const el of msg.elements) {
-                  if (el && typeof el.id === 'string' && !UNSAFE_KEYS.has(el.id)) {
-                    room.elements[el.id] = el;
-                  }
+                for (const el of validElements) {
+                  room.elements[el.id] = el;
                 }
-                broadcast(room, peerId, {
-                  type: 'elements-batch',
-                  peerId,
-                  elements: msg.elements,
-                  replaceAll: Boolean(msg.replaceAll),
-                });
+                if (validElements.length > 0 || (replaceAll && msg.elements.length === 0)) {
+                  broadcast(room, peerId, {
+                    type: 'elements-batch',
+                    peerId,
+                    elements: validElements,
+                    replaceAll,
+                  });
+                }
               }
               break;
             }
             case 'element-delete': {
-              const ids: string[] = Array.isArray(msg.ids) ? msg.ids : [];
-              for (const id of ids) {
-                if (typeof id === 'string' && !UNSAFE_KEYS.has(id)) {
-                  delete room.elements[id];
-                }
+              const safeIds = filterSafeIds(msg.ids);
+              for (const id of safeIds) {
+                delete room.elements[id];
               }
-              broadcast(room, peerId, {
-                type: 'element-delete',
-                peerId,
-                ids,
-              });
+              if (safeIds.length > 0) {
+                broadcast(room, peerId, {
+                  type: 'element-delete',
+                  peerId,
+                  ids: safeIds,
+                });
+              }
               break;
             }
             case 'rtc-signal': {

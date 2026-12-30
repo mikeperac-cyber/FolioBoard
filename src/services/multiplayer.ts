@@ -1,4 +1,11 @@
 import type { CanvasElement, RemotePeer, UserProfile, Viewport } from '../types/whiteboard';
+import {
+  UNSAFE_KEYS,
+  filterSafeIds,
+  filterValidElements,
+  isValidCanvasElement,
+  sanitizeRemotePeer,
+} from '../../shared/wsPayloadValidation.mjs';
 
 export type SyncMessage =
   | { type: 'room-init'; roomId: string; elements: CanvasElement[]; peers: RemotePeer[] }
@@ -43,6 +50,8 @@ export interface MultiplayerCallbacks {
   onHuddleState?: (peerId: string, inHuddle: boolean, muted: boolean) => void;
 }
 
+const LIVE_UPSERT_INTERVAL_MS = 50;
+
 export class MultiplayerSessionClient {
   private roomId: string;
   private profile: UserProfile;
@@ -52,6 +61,9 @@ export class MultiplayerSessionClient {
   private reconnectTimer: number | null = null;
   private reconnectAttempts = 0;
   private lastCursorSentAt = 0;
+  private lastLiveUpsertSentAt = -Infinity;
+  private pendingLiveUpserts = new Map<string, CanvasElement>();
+  private liveUpsertTimer: ReturnType<typeof setTimeout> | null = null;
   private destroyed = false;
 
   constructor(roomId: string, profile: UserProfile, callbacks: MultiplayerCallbacks) {
@@ -151,49 +163,65 @@ export class MultiplayerSessionClient {
   }
 
   private handleMessage(msg: SyncMessage, transport: SyncTransport = 'broadcast-channel') {
+    if (!msg || typeof msg !== 'object') return;
     switch (msg.type) {
-      case 'room-init':
-        this.callbacks.onInitRoom(
-          msg.elements || [],
-          (msg.peers || []).map((p) => ({ ...p, lastSeen: Date.now() }))
-        );
+      case 'room-init': {
+        const validElements = filterValidElements(msg.elements);
+        const validPeers: RemotePeer[] = [];
+        if (Array.isArray(msg.peers)) {
+          for (const rawPeer of msg.peers) {
+            const peer = sanitizeRemotePeer(rawPeer);
+            if (peer && peer.peerId !== this.profile.peerId) {
+              validPeers.push(peer);
+            }
+          }
+        }
+        this.callbacks.onInitRoom(validElements, validPeers);
         break;
-      case 'peer-join':
-        if (msg.peer.peerId !== this.profile.peerId) {
-          this.callbacks.onPeerJoin({ ...msg.peer, lastSeen: Date.now() }, transport);
+      }
+      case 'peer-join': {
+        const peer = sanitizeRemotePeer(msg.peer);
+        if (peer && peer.peerId !== this.profile.peerId) {
+          this.callbacks.onPeerJoin(peer, transport);
         }
         break;
+      }
       case 'peer-leave':
-        this.callbacks.onPeerLeave(msg.peerId);
-        break;
-      case 'cursor':
-        if (msg.peerId !== this.profile.peerId) {
-          this.callbacks.onRemoteCursor({
-            peerId: msg.peerId,
-            name: msg.name,
-            color: msg.color,
-            x: msg.x,
-            y: msg.y,
-            chatText: msg.chatText,
-            selectedIds: msg.selectedIds,
-            viewport: msg.viewport,
-            lastSeen: Date.now(),
-          });
+        if (
+          typeof msg.peerId === 'string' &&
+          msg.peerId.length > 0 &&
+          !UNSAFE_KEYS.has(msg.peerId)
+        ) {
+          this.callbacks.onPeerLeave(msg.peerId);
         }
         break;
+      case 'cursor': {
+        const peer = sanitizeRemotePeer(msg);
+        if (peer && peer.peerId !== this.profile.peerId) {
+          this.callbacks.onRemoteCursor(peer);
+        }
+        break;
+      }
       case 'element-upsert':
-        if (msg.peerId !== this.profile.peerId) {
+        if (msg.peerId !== this.profile.peerId && isValidCanvasElement(msg.element)) {
           this.callbacks.onElementUpsert(msg.element);
         }
         break;
       case 'elements-batch':
-        if (msg.peerId !== this.profile.peerId) {
-          this.callbacks.onElementsBatch(msg.elements, Boolean(msg.replaceAll));
+        if (msg.peerId !== this.profile.peerId && Array.isArray(msg.elements)) {
+          const validElements = filterValidElements(msg.elements);
+          const replaceAll = Boolean(msg.replaceAll);
+          if (validElements.length > 0 || (replaceAll && msg.elements.length === 0)) {
+            this.callbacks.onElementsBatch(validElements, replaceAll);
+          }
         }
         break;
       case 'element-delete':
-        if (msg.peerId !== this.profile.peerId) {
-          this.callbacks.onElementDelete(msg.ids);
+        if (msg.peerId !== this.profile.peerId && Array.isArray(msg.ids)) {
+          const safeIds = filterSafeIds(msg.ids);
+          if (safeIds.length > 0) {
+            this.callbacks.onElementDelete(safeIds);
+          }
         }
         break;
       case 'rtc-signal':
@@ -206,7 +234,7 @@ export class MultiplayerSessionClient {
         break;
       case 'huddle-state':
         if (msg.peerId !== this.profile.peerId) {
-          this.callbacks.onHuddleState?.(msg.peerId, msg.inHuddle, msg.muted);
+          this.callbacks.onHuddleState?.(msg.peerId, Boolean(msg.inHuddle), Boolean(msg.muted));
         }
         break;
     }
@@ -249,7 +277,71 @@ export class MultiplayerSessionClient {
     });
   }
 
+  private flushPendingLiveUpserts(now = Date.now()) {
+    if (this.destroyed || this.pendingLiveUpserts.size === 0) return;
+    const pending = Array.from(this.pendingLiveUpserts.values());
+    this.pendingLiveUpserts.clear();
+    this.lastLiveUpsertSentAt = now;
+    if (pending.length === 1) {
+      this.sendRaw({
+        type: 'element-upsert',
+        peerId: this.profile.peerId,
+        element: pending[0],
+      });
+    } else {
+      this.sendRaw({
+        type: 'elements-batch',
+        peerId: this.profile.peerId,
+        elements: pending,
+        replaceAll: false,
+      });
+    }
+  }
+
+  private clearPendingLiveUpserts(ids?: Iterable<string>) {
+    if (!ids) {
+      this.pendingLiveUpserts.clear();
+    } else {
+      for (const id of ids) {
+        this.pendingLiveUpserts.delete(id);
+      }
+    }
+    if (this.pendingLiveUpserts.size === 0 && this.liveUpsertTimer !== null) {
+      clearTimeout(this.liveUpsertTimer);
+      this.liveUpsertTimer = null;
+    }
+  }
+
+  sendElementUpsertLive(input: CanvasElement | CanvasElement[]) {
+    if (this.destroyed) return;
+    const list = Array.isArray(input) ? input : [input];
+    if (list.length === 0) return;
+
+    for (const element of list) {
+      this.pendingLiveUpserts.set(element.id, element);
+    }
+
+    const now = Date.now();
+    const elapsed = now - this.lastLiveUpsertSentAt;
+    if (elapsed >= LIVE_UPSERT_INTERVAL_MS) {
+      if (this.liveUpsertTimer !== null) {
+        clearTimeout(this.liveUpsertTimer);
+        this.liveUpsertTimer = null;
+      }
+      this.flushPendingLiveUpserts(now);
+      return;
+    }
+
+    if (this.liveUpsertTimer === null) {
+      this.liveUpsertTimer = setTimeout(() => {
+        this.liveUpsertTimer = null;
+        this.flushPendingLiveUpserts();
+      }, LIVE_UPSERT_INTERVAL_MS - elapsed);
+    }
+  }
+
   sendElementUpsert(element: CanvasElement) {
+    this.clearPendingLiveUpserts([element.id]);
     this.sendRaw({
       type: 'element-upsert',
       peerId: this.profile.peerId,
@@ -258,6 +350,11 @@ export class MultiplayerSessionClient {
   }
 
   sendElementsBatch(elements: CanvasElement[], replaceAll = false) {
+    if (replaceAll) {
+      this.clearPendingLiveUpserts();
+    } else {
+      this.clearPendingLiveUpserts(elements.map((el) => el.id));
+    }
     this.sendRaw({
       type: 'elements-batch',
       peerId: this.profile.peerId,
@@ -267,6 +364,7 @@ export class MultiplayerSessionClient {
   }
 
   sendElementDelete(ids: string[]) {
+    this.clearPendingLiveUpserts(ids);
     this.sendRaw({
       type: 'element-delete',
       peerId: this.profile.peerId,
@@ -294,7 +392,11 @@ export class MultiplayerSessionClient {
 
   disconnect() {
     this.destroyed = true;
-    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.clearPendingLiveUpserts();
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
     if (this.channel) {
       this.channel.postMessage({ type: 'peer-leave', peerId: this.profile.peerId });
       this.channel.close();
