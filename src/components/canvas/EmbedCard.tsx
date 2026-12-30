@@ -45,7 +45,7 @@ export const EmbedCard: React.FC<EmbedCardProps> = ({
             onPointerDown={(e) => e.stopPropagation()}
             onChange={(e) => onChange({ title: e.target.value })}
             aria-label="Embed title"
-            className="bg-transparent text-xs font-semibold outline-none truncate w-full"
+            className="bg-transparent text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] truncate w-full"
           />
         </div>
 
@@ -115,7 +115,7 @@ export const EmbedCard: React.FC<EmbedCardProps> = ({
             }
           }}
           placeholder="https://figma.com/... or https://youtube.com/..."
-          className={`w-full text-[10px] font-mono px-2 py-1 rounded-lg border outline-none ${
+          className={`w-full text-[10px] font-mono px-2 py-1 rounded-lg border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
             darkMode
               ? 'bg-zinc-800 border-zinc-700 text-zinc-200'
               : 'bg-zinc-50 border-zinc-200 text-zinc-700'
@@ -157,7 +157,7 @@ export const EmbedCard: React.FC<EmbedCardProps> = ({
               onPointerDown={(e) => e.stopPropagation()}
               onChange={(e) => onChange({ notes: e.target.value })}
               placeholder="Add research notes or design takeaway…"
-              className="w-full flex-1 bg-transparent resize-none outline-none text-[11px] leading-snug opacity-85"
+              className="w-full flex-1 bg-transparent resize-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] text-[11px] leading-snug opacity-85"
             />
           </div>
         )}

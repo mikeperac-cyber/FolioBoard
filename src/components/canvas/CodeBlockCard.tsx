@@ -73,7 +73,7 @@ export const CodeBlockCard: React.FC<CodeBlockCardProps> = ({
             onPointerDown={(e) => e.stopPropagation()}
             onChange={(e) => onChange({ title: e.target.value })}
             aria-label="Code snippet title"
-            className="bg-transparent text-xs font-semibold outline-none truncate w-28"
+            className="bg-transparent text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] truncate w-28"
           />
         </div>
 
@@ -86,7 +86,7 @@ export const CodeBlockCard: React.FC<CodeBlockCardProps> = ({
             value={element.language}
             onChange={(e) => onChange({ language: e.target.value as CodeLanguage })}
             aria-label="Code language"
-            className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md border outline-none ${
+            className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
               isCodeDark
                 ? 'bg-slate-800 border-slate-700 text-slate-200'
                 : 'bg-white border-zinc-200 text-zinc-700'
@@ -157,7 +157,7 @@ export const CodeBlockCard: React.FC<CodeBlockCardProps> = ({
             }}
             onBlur={() => setEditingCode(false)}
             spellCheck={false}
-            className="w-full h-full bg-transparent outline-none resize-none font-mono text-[11px] leading-relaxed"
+            className="w-full h-full bg-transparent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] resize-none font-mono text-[11px] leading-relaxed"
           />
         ) : (
           <div className="space-y-0.5 cursor-text" title="Double-click to edit code">

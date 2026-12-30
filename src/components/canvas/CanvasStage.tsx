@@ -2512,7 +2512,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                   aria-label={connLabel}
                   aria-pressed={isSelected}
                   data-element-id={conn.id}
-                  className="cursor-pointer focus:outline-none"
+                  className="cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)]"
                   onFocus={() => {
                     setActiveFocusId(conn.id);
                     setFocusedConnectorId(conn.id);
@@ -2672,7 +2672,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                             commitElementNow(conn.id);
                             setEditingId(null);
                           }}
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold border shadow-sm outline-none text-center w-28 ${
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold border shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] text-center w-28 ${
                             settings.darkMode
                               ? 'bg-zinc-900 border-indigo-500 text-white'
                               : 'bg-white border-indigo-500 text-zinc-900'
@@ -2916,7 +2916,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                           commitElementNow(el.id);
                           setEditingId(null);
                         }}
-                        className="bg-transparent outline-none text-xs font-semibold w-48"
+                        className="bg-transparent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] text-xs font-semibold w-48"
                       />
                     ) : (
                       <span
@@ -3039,7 +3039,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                           commitElementNow(el.id);
                           setEditingId(null);
                         }}
-                        className="w-full h-full bg-transparent resize-none outline-none leading-relaxed"
+                        className="w-full h-full bg-transparent resize-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] leading-relaxed"
                         style={{
                           fontSize: `${el.fontSize || (settings.sketchyHandDrawn ? 21 : 14)}px`,
                           fontWeight: 500,
@@ -3212,7 +3212,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                               commitElementNow(el.id);
                               setEditingId(null);
                             }}
-                            className="w-full bg-transparent text-center resize-none outline-none font-semibold"
+                            className="w-full bg-transparent text-center resize-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] font-semibold"
                             style={{
                               color: labelColor,
                               fontSize: el.shape === 'text' ? '22px' : '13px',
@@ -4026,7 +4026,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                     }
                   }}
                   placeholder="Say something live..."
-                  className="bg-transparent outline-none placeholder:text-white/70 text-white w-full"
+                  className="bg-transparent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] placeholder:text-white/70 text-white w-full"
                 />
               ) : (
                 <span>{cursorChatText}</span>

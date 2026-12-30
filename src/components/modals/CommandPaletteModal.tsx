@@ -87,7 +87,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                   }
                 }}
                 placeholder="Jump to tool, theme, grid, bookmark, or element..."
-                className="w-full bg-transparent text-sm outline-none"
+                className="w-full bg-transparent text-sm focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)]"
               />
               <kbd className="px-1.5 py-0.5 rounded bg-zinc-500/15 text-[10px] font-mono">
                 ESC

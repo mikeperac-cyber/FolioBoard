@@ -149,7 +149,7 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Filter layers..."
-                className="bg-transparent text-[11px] outline-none w-full"
+                className="bg-transparent text-[11px] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] w-full"
               />
             </div>
           </div>
@@ -221,7 +221,7 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
               value={bookmarkName}
               onChange={(e) => setBookmarkName(e.target.value)}
               placeholder="Bookmark name..."
-              className={`flex-1 px-2.5 py-1.5 rounded-xl border text-[11px] outline-none ${
+              className={`flex-1 px-2.5 py-1.5 rounded-xl border text-[11px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                 darkMode ? 'bg-zinc-800 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
               }`}
             />
