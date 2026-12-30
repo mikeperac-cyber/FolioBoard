@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Check, Grid, Layout, Palette, Plus, RotateCcw, Sparkles, Trash2, X } from 'lucide-react';
+import { ConfirmDialog } from '../common/ConfirmDialog';
+import { useTwoStepConfirm } from '../../hooks/useTwoStepConfirm';
 import type {
   CanvasGridPattern,
   DockDensity,
@@ -55,6 +57,15 @@ export const CustomizationStudioModal: React.FC<CustomizationStudioModalProps> =
   const [tab, setTab] = useState<'themes' | 'grid' | 'dock' | 'palettes'>('themes');
   const [newPalName, setNewPalName] = useState('');
   const [newPalColors, setNewPalColors] = useState('#6366f1,#ec4899,#f59e0b,#10b981,#0ea5e9');
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const paletteConfirm = useTwoStepConfirm();
+
+  useEffect(() => {
+    if (!open) {
+      setConfirmResetOpen(false);
+      paletteConfirm.reset();
+    }
+  }, [open, paletteConfirm.reset]);
 
   const theme = STUDIO_THEMES[config.themeId] || STUDIO_THEMES.alabaster;
   const darkMode = typeof darkModeProp === 'boolean' ? darkModeProp : theme.isDark;
@@ -420,38 +431,50 @@ export const CustomizationStudioModal: React.FC<CustomizationStudioModalProps> =
                   </form>
 
                   <div className="space-y-2">
-                    {config.customPalettes.map((pal) => (
-                      <div
-                        key={pal.id}
-                        className="p-3 rounded-2xl border border-zinc-500/20 flex items-center justify-between gap-3"
-                      >
-                        <div>
-                          <div className="text-xs font-semibold">{pal.name}</div>
-                          <div className="flex items-center gap-1.5 mt-1.5">
-                            {pal.colors.map((hex, i) => (
-                              <span
-                                key={i}
-                                title={hex}
-                                className="w-5 h-5 rounded-full border border-black/15"
-                                style={{ backgroundColor: hex }}
-                              />
-                            ))}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onChangeConfig({
-                              ...config,
-                              customPalettes: config.customPalettes.filter((p) => p.id !== pal.id),
-                            })
-                          }
-                          className="p-1.5 rounded-xl text-rose-500 hover:bg-rose-500/12"
+                    {config.customPalettes.map((pal) => {
+                      const armed = paletteConfirm.isArmed(pal.id);
+                      const deleteBtnProps = paletteConfirm.getButtonProps(pal.id, {
+                        idleLabel: `Delete palette ${pal.name}`,
+                        armedLabel: `Confirm delete palette ${pal.name}`,
+                        onConfirm: () =>
+                          onChangeConfig({
+                            ...config,
+                            customPalettes: config.customPalettes.filter((p) => p.id !== pal.id),
+                          }),
+                      });
+                      return (
+                        <div
+                          key={pal.id}
+                          className="p-3 rounded-2xl border border-zinc-500/20 flex items-center justify-between gap-3"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))}
+                          <div>
+                            <div className="text-xs font-semibold">{pal.name}</div>
+                            <div className="flex items-center gap-1.5 mt-1.5">
+                              {pal.colors.map((hex, i) => (
+                                <span
+                                  key={i}
+                                  title={hex}
+                                  className="w-5 h-5 rounded-full border border-black/15"
+                                  style={{ backgroundColor: hex }}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            {...deleteBtnProps}
+                            className={`rounded-xl text-[11px] font-semibold flex items-center gap-1 transition ${
+                              armed
+                                ? 'px-2.5 py-1 bg-rose-600 text-white hover:bg-rose-500'
+                                : 'p-1.5 text-rose-500 hover:bg-rose-500/12'
+                            }`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            {armed && <span>Confirm?</span>}
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -461,15 +484,7 @@ export const CustomizationStudioModal: React.FC<CustomizationStudioModalProps> =
             <div className="px-5 py-3 border-t border-zinc-500/15 flex items-center justify-between text-xs">
               <button
                 type="button"
-                onClick={() => {
-                  onChangeConfig({
-                    ...structuredClone(DEFAULT_CUSTOMIZATION_CONFIG),
-                    soloMode: config.soloMode,
-                    bookmarks: config.bookmarks,
-                    customPalettes: config.customPalettes,
-                  });
-                  onSyncDarkMode(false);
-                }}
+                onClick={() => setConfirmResetOpen(true)}
                 className="px-3 py-1.5 rounded-xl text-indigo-500 hover:bg-indigo-500/10 font-semibold flex items-center gap-1.5"
               >
                 <RotateCcw className="w-3.5 h-3.5" /> Reset Studio Defaults
@@ -483,6 +498,27 @@ export const CustomizationStudioModal: React.FC<CustomizationStudioModalProps> =
               </button>
             </div>
           </motion.div>
+
+          <ConfirmDialog
+            open={confirmResetOpen}
+            darkMode={darkMode}
+            variant="warning"
+            title="Reset studio defaults?"
+            description="Restore default theme, grid, dock layout, and light mode settings. Your saved bookmarks and custom palettes will be kept."
+            confirmLabel="Reset Defaults"
+            cancelLabel="Cancel"
+            onCancel={() => setConfirmResetOpen(false)}
+            onConfirm={() => {
+              setConfirmResetOpen(false);
+              onChangeConfig({
+                ...structuredClone(DEFAULT_CUSTOMIZATION_CONFIG),
+                soloMode: config.soloMode,
+                bookmarks: config.bookmarks,
+                customPalettes: config.customPalettes,
+              });
+              onSyncDarkMode(false);
+            }}
+          />
         </>
       )}
     </AnimatePresence>

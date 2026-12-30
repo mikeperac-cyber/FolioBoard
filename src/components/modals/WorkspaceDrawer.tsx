@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   BookmarkPlus,
@@ -11,6 +11,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 import type {
   BoardSnapshot,
   CanvasElement,
@@ -59,6 +60,13 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
   const [newFolderName, setNewFolderName] = useState('');
   const [addingFolder, setAddingFolder] = useState(false);
   const [snapshotLabel, setSnapshotLabel] = useState('');
+  const [pendingDeleteBoard, setPendingDeleteBoard] = useState<WorkspaceBoardMeta | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setPendingDeleteBoard(null);
+    }
+  }, [open]);
 
   const filteredBoards = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -300,14 +308,16 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
                     </div>
                     {boards.length > 1 && (
                       <button
+                        type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          onDeleteBoard(board.id);
+                          setPendingDeleteBoard(board);
                         }}
-                        className="opacity-0 group-hover:opacity-100 p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10 transition"
+                        aria-label={`Delete board ${board.title}`}
+                        className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 focus:opacity-100 p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 transition"
                         title="Delete Board"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                     )}
                   </div>
@@ -377,6 +387,27 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
               )}
             </div>
           </motion.aside>
+
+          <ConfirmDialog
+            open={pendingDeleteBoard !== null}
+            darkMode={darkMode}
+            variant="danger"
+            title={
+              pendingDeleteBoard
+                ? `Delete board "${pendingDeleteBoard.title}"?`
+                : 'Delete board?'
+            }
+            description="This permanently removes the board, its elements, and its saved checkpoints from local storage. This action cannot be undone."
+            confirmLabel="Delete Board"
+            cancelLabel="Cancel"
+            onCancel={() => setPendingDeleteBoard(null)}
+            onConfirm={() => {
+              if (!pendingDeleteBoard) return;
+              const targetId = pendingDeleteBoard.id;
+              setPendingDeleteBoard(null);
+              onDeleteBoard(targetId);
+            }}
+          />
         </div>
       )}
     </AnimatePresence>
