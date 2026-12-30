@@ -2,7 +2,7 @@ import React, { act, useCallback, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MultiplayerSessionClient, type SyncMessage } from '../services/multiplayer';
-import { PropertiesInspector } from '../components/inspector/PropertiesInspector';
+import { PropertiesInspector, type ElementPatchInput } from '../components/inspector/PropertiesInspector';
 import { recordKeyframe } from '../services/timeTravel';
 import type {
   CanvasElement,
@@ -433,11 +433,13 @@ describe('PropertiesInspector range sliders preview/commit split and undo', () =
         keyframesRef.current = recordKeyframe(keyframesRef.current, next, label);
       }, []);
 
-      const handlePreviewPatch = useCallback((ids: string[], patch: Partial<CanvasElement>) => {
+      const handlePreviewPatch = useCallback((ids: string[], patchInput: ElementPatchInput) => {
         const idSet = new Set(ids);
-        const next = elementsRef.current.map((el) =>
-          idSet.has(el.id) ? ({ ...el, ...patch } as CanvasElement) : el
-        );
+        const next = elementsRef.current.map((el) => {
+          if (!idSet.has(el.id)) return el;
+          const patch = typeof patchInput === 'function' ? patchInput(el) : patchInput;
+          return { ...el, ...patch } as CanvasElement;
+        });
         if (!preDragSnapshotRef.current) {
           preDragSnapshotRef.current = elementsRef.current;
         }
@@ -446,13 +448,15 @@ describe('PropertiesInspector range sliders preview/commit split and undo', () =
       }, []);
 
       const handlePatch = useCallback(
-        (ids: string[], patch: Partial<CanvasElement>, actionLabel = 'Inspector edit') => {
+        (ids: string[], patchInput: ElementPatchInput, actionLabel = 'Inspector edit') => {
           const prevSnap = preDragSnapshotRef.current ?? elementsRef.current;
           preDragSnapshotRef.current = null;
           const idSet = new Set(ids);
-          const next = elementsRef.current.map((el) =>
-            idSet.has(el.id) ? ({ ...el, ...patch } as CanvasElement) : el
-          );
+          const next = elementsRef.current.map((el) => {
+            if (!idSet.has(el.id)) return el;
+            const patch = typeof patchInput === 'function' ? patchInput(el) : patchInput;
+            return { ...el, ...patch } as CanvasElement;
+          });
           setHistory((h) => [...h, prevSnap]);
           elementsRef.current = next;
           setElements(next);
@@ -487,12 +491,12 @@ describe('PropertiesInspector range sliders preview/commit split and undo', () =
     cloneSpy.mockClear();
     syncSpy.mockClear();
 
-    // Scrub 60 ticks from 1° to 60°
-    act(() => {
-      for (let deg = 1; deg <= 60; deg++) {
+    // Scrub 60 ticks from 1° to 60° (one input frame per tick)
+    for (let deg = 1; deg <= 60; deg++) {
+      act(() => {
         setRangeValue(rotationSlider, deg);
-      }
-    });
+      });
+    }
 
     expect(api.getCurrentRotation?.()).toBe(60);
     expect(syncSpy).toHaveBeenCalledTimes(0);

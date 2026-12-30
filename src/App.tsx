@@ -14,6 +14,7 @@ import type {
   AIProviderId,
   AIProvidersVault,
   AIProviderUserConfig,
+  AnchorSide,
   BoardSnapshot,
   BoardTemplate,
   CameraBookmark,
@@ -58,13 +59,13 @@ import {
   saveAuthSession,
 } from './services/aiAuth';
 import { runAIDesignAssistant } from './services/aiAssistant';
-import { MultiplayerSessionClient } from './services/multiplayer';
+import { MultiplayerSessionClient, shouldSyncBoardOnPeerJoin } from './services/multiplayer';
 import { CanvasStage } from './components/canvas/CanvasStage';
 import { MinimapAndHud } from './components/canvas/MinimapAndHud';
 import { CanvasContextMenu } from './components/canvas/CanvasContextMenu';
 import { TopBar } from './components/topbar/TopBar';
 import { BottomDock } from './components/toolbar/BottomDock';
-import { PropertiesInspector } from './components/inspector/PropertiesInspector';
+import { PropertiesInspector, type ElementPatchInput } from './components/inspector/PropertiesInspector';
 import { LayersOutlinePanel } from './components/inspector/LayersOutlinePanel';
 import { FindReplaceBar } from './components/modals/FindReplaceBar';
 import { TimelineScrubberBar } from './components/canvas/TimelineScrubberBar';
@@ -510,6 +511,11 @@ export function App() {
   const [magicInkEnabled, setMagicInkEnabled] = useState(false);
   const [redlineMode, setRedlineMode] = useState(false);
   const [spotlightMode, setSpotlightMode] = useState(false);
+  const [pendingConnect, setPendingConnect] = useState<{
+    fromId: string;
+    fromPort: AnchorSide;
+  } | null>(null);
+  const [focusRequest, setFocusRequest] = useState<{ id: string; nonce: number } | null>(null);
   const [componentsOpen, setComponentsOpen] = useState(false);
   const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
   const [savedComponents, setSavedComponents] = useState<SavedStudioComponent[]>(() =>
@@ -715,9 +721,11 @@ export function App() {
         for (const p of serverPeers) map[p.peerId] = p;
         setPeersMap((prev) => ({ ...prev, ...map }));
       },
-      onPeerJoin: (peer) => {
+      onPeerJoin: (peer, transport) => {
         setPeersMap((prev) => ({ ...prev, [peer.peerId]: peer }));
-        client.sendElementsBatch(elementsRef.current, false);
+        if (shouldSyncBoardOnPeerJoin(transport, client.isWebSocketConnected())) {
+          client.sendElementsBatch(elementsRef.current, false);
+        }
       },
       onPeerLeave: (peerId) => {
         setFollowingPeerId((cur) => (cur === peerId ? null : cur));
@@ -963,24 +971,36 @@ export function App() {
   );
 
   const applyElementPatch = useCallback(
-    (elements: CanvasElement[], ids: string[], patch: Partial<CanvasElement>) => {
+    (elements: CanvasElement[], ids: string[], patchInput: ElementPatchInput) => {
       const idSet = new Set(ids);
       const changed: CanvasElement[] = [];
       const now = Date.now();
       const next = elements.map((el) => {
         if (!idSet.has(el.id)) return el;
+        const patch = typeof patchInput === 'function' ? patchInput(el) : patchInput;
         if (el.locked && patch.locked !== false) return el;
         let updated: CanvasElement;
-        if (el.type === 'pen' && (typeof patch.x === 'number' || typeof patch.y === 'number')) {
-          const dx = typeof patch.x === 'number' ? patch.x - el.x : 0;
-          const dy = typeof patch.y === 'number' ? patch.y - el.y : 0;
+        if (
+          el.type === 'pen' &&
+          (typeof patch.x === 'number' ||
+            typeof patch.y === 'number' ||
+            typeof patch.width === 'number' ||
+            typeof patch.height === 'number')
+        ) {
+          const nextX = typeof patch.x === 'number' ? patch.x : el.x;
+          const nextY = typeof patch.y === 'number' ? patch.y : el.y;
+          const nextW = typeof patch.width === 'number' ? patch.width : el.width;
+          const nextH = typeof patch.height === 'number' ? patch.height : el.height;
+          const sx = nextW / Math.max(1, el.width);
+          const sy = nextH / Math.max(1, el.height);
           updated = {
             ...el,
             ...patch,
-            points:
-              dx !== 0 || dy !== 0
-                ? el.points.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy }))
-                : el.points,
+            points: el.points.map((p) => ({
+              ...p,
+              x: nextX + (p.x - el.x) * sx,
+              y: nextY + (p.y - el.y) * sy,
+            })),
             updatedAt: now,
           } as CanvasElement;
         } else {
@@ -996,8 +1016,8 @@ export function App() {
 
   // v4 Pro Layout, Grouping, Locking, Style Painter & Viewport Fit Actions
   const handlePreviewPatchElements = useCallback(
-    (ids: string[], patch: Partial<CanvasElement>) => {
-      const { next, changed } = applyElementPatch(elementsRef.current, ids, patch);
+    (ids: string[], patchInput: ElementPatchInput) => {
+      const { next, changed } = applyElementPatch(elementsRef.current, ids, patchInput);
       if (changed.length === 0) return;
       if (!inspectorPreDragSnapshotRef.current) {
         inspectorPreDragSnapshotRef.current = elementsRef.current;
@@ -1008,10 +1028,10 @@ export function App() {
   );
 
   const handlePatchElements = useCallback(
-    (ids: string[], patch: Partial<CanvasElement>, actionLabel = 'Inspector edit') => {
+    (ids: string[], patchInput: ElementPatchInput, actionLabel = 'Inspector edit') => {
       const previousSnapshot = inspectorPreDragSnapshotRef.current ?? undefined;
       inspectorPreDragSnapshotRef.current = null;
-      const { next, changed } = applyElementPatch(elementsRef.current, ids, patch);
+      const { next, changed } = applyElementPatch(elementsRef.current, ids, patchInput);
       if (changed.length > 0) commitElements(next, changed, false, actionLabel, previousSnapshot);
     },
     [applyElementPatch, commitElements]
@@ -2022,6 +2042,7 @@ export function App() {
       }
 
       if (e.key === 'Escape') {
+        setPendingConnect(null);
         setContextMenu((m) => (m.open ? { ...m, open: false } : m));
         setSelectedIds([]);
         setWidgetsOpen(false);
@@ -2068,6 +2089,17 @@ export function App() {
         privacyModalOpen;
       if (anyModalOpen) return;
 
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && lower === 'a') {
+        e.preventDefault();
+        const selectableIds = elementsRef.current
+          .filter((el) => el.type !== 'connector')
+          .map((el) => el.id);
+        setSelectedIds(selectableIds);
+        if (selectableIds.length > 0) {
+          showToast(`Selected all ${selectableIds.length} elements`);
+        }
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && lower === 'z') {
         e.preventDefault();
         if (e.shiftKey) handleRedo();
@@ -2140,6 +2172,32 @@ export function App() {
         showToast(next ? 'Presentation Spotlight ON (Alt+S)' : 'Presentation Spotlight OFF');
         return;
       }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === ']' || e.key === '[')) {
+        const ordered = [...elementsRef.current].sort((a, b) => a.zIndex - b.zIndex);
+        if (ordered.length > 0) {
+          e.preventDefault();
+          const curIdx = selectedIds.length > 0
+            ? ordered.findIndex((el) => el.id === selectedIds[0])
+            : -1;
+          const delta = e.key === ']' ? 1 : -1;
+          const nextIdx = curIdx === -1
+            ? (delta > 0 ? 0 : ordered.length - 1)
+            : (curIdx + delta + ordered.length) % ordered.length;
+          const nextEl = ordered[nextIdx];
+          setSelectedIds(expandSelectionWithGroups(elementsRef.current, [nextEl.id]));
+          if (nextEl.type !== 'connector') {
+            const sw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+            const sh = typeof window !== 'undefined' ? window.innerHeight : 800;
+            setViewport((v) => ({
+              ...v,
+              x: Math.round(sw / 2 - (nextEl.x + nextEl.width / 2) * v.zoom),
+              y: Math.round(sh / 2 - (nextEl.y + nextEl.height / 2) * v.zoom),
+            }));
+          }
+          setFocusRequest({ id: nextEl.id, nonce: Date.now() });
+        }
+        return;
+      }
 
       // Precision Keyboard Nudge (Arrow = 1px, Shift+Arrow = 10px)
       if (
@@ -2163,17 +2221,31 @@ export function App() {
         return;
       }
 
-      if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey && selectedIds.length === 1) {
-        const sel = elementsRef.current.find(
-          (el): el is MindMapNodeElement => el.id === selectedIds[0] && el.type === 'mindmap'
-        );
-        if (sel) {
-          e.preventDefault();
-          const maxZ = elementsRef.current.reduce((m, el) => Math.max(m, el.zIndex), 0);
-          const { node, connector } = createMindMapChild(sel, elementsRef.current, maxZ);
-          commitElements([...elementsRef.current, connector, node], [connector, node], false, 'Add Mind-Map Child');
-          setSelectedIds([node.id]);
-          return;
+      if (
+        e.key === 'Tab' &&
+        !e.shiftKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        selectedIds.length === 1
+      ) {
+        const isCanvasScoped =
+          target === document.body ||
+          target?.getAttribute('data-canvas-stage') === 'true' ||
+          target?.getAttribute('data-element-id') === selectedIds[0];
+        if (isCanvasScoped) {
+          const sel = elementsRef.current.find(
+            (el): el is MindMapNodeElement => el.id === selectedIds[0] && el.type === 'mindmap'
+          );
+          if (sel) {
+            e.preventDefault();
+            const maxZ = elementsRef.current.reduce((m, el) => Math.max(m, el.zIndex), 0);
+            const { node, connector } = createMindMapChild(sel, elementsRef.current, maxZ);
+            commitElements([...elementsRef.current, connector, node], [connector, node], false, 'Add Mind-Map Child');
+            setSelectedIds([node.id]);
+            setFocusRequest({ id: node.id, nonce: Date.now() });
+            return;
+          }
         }
       }
 
@@ -2212,7 +2284,7 @@ export function App() {
         setCustomization((c) => ({ ...c, showRulers: !c.showRulers }));
         return;
       }
-      if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey && settings.singleKeyShortcuts) {
         e.preventDefault();
         setShortcutsModalOpen((o) => !o);
         return;
@@ -2238,9 +2310,20 @@ export function App() {
         return;
       }
 
-      if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && settings.cursorChatBubbles) {
+      if (
+        e.key === '/' &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        settings.singleKeyShortcuts &&
+        settings.cursorChatBubbles
+      ) {
         e.preventDefault();
         setIsTypingCursorChat(true);
+        return;
+      }
+
+      if (!settings.singleKeyShortcuts) {
         return;
       }
 
@@ -2287,6 +2370,7 @@ export function App() {
     isPresenting,
     stepSlide,
     settings.cursorChatBubbles,
+    settings.singleKeyShortcuts,
     customization.zenMode,
     customizeModalOpen,
     commandPaletteOpen,
@@ -2856,6 +2940,12 @@ export function App() {
         magicInkEnabled={magicInkEnabled}
         redlineMode={redlineMode}
         spotlightMode={spotlightMode}
+        pendingConnect={pendingConnect}
+        onStartConnect={(fromId, fromPort) => {
+          setPendingConnect({ fromId, fromPort });
+        }}
+        onCancelConnect={() => setPendingConnect(null)}
+        focusRequest={focusRequest}
       />
 
       {!customization.zenMode && (
@@ -3006,8 +3096,16 @@ export function App() {
             selectedIds={selectedIds}
             bookmarks={customization.bookmarks}
             onClose={() => setLayersOpen(false)}
-            onSelectAndFocus={(el) => {
+            onSelectAndFocus={(el, additive) => {
               setFollowingPeerId(null);
+              if (additive) {
+                setSelectedIds((prev) =>
+                  prev.includes(el.id)
+                    ? prev.filter((id) => id !== el.id)
+                    : expandSelectionWithGroups(elementsRef.current, [...prev, el.id])
+                );
+                return;
+              }
               setSelectedIds(expandSelectionWithGroups(elementsRef.current, [el.id]));
               const sw = typeof window !== 'undefined' ? window.innerWidth : 1280;
               const sh = typeof window !== 'undefined' ? window.innerHeight : 800;
@@ -3110,6 +3208,14 @@ export function App() {
           }
         }}
         onSaveComponent={() => setComponentsOpen(true)}
+        canConnectFromSelected={
+          selectedElements.length === 1 && isConnectableElement(selectedElements[0])
+        }
+        onStartConnect={() => {
+          if (selectedElements.length === 1 && isConnectableElement(selectedElements[0])) {
+            setPendingConnect({ fromId: selectedElements[0].id, fromPort: 'right' });
+          }
+        }}
       />
 
       {/* Lazy-Loaded Drawers & Modals */}

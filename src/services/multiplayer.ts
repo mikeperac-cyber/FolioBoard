@@ -21,9 +21,18 @@ export type SyncMessage =
   | { type: 'rtc-signal'; peerId: string; targetPeerId: string; signal: any }
   | { type: 'huddle-state'; peerId: string; inHuddle: boolean; muted: boolean };
 
+export type SyncTransport = 'websocket' | 'broadcast-channel';
+
+export function shouldSyncBoardOnPeerJoin(
+  transport: SyncTransport,
+  isWebSocketConnected: boolean
+): boolean {
+  return transport === 'broadcast-channel' && !isWebSocketConnected;
+}
+
 export interface MultiplayerCallbacks {
   onInitRoom: (elements: CanvasElement[], peers: RemotePeer[]) => void;
-  onPeerJoin: (peer: RemotePeer) => void;
+  onPeerJoin: (peer: RemotePeer, transport: SyncTransport) => void;
   onPeerLeave: (peerId: string) => void;
   onRemoteCursor: (peer: RemotePeer) => void;
   onElementUpsert: (element: CanvasElement) => void;
@@ -64,7 +73,7 @@ export class MultiplayerSessionClient {
       this.channel.onmessage = (ev) => {
         const msg = ev.data as SyncMessage;
         if (!msg || ('peerId' in msg && msg.peerId === this.profile.peerId)) return;
-        this.handleMessage(msg);
+        this.handleMessage(msg, 'broadcast-channel');
       };
       this.channel.postMessage({
         type: 'peer-join',
@@ -116,7 +125,7 @@ export class MultiplayerSessionClient {
       ws.onmessage = (ev) => {
         try {
           const msg = JSON.parse(ev.data) as SyncMessage;
-          this.handleMessage(msg);
+          this.handleMessage(msg, 'websocket');
         } catch {}
       };
 
@@ -142,7 +151,11 @@ export class MultiplayerSessionClient {
     }
   }
 
-  private handleMessage(msg: SyncMessage) {
+  isWebSocketConnected(): boolean {
+    return Boolean(this.ws && this.ws.readyState === WebSocket.OPEN);
+  }
+
+  private handleMessage(msg: SyncMessage, transport: SyncTransport = 'broadcast-channel') {
     switch (msg.type) {
       case 'room-init':
         this.callbacks.onInitRoom(
@@ -152,7 +165,7 @@ export class MultiplayerSessionClient {
         break;
       case 'peer-join':
         if (msg.peer.peerId !== this.profile.peerId) {
-          this.callbacks.onPeerJoin({ ...msg.peer, lastSeen: Date.now() });
+          this.callbacks.onPeerJoin({ ...msg.peer, lastSeen: Date.now() }, transport);
         }
         break;
       case 'peer-leave':
