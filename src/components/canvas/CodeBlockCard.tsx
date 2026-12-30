@@ -158,7 +158,7 @@ export const CodeBlockCard: React.FC<CodeBlockCardProps> = ({
             }}
             onBlur={() => setEditingCode(false)}
             spellCheck={false}
-            className="w-full h-full bg-transparent outline-none resize-none font-mono text-[11px] leading-relaxed"
+            className="w-full h-full bg-transparent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] resize-none font-mono text-[11px] leading-relaxed"
           />
         ) : (
           <div className="space-y-0.5 cursor-text" title="Double-click to edit code">

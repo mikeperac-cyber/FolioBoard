@@ -78,7 +78,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 <div>
                   <h2 className="text-sm font-semibold">Studio Feature Toggles</h2>
                   <p className="text-xs text-zinc-500">
-                    {enabledCount} of 20 capabilities active
+                    {enabledCount} of {FEATURE_TOGGLES.length} capabilities active
                   </p>
                 </div>
               </div>
@@ -103,7 +103,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Filter 20 performance, style & control flags..."
+                  placeholder={`Filter ${FEATURE_TOGGLES.length} performance, style & control flags...`}
                   className="bg-transparent text-xs ui-control-inner w-full"
                 />
               </div>
