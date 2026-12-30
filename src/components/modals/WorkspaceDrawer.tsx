@@ -17,6 +17,7 @@ import type {
   WorkspaceBoardMeta,
   WorkspaceFolder,
 } from '../../types/whiteboard';
+import { loadBoardPreviewFromWorkspace } from '../../services/workspaceStore';
 
 interface WorkspaceDrawerProps {
   open: boolean;
@@ -77,6 +78,18 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
     () => boards.find((b) => b.id === activeBoardId) || null,
     [boards, activeBoardId]
   );
+
+  const boardPreviewUris = useMemo(() => {
+    const map = new Map<string, string>();
+    if (!open) return map;
+    for (const board of filteredBoards) {
+      const svg = board.previewSvg ?? loadBoardPreviewFromWorkspace(board.id);
+      if (svg) {
+        map.set(board.id, `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`);
+      }
+    }
+    return map;
+  }, [open, filteredBoards]);
 
   return (
     <AnimatePresence>
@@ -258,9 +271,7 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
               </div>
               {filteredBoards.map((board) => {
                 const isActive = board.id === activeBoardId;
-                const svgDataUri = board.previewSvg
-                  ? `data:image/svg+xml;utf8,${encodeURIComponent(board.previewSvg)}`
-                  : null;
+                const svgDataUri = boardPreviewUris.get(board.id) ?? null;
                 return (
                   <div
                     key={board.id}
@@ -361,7 +372,7 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
                       <div className="min-w-0">
                         <div className="font-semibold truncate">{snap.label}</div>
                         <div className="text-[10px] opacity-55">
-                          {snap.author} · {snap.elements.length} items
+                          {snap.author} · {snap.elementCount ?? snap.elements?.length ?? 0} items
                         </div>
                       </div>
                       <button
