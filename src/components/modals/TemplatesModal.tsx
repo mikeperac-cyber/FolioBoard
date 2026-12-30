@@ -265,10 +265,10 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({
                 {/* Search Input + Close */}
                 <div className="flex items-center gap-2">
                   <div
-                    className={`relative flex items-center rounded-xl border px-2.5 py-1.5 w-48 sm:w-68 ${
+                    className={`relative flex items-center rounded-xl ui-control px-2.5 py-1.5 w-48 sm:w-68 ${
                       darkMode
-                        ? 'bg-zinc-800/80 border-zinc-700 text-zinc-100'
-                        : 'bg-zinc-50 border-zinc-200 text-zinc-900'
+                        ? 'bg-zinc-800/80 text-zinc-100'
+                        : 'bg-zinc-50 text-zinc-900'
                     }`}
                   >
                     <Search className="w-3.5 h-3.5 text-zinc-400 mr-2 shrink-0" />
@@ -278,7 +278,7 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="Search SWOT, Kanban, Org, UX, KWL..."
                       aria-label="Search templates"
-                      className="bg-transparent text-xs outline-none w-full placeholder:text-zinc-400"
+                      className="bg-transparent text-xs ui-control-inner w-full placeholder:text-zinc-400"
                     />
                     {searchQuery && (
                       <button
@@ -312,12 +312,12 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({
                       key={cat}
                       type="button"
                       onClick={() => setSelectedCategory(cat)}
-                      className={`shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-medium flex items-center gap-1.5 transition border ${
+                      className={`shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-medium flex items-center gap-1.5 transition ${
                         active
-                          ? 'bg-indigo-600 border-indigo-500 text-white shadow-xs'
+                          ? 'bg-indigo-600 border border-indigo-500 text-white shadow-xs ui-focus-ring'
                           : darkMode
-                          ? 'bg-zinc-800/60 border-zinc-700/70 text-zinc-300 hover:bg-zinc-800'
-                          : 'bg-zinc-100/80 border-zinc-200 text-zinc-700 hover:bg-zinc-200/70'
+                          ? 'bg-zinc-800/60 ui-btn-outline text-zinc-300 hover:bg-zinc-800'
+                          : 'bg-zinc-100/80 ui-btn-outline text-zinc-700 hover:bg-zinc-200/70'
                       }`}
                     >
                       <span>{cat}</span>
@@ -422,7 +422,7 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({
                             onApplyTemplate(tpl, 'append');
                             onClose();
                           }}
-                          className="px-2.5 py-1.5 rounded-xl border border-zinc-500/25 hover:bg-zinc-500/10 text-xs font-medium flex items-center gap-1 transition"
+                          className="px-2.5 py-1.5 rounded-xl ui-btn-outline hover:bg-zinc-500/10 text-xs font-medium flex items-center gap-1"
                           title="Add alongside current elements"
                         >
                           <PlusCircle className="w-3.5 h-3.5" /> Append

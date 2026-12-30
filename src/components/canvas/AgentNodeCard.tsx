@@ -72,7 +72,7 @@ export const AgentNodeCard: React.FC<AgentNodeCardProps> = ({
             value={element.roleTitle}
             onPointerDown={(e) => e.stopPropagation()}
             onChange={(e) => onChange({ roleTitle: e.target.value })}
-            className="bg-transparent text-xs font-bold outline-none truncate w-full"
+            className="bg-transparent text-xs font-bold rounded px-1 ui-focus-ring truncate w-full"
             placeholder="Agent Role…"
           />
         </div>
@@ -92,8 +92,8 @@ export const AgentNodeCard: React.FC<AgentNodeCardProps> = ({
               const nextDef = AI_PROVIDERS.find((p) => p.id === nextId) || AI_PROVIDERS[0];
               onChange({ providerId: nextId, model: nextDef.defaultModel });
             }}
-            className={`px-2 py-1 rounded-lg border outline-none truncate ${
-              darkMode ? 'bg-zinc-900 border-zinc-800' : 'bg-zinc-50 border-zinc-200'
+            className={`px-2 py-1 rounded-lg ui-control truncate ${
+              darkMode ? 'bg-zinc-900' : 'bg-zinc-50'
             }`}
           >
             {AI_PROVIDERS.map((p) => (
@@ -106,8 +106,8 @@ export const AgentNodeCard: React.FC<AgentNodeCardProps> = ({
           <select
             value={element.model}
             onChange={(e) => onChange({ model: e.target.value })}
-            className={`px-2 py-1 rounded-lg border outline-none truncate ${
-              darkMode ? 'bg-zinc-900 border-zinc-800' : 'bg-zinc-50 border-zinc-200'
+            className={`px-2 py-1 rounded-lg ui-control truncate ${
+              darkMode ? 'bg-zinc-900' : 'bg-zinc-50'
             }`}
           >
             {providerDef.models.map((m) => (
@@ -127,8 +127,8 @@ export const AgentNodeCard: React.FC<AgentNodeCardProps> = ({
                 outputMode: e.target.value as AgentNodeElement['outputMode'],
               })
             }
-            className={`flex-1 px-2 py-1 rounded-lg border outline-none ${
-              darkMode ? 'bg-zinc-900 border-zinc-800' : 'bg-zinc-50 border-zinc-200'
+            className={`flex-1 px-2 py-1 rounded-lg ui-control ${
+              darkMode ? 'bg-zinc-900' : 'bg-zinc-50'
             }`}
           >
             <option value="markdown">Markdown Synthesis</option>
@@ -143,8 +143,8 @@ export const AgentNodeCard: React.FC<AgentNodeCardProps> = ({
           value={element.promptTemplate}
           onChange={(e) => onChange({ promptTemplate: e.target.value })}
           placeholder="Prompt instructions for upstream inputs…"
-          className={`w-full px-2 py-1.5 rounded-lg border resize-none outline-none text-[11px] ${
-            darkMode ? 'bg-zinc-900 border-zinc-800' : 'bg-zinc-50 border-zinc-200'
+          className={`w-full px-2 py-1.5 rounded-lg resize-none text-[11px] ui-control ${
+            darkMode ? 'bg-zinc-900' : 'bg-zinc-50'
           }`}
         />
 

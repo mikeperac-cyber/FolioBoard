@@ -196,7 +196,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
             value={boardTitle}
             onChange={(e) => onChangeBoardTitle(e.target.value)}
             aria-label="Board title"
-            className="text-xs font-semibold tracking-tight bg-transparent outline-none w-20 sm:w-24 2xl:w-36 truncate focus:underline"
+            className="text-xs font-semibold tracking-tight bg-transparent rounded-md px-1 ui-focus-ring w-20 sm:w-24 2xl:w-36 truncate focus:underline"
           />
         </div>
 
@@ -536,10 +536,10 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                         maxLength={24}
                         onChange={(e) => onUpdateProfile({ name: e.target.value })}
                         placeholder="Your display name..."
-                        className={`w-full px-2.5 py-1.5 rounded-xl border text-xs font-medium outline-none mb-2.5 ${
+                        className={`w-full px-2.5 py-1.5 rounded-xl text-xs font-medium ui-control mb-2.5 ${
                           darkMode
-                            ? 'bg-zinc-800 border-zinc-700 text-white'
-                            : 'bg-zinc-50 border-zinc-200 text-zinc-900'
+                            ? 'bg-zinc-800 text-white'
+                            : 'bg-zinc-50 text-zinc-900'
                         }`}
                       />
                       <div className="flex items-center gap-1.5 flex-wrap">

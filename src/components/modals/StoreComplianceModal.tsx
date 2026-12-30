@@ -170,7 +170,7 @@ export const StoreComplianceModal: React.FC<StoreComplianceModalProps> = ({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="flex-1 py-2 px-3 rounded-xl border border-zinc-500/25 hover:bg-zinc-500/10 font-semibold flex items-center justify-center gap-1.5 transition"
+                    className="flex-1 py-2 px-3 rounded-xl ui-btn-outline hover:bg-zinc-500/10 font-semibold flex items-center justify-center gap-1.5"
                   >
                     <Upload className="w-3.5 h-3.5" />
                     Restore Backup

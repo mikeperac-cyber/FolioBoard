@@ -584,6 +584,9 @@ export function App() {
     try {
       localStorage.setItem('atelier_settings_v1', JSON.stringify(settings));
     } catch {}
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.theme = settings.darkMode ? 'dark' : 'light';
+    }
   }, [settings]);
 
   useEffect(() => {

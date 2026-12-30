@@ -1,7 +1,107 @@
 @import "tailwindcss";
 
-:root {
+:root,
+[data-theme="light"] {
   --atelier-accent: #6366f1;
+  /* WCAG 2.2 SC 1.4.11 Non-text Contrast tokens (>= 3:1 on light surfaces) */
+  --control-border: #71717b;
+  --control-border-hover: #52525c;
+  --control-focus-ring: #4f46e5;
+  --control-btn-border: #71717b;
+  --control-btn-border-hover: #52525c;
+  --control-switch-track-off: #71717b;
+  --control-switch-border-off: #52525c;
+  --control-switch-thumb-off: #ffffff;
+  --control-switch-track-on: #4f46e5;
+  --control-switch-border-on: #4f46e5;
+  --control-switch-thumb-on: #ffffff;
+}
+
+[data-theme="dark"] {
+  /* WCAG 2.2 SC 1.4.11 Non-text Contrast tokens (>= 3:1 on dark surfaces) */
+  --control-border: #9f9fa9;
+  --control-border-hover: #d4d4d8;
+  --control-focus-ring: #818cf8;
+  --control-btn-border: #9f9fa9;
+  --control-btn-border-hover: #d4d4d8;
+  --control-switch-track-off: #27272a;
+  --control-switch-border-off: #9f9fa9;
+  --control-switch-thumb-off: #ffffff;
+  --control-switch-track-on: #6366f1;
+  --control-switch-border-on: #6366f1;
+  --control-switch-thumb-on: #ffffff;
+}
+
+@layer components {
+  .ui-control {
+    border-width: 1px;
+    border-style: solid;
+    border-color: var(--control-border);
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+
+  .ui-control:hover:not(:disabled) {
+    border-color: var(--control-border-hover);
+  }
+
+  .ui-control:focus-visible,
+  .ui-control:focus-within {
+    border-color: var(--control-focus-ring);
+    outline: 2px solid var(--control-focus-ring);
+    outline-offset: 1px;
+  }
+
+  .ui-control-inner {
+    outline: none;
+  }
+
+  .ui-btn-outline {
+    border-width: 1px;
+    border-style: solid;
+    border-color: var(--control-btn-border);
+    transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+  }
+
+  .ui-btn-outline:hover:not(:disabled) {
+    border-color: var(--control-btn-border-hover);
+  }
+
+  .ui-btn-outline:focus-visible {
+    border-color: var(--control-focus-ring);
+    outline: 2px solid var(--control-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .ui-focus-ring:focus-visible {
+    outline: 2px solid var(--control-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .ui-switch {
+    border-width: 1px;
+    border-style: solid;
+    border-color: var(--control-switch-border-off);
+    background-color: var(--control-switch-track-off);
+    transition: background-color 150ms ease, border-color 150ms ease;
+  }
+
+  .ui-switch[aria-checked="true"] {
+    border-color: var(--control-switch-border-on);
+    background-color: var(--control-switch-track-on);
+  }
+
+  .ui-switch:focus-visible {
+    outline: 2px solid var(--control-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .ui-switch-thumb {
+    background-color: var(--control-switch-thumb-off);
+  }
+
+  .ui-switch[aria-checked="true"] .ui-switch-thumb {
+    background-color: var(--control-switch-thumb-on);
+  }
 }
 
 @layer base {

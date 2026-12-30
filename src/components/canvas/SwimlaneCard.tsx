@@ -57,7 +57,7 @@ export const SwimlaneCard: React.FC<SwimlaneCardProps> = ({
             value={element.title}
             onPointerDown={(e) => e.stopPropagation()}
             onChange={(e) => onChange({ title: e.target.value })}
-            className="bg-transparent text-xs font-bold outline-none truncate w-full"
+            className="bg-transparent text-xs font-bold rounded px-1 ui-focus-ring truncate w-full"
           />
         </div>
 
@@ -129,7 +129,7 @@ export const SwimlaneCard: React.FC<SwimlaneCardProps> = ({
                     next[colIdx] = e.target.value;
                     onChange({ columns: next });
                   }}
-                  className="bg-transparent text-[11px] font-bold uppercase tracking-wide outline-none w-full"
+                  className="bg-transparent text-[11px] font-bold uppercase tracking-wide rounded px-1 ui-focus-ring w-full"
                 />
                 <button
                   onClick={() => onAddKanbanCard(colIdx)}
@@ -166,7 +166,7 @@ export const SwimlaneCard: React.FC<SwimlaneCardProps> = ({
                         next[cIdx] = e.target.value;
                         onChange({ columns: next });
                       }}
-                      className="bg-transparent outline-none w-full"
+                      className="bg-transparent rounded px-1 ui-focus-ring w-full"
                     />
                   </th>
                 ))}
@@ -187,7 +187,7 @@ export const SwimlaneCard: React.FC<SwimlaneCardProps> = ({
                         value={row[cIdx] ?? ''}
                         onChange={(e) => updateCell(rIdx, cIdx, e.target.value)}
                         placeholder="—"
-                        className="bg-transparent outline-none w-full"
+                        className="bg-transparent rounded px-1 ui-focus-ring w-full"
                       />
                     </td>
                   ))}

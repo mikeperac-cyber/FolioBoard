@@ -92,10 +92,10 @@ export const WidgetsDrawer: React.FC<WidgetsDrawerProps> = ({
                   onSpawnWidget(w.kind);
                   onClose();
                 }}
-                className={`group text-left p-3 rounded-2xl border flex items-start justify-between gap-3 transition-all hover:scale-[1.01] ${
+                className={`group text-left p-3 rounded-2xl ui-btn-outline flex items-start justify-between gap-3 transition-all hover:scale-[1.01] ${
                   darkMode
-                    ? 'bg-zinc-800/60 border-zinc-700/80 hover:border-indigo-500/60'
-                    : 'bg-zinc-50/80 border-zinc-200/90 hover:bg-white hover:border-indigo-400'
+                    ? 'bg-zinc-800/60 hover:border-indigo-500/60'
+                    : 'bg-zinc-50/80 hover:bg-white hover:border-indigo-400'
                 }`}
               >
                 <div className="flex items-start gap-2.5 min-w-0">

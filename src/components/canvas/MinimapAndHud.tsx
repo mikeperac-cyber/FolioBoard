@@ -190,10 +190,10 @@ export const MinimapAndHud: React.FC<MinimapAndHudProps> = React.memo(({
               type="button"
               onClick={onFitBoard}
               title="Fit all elements to view (Shift+1)"
-              className={`absolute top-1.5 right-1.5 p-1 rounded-lg border text-[10px] transition ${
+              className={`absolute top-1.5 right-1.5 p-1 rounded-lg ui-btn-outline text-[10px] ${
                 darkMode
-                  ? 'bg-zinc-900/90 border-zinc-700 text-zinc-300 hover:text-white'
-                  : 'bg-white/90 border-zinc-200 text-zinc-700 hover:text-zinc-950'
+                  ? 'bg-zinc-900/90 text-zinc-300 hover:text-white'
+                  : 'bg-white/90 text-zinc-700 hover:text-zinc-950'
               }`}
             >
               <Maximize2 className="w-3 h-3" />

@@ -160,12 +160,10 @@ export const CustomizationStudioModal: React.FC<CustomizationStudioModalProps> =
                             });
                             onSyncDarkMode(t.isDark);
                           }}
-                          className={`p-3 rounded-2xl border text-left transition ${
+                          className={`p-3 rounded-2xl text-left transition ${
                             active
-                              ? 'border-indigo-500 ring-2 ring-indigo-500/30'
-                              : darkMode
-                              ? 'border-zinc-800 hover:border-zinc-700'
-                              : 'border-zinc-200 hover:border-zinc-300'
+                              ? 'border border-indigo-500 ring-2 ring-indigo-500/30 ui-focus-ring'
+                              : 'ui-btn-outline'
                           }`}
                         >
                           <div className="flex items-center justify-between mb-2">
@@ -217,12 +215,12 @@ export const CustomizationStudioModal: React.FC<CustomizationStudioModalProps> =
                             key={pat}
                             type="button"
                             onClick={() => onChangeConfig({ ...config, gridPattern: pat })}
-                            className={`py-2 rounded-xl border text-xs font-semibold capitalize transition ${
+                            className={`py-2 rounded-xl text-xs font-semibold capitalize transition ${
                               config.gridPattern === pat
-                                ? 'bg-indigo-600 text-white border-indigo-600'
+                                ? 'bg-indigo-600 text-white border border-indigo-600 ui-focus-ring'
                                 : darkMode
-                                ? 'border-zinc-700 text-zinc-300'
-                                : 'border-zinc-200 text-zinc-700'
+                                ? 'ui-btn-outline text-zinc-300'
+                                : 'ui-btn-outline text-zinc-700'
                             }`}
                           >
                             {pat}
@@ -241,12 +239,10 @@ export const CustomizationStudioModal: React.FC<CustomizationStudioModalProps> =
                             key={sp}
                             type="button"
                             onClick={() => onChangeConfig({ ...config, gridSpacing: sp })}
-                            className={`py-1.5 rounded-xl border text-xs font-mono ${
+                            className={`py-1.5 rounded-xl text-xs font-mono ${
                               config.gridSpacing === sp
-                                ? 'bg-indigo-600 text-white border-indigo-600'
-                                : darkMode
-                                ? 'border-zinc-700'
-                                : 'border-zinc-200'
+                                ? 'bg-indigo-600 text-white border border-indigo-600 ui-focus-ring'
+                                : 'ui-btn-outline'
                             }`}
                           >
                             {sp}px
@@ -301,12 +297,10 @@ export const CustomizationStudioModal: React.FC<CustomizationStudioModalProps> =
                             key={pos}
                             type="button"
                             onClick={() => onChangeConfig({ ...config, dockPosition: pos })}
-                            className={`py-1.5 rounded-xl border text-xs font-semibold capitalize ${
+                            className={`py-1.5 rounded-xl text-xs font-semibold capitalize ${
                               config.dockPosition === pos
-                                ? 'bg-indigo-600 text-white border-indigo-600'
-                                : darkMode
-                                ? 'border-zinc-700'
-                                : 'border-zinc-200'
+                                ? 'bg-indigo-600 text-white border border-indigo-600 ui-focus-ring'
+                                : 'ui-btn-outline'
                             }`}
                           >
                             {pos}
@@ -322,12 +316,10 @@ export const CustomizationStudioModal: React.FC<CustomizationStudioModalProps> =
                             key={dens}
                             type="button"
                             onClick={() => onChangeConfig({ ...config, dockDensity: dens })}
-                            className={`py-1.5 rounded-xl border text-xs font-semibold capitalize ${
+                            className={`py-1.5 rounded-xl text-xs font-semibold capitalize ${
                               config.dockDensity === dens
-                                ? 'bg-indigo-600 text-white border-indigo-600'
-                                : darkMode
-                                ? 'border-zinc-700'
-                                : 'border-zinc-200'
+                                ? 'bg-indigo-600 text-white border border-indigo-600 ui-focus-ring'
+                                : 'ui-btn-outline'
                             }`}
                           >
                             {dens}
@@ -349,12 +341,12 @@ export const CustomizationStudioModal: React.FC<CustomizationStudioModalProps> =
                             key={tool}
                             type="button"
                             onClick={() => togglePinnedTool(tool)}
-                            className={`px-2.5 py-2 rounded-xl border text-left text-[11px] font-medium flex items-center justify-between transition ${
+                            className={`px-2.5 py-2 rounded-xl text-left text-[11px] font-medium flex items-center justify-between transition ${
                               pinned
-                                ? 'border-indigo-500 bg-indigo-500/10 text-indigo-500'
+                                ? 'border border-indigo-500 bg-indigo-500/10 text-indigo-500 ui-focus-ring'
                                 : darkMode
-                                ? 'border-zinc-800 text-zinc-400'
-                                : 'border-zinc-200 text-zinc-500'
+                                ? 'ui-btn-outline text-zinc-400'
+                                : 'ui-btn-outline text-zinc-500'
                             }`}
                           >
                             <span className="truncate">{TOOL_LABELS[tool] || tool}</span>
@@ -397,8 +389,8 @@ export const CustomizationStudioModal: React.FC<CustomizationStudioModalProps> =
                         value={newPalName}
                         onChange={(e) => setNewPalName(e.target.value)}
                         placeholder="Palette name"
-                        className={`px-2.5 py-1.5 rounded-xl border text-xs outline-none ${
-                          darkMode ? 'bg-zinc-800 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
+                        className={`px-2.5 py-1.5 rounded-xl text-xs ui-control ${
+                          darkMode ? 'bg-zinc-800' : 'bg-zinc-50'
                         }`}
                       />
                       <input
@@ -406,8 +398,8 @@ export const CustomizationStudioModal: React.FC<CustomizationStudioModalProps> =
                         value={newPalColors}
                         onChange={(e) => setNewPalColors(e.target.value)}
                         placeholder="#6366f1,#ec4899,#10b981"
-                        className={`sm:col-span-2 px-2.5 py-1.5 rounded-xl border text-xs font-mono outline-none ${
-                          darkMode ? 'bg-zinc-800 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
+                        className={`sm:col-span-2 px-2.5 py-1.5 rounded-xl text-xs font-mono ui-control ${
+                          darkMode ? 'bg-zinc-800' : 'bg-zinc-50'
                         }`}
                       />
                     </div>

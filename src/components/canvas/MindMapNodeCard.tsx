@@ -64,7 +64,7 @@ export const MindMapNodeCard: React.FC<MindMapNodeCardProps> = ({
               }
             }}
             onBlur={onStopEdit}
-            className="w-full bg-transparent outline-none text-xs font-bold"
+            className="w-full bg-transparent rounded px-1 ui-focus-ring text-xs font-bold"
           />
         ) : (
           <span

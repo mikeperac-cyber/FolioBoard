@@ -9,6 +9,7 @@
     "preview": "node server.mjs",
     "start": "node server.mjs",
     "test": "vitest run",
+    "audit:contrast": "node scripts/verify-non-text-contrast.mjs",
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
     "store:assets": "node scripts/generate-store-assets.mjs",

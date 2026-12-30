@@ -138,8 +138,8 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
         <>
           <div className="p-2 border-b border-zinc-500/10">
             <div
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border ${
-                darkMode ? 'bg-zinc-800 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl ui-control ${
+                darkMode ? 'bg-zinc-800' : 'bg-zinc-50'
               }`}
             >
               <Search className="w-3 h-3 text-zinc-400" />
@@ -148,7 +148,7 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Filter layers..."
-                className="bg-transparent text-[11px] outline-none w-full"
+                className="bg-transparent text-[11px] ui-control-inner w-full"
               />
             </div>
           </div>
@@ -210,8 +210,8 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
               value={bookmarkName}
               onChange={(e) => setBookmarkName(e.target.value)}
               placeholder="Bookmark name..."
-              className={`flex-1 px-2.5 py-1.5 rounded-xl border text-[11px] outline-none ${
-                darkMode ? 'bg-zinc-800 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
+              className={`flex-1 px-2.5 py-1.5 rounded-xl text-[11px] ui-control ${
+                darkMode ? 'bg-zinc-800' : 'bg-zinc-50'
               }`}
             />
             <button

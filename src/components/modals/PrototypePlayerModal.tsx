@@ -85,6 +85,7 @@ export const PrototypePlayerModal: React.FC<PrototypePlayerModalProps> = ({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
+          data-theme="dark"
           className="fixed inset-0 z-50 bg-zinc-950/92 backdrop-blur-xl text-zinc-100 flex flex-col"
         >
           {/* Top Player Header */}
@@ -106,14 +107,14 @@ export const PrototypePlayerModal: React.FC<PrototypePlayerModalProps> = ({
               <button
                 onClick={() => setHistory((h) => (h.length > 1 ? h.slice(0, -1) : h))}
                 disabled={history.length <= 1}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 disabled:opacity-40"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-zinc-900 ui-btn-outline hover:bg-zinc-800 disabled:opacity-40"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 Back
               </button>
               <button
                 onClick={() => graph.startScreenId && setHistory([graph.startScreenId])}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-zinc-900 border border-zinc-800 hover:bg-zinc-800"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-zinc-900 ui-btn-outline hover:bg-zinc-800"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 Restart
@@ -123,7 +124,7 @@ export const PrototypePlayerModal: React.FC<PrototypePlayerModalProps> = ({
                 <select
                   value={currentId || ''}
                   onChange={(e) => setHistory([e.target.value])}
-                  className="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-zinc-900 border border-zinc-800 outline-none"
+                  className="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-zinc-900 ui-control"
                 >
                   {graph.screens.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -136,7 +137,7 @@ export const PrototypePlayerModal: React.FC<PrototypePlayerModalProps> = ({
               <div className="inline-flex p-0.5 rounded-xl bg-zinc-900 border border-zinc-800">
                 <button
                   onClick={() => setDevice('desktop')}
-                  className={`p-1.5 rounded-lg ${
+                  className={`p-1.5 rounded-lg ui-focus-ring ${
                     device === 'desktop' ? 'bg-indigo-600 text-white' : 'text-zinc-400'
                   }`}
                   title="Desktop Frame"
@@ -145,7 +146,7 @@ export const PrototypePlayerModal: React.FC<PrototypePlayerModalProps> = ({
                 </button>
                 <button
                   onClick={() => setDevice('mobile')}
-                  className={`p-1.5 rounded-lg ${
+                  className={`p-1.5 rounded-lg ui-focus-ring ${
                     device === 'mobile' ? 'bg-indigo-600 text-white' : 'text-zinc-400'
                   }`}
                   title="Mobile Frame"
@@ -156,7 +157,7 @@ export const PrototypePlayerModal: React.FC<PrototypePlayerModalProps> = ({
 
               <button
                 onClick={onClose}
-                className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 hover:bg-zinc-800"
+                className="p-2 rounded-xl bg-zinc-900 ui-btn-outline hover:bg-zinc-800"
                 title="Exit Prototype Player"
               >
                 <X className="w-4 h-4" />

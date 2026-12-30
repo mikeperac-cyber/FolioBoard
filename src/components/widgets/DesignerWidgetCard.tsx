@@ -152,6 +152,8 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
     : 'bg-white/95 text-zinc-900 border-zinc-200/90';
   const mutedCls = darkMode ? 'text-zinc-400' : 'text-zinc-500';
   const subSurfaceCls = darkMode ? 'bg-zinc-800/80 border-zinc-700' : 'bg-zinc-50 border-zinc-200';
+  const controlCls = darkMode ? 'bg-zinc-800/80 ui-control' : 'bg-zinc-50 ui-control';
+  const btnOutlineCls = darkMode ? 'bg-zinc-800/80 ui-btn-outline' : 'bg-zinc-50 ui-btn-outline';
 
   return (
     <div
@@ -247,7 +249,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
               </div>
 
               <div className="flex items-center gap-2">
-                <label className={`flex-1 flex items-center gap-1.5 px-2 py-1.5 rounded-lg border ${subSurfaceCls}`}>
+                <label className={`flex-1 flex items-center gap-1.5 px-2 py-1.5 rounded-lg ${controlCls}`}>
                   <input
                     type="color"
                     value={fg}
@@ -260,11 +262,11 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   type="button"
                   title="Swap Foreground & Background"
                   onClick={() => onUpdateData(id, { fg: bg, bg: fg })}
-                  className={`p-1.5 rounded-lg border hover:opacity-80 ${subSurfaceCls}`}
+                  className={`p-1.5 rounded-lg hover:opacity-80 ${btnOutlineCls}`}
                 >
                   <ArrowLeftRight className="w-3.5 h-3.5" />
                 </button>
-                <label className={`flex-1 flex items-center gap-1.5 px-2 py-1.5 rounded-lg border ${subSurfaceCls}`}>
+                <label className={`flex-1 flex items-center gap-1.5 px-2 py-1.5 rounded-lg ${controlCls}`}>
                   <input
                     type="color"
                     value={bg}
@@ -295,7 +297,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                 <select
                   value={mode}
                   onChange={(e) => onUpdateData(id, { mode: e.target.value })}
-                  className={`flex-1 px-2 py-1 rounded-lg border text-[11px] font-medium outline-none ${subSurfaceCls}`}
+                  className={`flex-1 px-2 py-1 rounded-lg text-[11px] font-medium ${controlCls}`}
                 >
                   <option value="analogous">Analogous</option>
                   <option value="complementary">Complementary</option>
@@ -312,7 +314,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                       .padStart(6, '0')}`;
                     onUpdateData(id, { seed: rand });
                   }}
-                  className={`p-1.5 rounded-lg border hover:opacity-80 ${subSurfaceCls}`}
+                  className={`p-1.5 rounded-lg hover:opacity-80 ${btnOutlineCls}`}
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                 </button>
@@ -358,7 +360,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
           return (
             <>
               <div className="flex items-center gap-2">
-                <label className={`flex items-center gap-1 px-2 py-1 rounded-lg border ${subSurfaceCls}`}>
+                <label className={`flex items-center gap-1 px-2 py-1 rounded-lg ${controlCls}`}>
                   <span className={mutedCls}>Base</span>
                   <input
                     type="number"
@@ -366,14 +368,14 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                     max={24}
                     value={base}
                     onChange={(e) => onUpdateData(id, { basePx: Number(e.target.value) || 16 })}
-                    className="w-10 font-mono text-right bg-transparent outline-none"
+                    className="w-10 font-mono text-right bg-transparent ui-control-inner"
                   />
                   <span className={mutedCls}>px</span>
                 </label>
                 <select
                   value={String(ratio)}
                   onChange={(e) => onUpdateData(id, { ratio: Number(e.target.value) })}
-                  className={`flex-1 px-2 py-1 rounded-lg border text-[11px] outline-none ${subSurfaceCls}`}
+                  className={`flex-1 px-2 py-1 rounded-lg text-[11px] ${controlCls}`}
                 >
                   <option value="1.125">1.125 · Major 2nd</option>
                   <option value="1.2">1.200 · Minor 3rd</option>
@@ -442,7 +444,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                 <button
                   type="button"
                   onClick={() => onUpdateData(id, { showRem: !showRem })}
-                  className={`px-2 py-1 rounded-lg border text-[10px] font-mono ${subSurfaceCls}`}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-mono ${btnOutlineCls}`}
                 >
                   {showRem ? 'REM' : 'PX'}
                 </button>
@@ -511,7 +513,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                     className={`px-2 py-0.5 rounded-md text-[10px] font-medium border transition ${
                       data.presetLabel === p.label
                         ? 'bg-orange-500 text-white border-orange-500'
-                        : subSurfaceCls
+                        : btnOutlineCls
                     }`}
                   >
                     {p.label}
@@ -542,7 +544,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                     onClick={() =>
                       onUpdateData(id, { remainingSec: duration, running: false })
                     }
-                    className={`p-2.5 rounded-xl border ${subSurfaceCls}`}
+                    className={`p-2.5 rounded-xl ${btnOutlineCls}`}
                   >
                     <RotateCcw className="w-4 h-4" />
                   </button>
@@ -573,7 +575,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                 value={data.question || ''}
                 onChange={(e) => onUpdateData(id, { question: e.target.value })}
                 placeholder="Poll question..."
-                className="font-semibold text-xs bg-transparent border-b border-transparent focus:border-indigo-500 outline-none pb-0.5"
+                className="font-semibold text-xs bg-transparent border-b border-transparent focus:border-indigo-500 rounded px-1 ui-focus-ring pb-0.5"
               />
               <div className="space-y-1.5 max-h-[125px] overflow-y-auto pr-0.5">
                 {options.map((opt) => {
@@ -627,7 +629,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                     }
                   }}
                   placeholder="Add option..."
-                  className={`flex-1 px-2 py-1 rounded-lg border text-[11px] outline-none ${subSurfaceCls}`}
+                  className={`flex-1 px-2 py-1 rounded-lg text-[11px] ${controlCls}`}
                 />
                 <button
                   type="button"
@@ -641,7 +643,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                     });
                     setNewOptionText('');
                   }}
-                  className={`p-1.5 rounded-lg border ${subSurfaceCls}`}
+                  className={`p-1.5 rounded-lg ${btnOutlineCls}`}
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
@@ -675,7 +677,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                       onUpdateData(id, { preset: rp, h: Math.round(w / nextRatio) });
                     }}
                     className={`py-1 rounded-lg text-[11px] font-mono border transition ${
-                      preset === rp ? 'bg-sky-500 text-white border-sky-500' : subSurfaceCls
+                      preset === rp ? 'bg-sky-500 text-white border-sky-500' : btnOutlineCls
                     }`}
                   >
                     {rp}
@@ -684,7 +686,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
               </div>
 
               <div className="flex items-center gap-2">
-                <label className={`flex-1 flex items-center justify-between px-2 py-1.5 rounded-lg border ${subSurfaceCls}`}>
+                <label className={`flex-1 flex items-center justify-between px-2 py-1.5 rounded-lg ${controlCls}`}>
                   <span className={mutedCls}>W</span>
                   <input
                     type="number"
@@ -693,11 +695,11 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                       const nw = Math.max(64, Number(e.target.value) || 320);
                       onUpdateData(id, { w: nw, h: Math.round(nw / r) });
                     }}
-                    className="w-16 font-mono text-right bg-transparent outline-none"
+                    className="w-16 font-mono text-right bg-transparent ui-control-inner"
                   />
                 </label>
                 <span className={mutedCls}>×</span>
-                <label className={`flex-1 flex items-center justify-between px-2 py-1.5 rounded-lg border ${subSurfaceCls}`}>
+                <label className={`flex-1 flex items-center justify-between px-2 py-1.5 rounded-lg ${controlCls}`}>
                   <span className={mutedCls}>H</span>
                   <input
                     type="number"
@@ -706,7 +708,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                       const nh = Math.max(64, Number(e.target.value) || 320);
                       onUpdateData(id, { h: nh, w: Math.round(nh * r) });
                     }}
-                    className="w-16 font-mono text-right bg-transparent outline-none"
+                    className="w-16 font-mono text-right bg-transparent ui-control-inner"
                   />
                 </label>
               </div>
@@ -753,7 +755,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                     className={`py-1 px-2 rounded-lg text-[10px] font-medium border truncate ${
                       data.preset === ep.name
                         ? 'bg-rose-500 text-white border-rose-500'
-                        : subSurfaceCls
+                        : btnOutlineCls
                     }`}
                   >
                     {ep.name}
@@ -824,7 +826,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                       onUpdateData(id, { category: c, currentText: bank[0] });
                     }}
                     className={`flex-1 py-1 rounded-lg text-[10px] font-semibold uppercase border ${
-                      cat === c ? 'bg-amber-500 text-white border-amber-500' : subSurfaceCls
+                      cat === c ? 'bg-amber-500 text-white border-amber-500' : btnOutlineCls
                     }`}
                   >
                     {c}
@@ -844,7 +846,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                     const idx = (bank.indexOf(text) + 1) % bank.length;
                     onUpdateData(id, { currentText: bank[idx] });
                   }}
-                  className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-medium flex items-center gap-1 ${subSurfaceCls}`}
+                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-medium flex items-center gap-1 ${btnOutlineCls}`}
                 >
                   <RefreshCw className="w-3 h-3" /> Shuffle
                 </button>
@@ -877,7 +879,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   value={activeDef.id}
                   onChange={(e) => onChangeActiveProvider(e.target.value as AIProviderId)}
                   aria-label="Widget AI Provider"
-                  className={`flex-1 min-w-0 px-1.5 py-1 rounded-lg border text-[10px] font-medium outline-none ${subSurfaceCls}`}
+                  className={`flex-1 min-w-0 px-1.5 py-1 rounded-lg text-[10px] font-medium ${controlCls}`}
                 >
                   {AI_PROVIDERS.map((p, idx) => {
                     const configured = isProviderReady(p.id, aiVault) || Boolean(authSession);
@@ -899,7 +901,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                     onUpdateProviderConfig?.(activeDef.id, { model: e.target.value })
                   }
                   aria-label="Widget AI Model"
-                  className={`w-28 px-1.5 py-1 rounded-lg border text-[10px] font-mono outline-none truncate ${subSurfaceCls}`}
+                  className={`w-28 px-1.5 py-1 rounded-lg text-[10px] font-mono truncate ${controlCls}`}
                 >
                   {activeDef.models.map((m) => (
                     <option key={m} value={m}>
@@ -913,7 +915,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   className={`px-1.5 py-1 rounded-lg border text-[10px] font-semibold shrink-0 ${
                     hasKey
                       ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30'
-                      : subSurfaceCls
+                      : btnOutlineCls
                   }`}
                 >
                   {authSession ? 'Signed' : hasKey ? 'Ready' : 'Keys'}
@@ -925,7 +927,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                 value={prompt}
                 onChange={(e) => onUpdateData(id, { prompt: e.target.value })}
                 placeholder="Describe UX challenge, flow, or brainstorm prompt..."
-                className={`w-full rounded-xl border p-2 text-[11px] resize-none outline-none focus:ring-1 focus:ring-indigo-500 ${subSurfaceCls}`}
+                className={`w-full rounded-xl p-2 text-[11px] resize-none ${controlCls}`}
               />
 
               <div className="flex items-center justify-between gap-2">
@@ -994,7 +996,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                     );
                     onUpdateData(id, { lastSpawned: preset.label });
                   }}
-                  className={`w-full px-2.5 py-1.5 rounded-xl border flex items-center justify-between transition hover:border-indigo-500 ${subSurfaceCls}`}
+                  className={`w-full px-2.5 py-1.5 rounded-xl flex items-center justify-between transition hover:border-indigo-500 ${btnOutlineCls}`}
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <Frame className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
@@ -1109,7 +1111,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                 className={`flex-1 min-h-[82px] p-3 rounded-xl border text-left transition flex flex-col justify-between ${
                   flipped
                     ? 'bg-teal-500/12 border-teal-500/40'
-                    : subSurfaceCls
+                    : btnOutlineCls
                 }`}
               >
                 <span className="text-[9px] font-mono uppercase tracking-wider opacity-60">
@@ -1129,7 +1131,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                       flipped: false,
                     })
                   }
-                  className={`px-2 py-1 rounded-lg border text-[10px] font-semibold ${subSurfaceCls}`}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-semibold ${btnOutlineCls}`}
                 >
                   Prev
                 </button>
@@ -1145,7 +1147,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   className={`flex-1 py-1 rounded-lg text-[10px] font-semibold border transition ${
                     card.mastered
                       ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-500'
-                      : subSurfaceCls
+                      : btnOutlineCls
                   }`}
                 >
                   {card.mastered ? '✓ Mastered' : 'Mark Mastered'}
@@ -1158,7 +1160,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                       flipped: false,
                     })
                   }
-                  className={`px-2 py-1 rounded-lg border text-[10px] font-semibold ${subSurfaceCls}`}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-semibold ${btnOutlineCls}`}
                 >
                   Next
                 </button>
@@ -1185,14 +1187,14 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   value={newOptionText}
                   onChange={(e) => setNewOptionText(e.target.value)}
                   placeholder="Question..."
-                  className={`flex-1 min-w-0 px-2 py-1 rounded-lg border text-[10px] outline-none ${subSurfaceCls}`}
+                  className={`flex-1 min-w-0 px-2 py-1 rounded-lg text-[10px] ${controlCls}`}
                 />
                 <input
                   type="text"
                   value={newCardAnswer}
                   onChange={(e) => setNewCardAnswer(e.target.value)}
                   placeholder="Answer..."
-                  className={`flex-1 min-w-0 px-2 py-1 rounded-lg border text-[10px] outline-none ${subSurfaceCls}`}
+                  className={`flex-1 min-w-0 px-2 py-1 rounded-lg text-[10px] ${controlCls}`}
                 />
                 <button
                   type="submit"
@@ -1221,7 +1223,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                     type="text"
                     value={data.lessonTitle ?? 'Lesson Objectives'}
                     onChange={(e) => onUpdateData(id, { lessonTitle: e.target.value })}
-                    className="bg-transparent font-semibold text-xs outline-none flex-1 min-w-0"
+                    className="bg-transparent font-semibold text-xs rounded px-1 ui-focus-ring flex-1 min-w-0"
                   />
                   <span className="text-[10px] font-mono font-bold text-emerald-500 shrink-0">
                     {pct}%
@@ -1275,7 +1277,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   value={newOptionText}
                   onChange={(e) => setNewOptionText(e.target.value)}
                   placeholder="Add learning goal..."
-                  className={`flex-1 px-2 py-1 rounded-lg border text-[11px] outline-none ${subSurfaceCls}`}
+                  className={`flex-1 px-2 py-1 rounded-lg text-[11px] ${controlCls}`}
                 />
                 <button
                   type="submit"
@@ -1379,7 +1381,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   value={newOptionText}
                   onChange={(e) => setNewOptionText(e.target.value)}
                   placeholder="Add agenda topic (5m)..."
-                  className={`flex-1 px-2 py-1 rounded-lg border text-[11px] outline-none ${subSurfaceCls}`}
+                  className={`flex-1 px-2 py-1 rounded-lg text-[11px] ${controlCls}`}
                 />
                 <button
                   type="submit"
@@ -1485,14 +1487,14 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   value={newOptionText}
                   onChange={(e) => setNewOptionText(e.target.value)}
                   placeholder="Action item..."
-                  className={`flex-1 min-w-0 px-2 py-1 rounded-lg border text-[10px] outline-none ${subSurfaceCls}`}
+                  className={`flex-1 min-w-0 px-2 py-1 rounded-lg text-[10px] ${controlCls}`}
                 />
                 <input
                   type="text"
                   value={newOwnerText}
                   onChange={(e) => setNewOwnerText(e.target.value)}
                   placeholder="@owner"
-                  className={`w-20 px-2 py-1 rounded-lg border text-[10px] outline-none ${subSurfaceCls}`}
+                  className={`w-20 px-2 py-1 rounded-lg text-[10px] ${controlCls}`}
                 />
                 <button
                   type="submit"
@@ -1524,7 +1526,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   type="text"
                   value={data.prompt ?? 'How confident are we?'}
                   onChange={(e) => onUpdateData(id, { prompt: e.target.value })}
-                  className="bg-transparent font-semibold text-xs outline-none flex-1 min-w-0"
+                  className="bg-transparent font-semibold text-xs rounded px-1 ui-focus-ring flex-1 min-w-0"
                 />
                 <span className="px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-violet-500/15 text-violet-500 shrink-0">
                   {avg} ★ ({total})
@@ -1563,7 +1565,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                 <button
                   type="button"
                   onClick={() => onUpdateData(id, { votes: [0, 0, 0, 0, 0] })}
-                  className={`px-2.5 py-1 rounded-lg border text-[10px] font-semibold ${subSurfaceCls}`}
+                  className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold ${btnOutlineCls}`}
                 >
                   Reset
                 </button>
@@ -1597,7 +1599,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   type="text"
                   value={data.title ?? 'Formula'}
                   onChange={(e) => onUpdateData(id, { title: e.target.value })}
-                  className="bg-transparent font-semibold text-xs outline-none flex-1 min-w-0"
+                  className="bg-transparent font-semibold text-xs rounded px-1 ui-focus-ring flex-1 min-w-0"
                 />
                 <button
                   type="button"
@@ -1620,7 +1622,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                 value={expr}
                 onChange={(e) => onUpdateData(id, { expression: e.target.value })}
                 placeholder="Type e.g. \sqrt{x^2 + y^2} or \sum_{i=1}^{n} x_i"
-                className={`w-full px-2 py-1 rounded-lg border text-[10px] font-mono outline-none ${subSurfaceCls}`}
+                className={`w-full px-2 py-1 rounded-lg text-[10px] font-mono ${controlCls}`}
               />
 
               <div className="flex items-center gap-1 flex-wrap">
@@ -1631,7 +1633,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                     onClick={() =>
                       onUpdateData(id, { title: p.label, expression: p.expr })
                     }
-                    className={`px-1.5 py-0.5 rounded-md border text-[9px] font-medium hover:border-cyan-500 ${subSurfaceCls}`}
+                    className={`px-1.5 py-0.5 rounded-md text-[9px] font-medium hover:border-cyan-500 ${btnOutlineCls}`}
                   >
                     {p.label}
                   </button>
