@@ -1,10 +1,11 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   ArrowDownToLine,
   ArrowUpToLine,
   BookmarkPlus,
   Copy,
   Group,
+  Link2,
   Lock,
   Paintbrush,
   Pipette,
@@ -36,6 +37,8 @@ interface CanvasContextMenuProps {
   onSelectSameColor?: () => void;
   onSelectSameType?: () => void;
   onSaveComponent?: () => void;
+  canConnectFromSelected?: boolean;
+  onStartConnect?: () => void;
 }
 
 export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
@@ -61,9 +64,15 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
   onSelectSameColor,
   onSelectSameType,
   onSaveComponent,
+  canConnectFromSelected,
+  onStartConnect,
 }) => {
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
   useEffect(() => {
     if (!open) return;
+    const firstBtn = menuRef.current?.querySelector<HTMLButtonElement>('button');
+    firstBtn?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -95,6 +104,9 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
       }}
     >
       <div
+        ref={menuRef}
+        role="menu"
+        aria-label="Canvas context menu"
         onPointerDown={(e) => e.stopPropagation()}
         style={{ left, top }}
         className={`fixed w-52 p-1.5 rounded-2xl border backdrop-blur-md shadow-2xl ${
@@ -105,6 +117,24 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
       >
         {selectedCount > 0 ? (
           <>
+            {canConnectFromSelected && onStartConnect && (
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    onStartConnect();
+                    onClose();
+                  }}
+                  className={itemCls}
+                >
+                  <span className="flex items-center gap-2">
+                    <Link2 className="w-3.5 h-3.5 text-indigo-500" /> Connect to element…
+                  </span>
+                </button>
+                <div className="my-1 border-t border-zinc-500/15" />
+              </>
+            )}
             <button
               type="button"
               onClick={() => {

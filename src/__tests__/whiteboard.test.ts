@@ -37,11 +37,11 @@ import {
 } from '../../vite-multiplayer-plugin';
 
 describe('Atelier Collaborative Whiteboard Core Specs', () => {
-  it('defines exactly 20 functional feature toggles across 4 categories', () => {
-    expect(FEATURE_TOGGLES).toHaveLength(20);
+  it('defines 21 functional feature toggles across 4 categories', () => {
+    expect(FEATURE_TOGGLES).toHaveLength(21);
     const uniqueKeys = new Set(FEATURE_TOGGLES.map((f) => f.key));
-    expect(uniqueKeys.size).toBe(20);
-    expect(Object.keys(DEFAULT_FEATURE_SETTINGS)).toHaveLength(20);
+    expect(uniqueKeys.size).toBe(21);
+    expect(Object.keys(DEFAULT_FEATURE_SETTINGS)).toHaveLength(21);
 
     const categories = new Set(FEATURE_TOGGLES.map((f) => f.category));
     expect(categories).toEqual(
