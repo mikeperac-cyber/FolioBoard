@@ -157,7 +157,10 @@ interface CanvasStageProps {
     syncUpserts?: CanvasElement[],
     previousSnapshot?: CanvasElement[]
   ) => void;
-  onLiveMutateElements: (nextElements: CanvasElement[], syncUpsert?: CanvasElement) => void;
+  onLiveMutateElements: (
+    nextElements: CanvasElement[],
+    syncUpsert?: CanvasElement | CanvasElement[]
+  ) => void;
   onDeleteIds: (ids: string[]) => void;
   onSampleStyle: (el: CanvasElement) => void;
   onOpenContextMenu: (screenX: number, screenY: number, elementId?: string) => void;

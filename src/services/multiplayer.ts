@@ -43,6 +43,8 @@ export interface MultiplayerCallbacks {
   onHuddleState?: (peerId: string, inHuddle: boolean, muted: boolean) => void;
 }
 
+const LIVE_UPSERT_INTERVAL_MS = 50;
+
 export class MultiplayerSessionClient {
   private roomId: string;
   private profile: UserProfile;
@@ -52,6 +54,9 @@ export class MultiplayerSessionClient {
   private reconnectTimer: number | null = null;
   private reconnectAttempts = 0;
   private lastCursorSentAt = 0;
+  private lastLiveUpsertSentAt = -Infinity;
+  private pendingLiveUpserts = new Map<string, CanvasElement>();
+  private liveUpsertTimer: ReturnType<typeof setTimeout> | null = null;
   private destroyed = false;
 
   constructor(roomId: string, profile: UserProfile, callbacks: MultiplayerCallbacks) {
@@ -249,7 +254,71 @@ export class MultiplayerSessionClient {
     });
   }
 
+  private flushPendingLiveUpserts(now = Date.now()) {
+    if (this.destroyed || this.pendingLiveUpserts.size === 0) return;
+    const pending = Array.from(this.pendingLiveUpserts.values());
+    this.pendingLiveUpserts.clear();
+    this.lastLiveUpsertSentAt = now;
+    if (pending.length === 1) {
+      this.sendRaw({
+        type: 'element-upsert',
+        peerId: this.profile.peerId,
+        element: pending[0],
+      });
+    } else {
+      this.sendRaw({
+        type: 'elements-batch',
+        peerId: this.profile.peerId,
+        elements: pending,
+        replaceAll: false,
+      });
+    }
+  }
+
+  private clearPendingLiveUpserts(ids?: Iterable<string>) {
+    if (!ids) {
+      this.pendingLiveUpserts.clear();
+    } else {
+      for (const id of ids) {
+        this.pendingLiveUpserts.delete(id);
+      }
+    }
+    if (this.pendingLiveUpserts.size === 0 && this.liveUpsertTimer !== null) {
+      clearTimeout(this.liveUpsertTimer);
+      this.liveUpsertTimer = null;
+    }
+  }
+
+  sendElementUpsertLive(input: CanvasElement | CanvasElement[]) {
+    if (this.destroyed) return;
+    const list = Array.isArray(input) ? input : [input];
+    if (list.length === 0) return;
+
+    for (const element of list) {
+      this.pendingLiveUpserts.set(element.id, element);
+    }
+
+    const now = Date.now();
+    const elapsed = now - this.lastLiveUpsertSentAt;
+    if (elapsed >= LIVE_UPSERT_INTERVAL_MS) {
+      if (this.liveUpsertTimer !== null) {
+        clearTimeout(this.liveUpsertTimer);
+        this.liveUpsertTimer = null;
+      }
+      this.flushPendingLiveUpserts(now);
+      return;
+    }
+
+    if (this.liveUpsertTimer === null) {
+      this.liveUpsertTimer = setTimeout(() => {
+        this.liveUpsertTimer = null;
+        this.flushPendingLiveUpserts();
+      }, LIVE_UPSERT_INTERVAL_MS - elapsed);
+    }
+  }
+
   sendElementUpsert(element: CanvasElement) {
+    this.clearPendingLiveUpserts([element.id]);
     this.sendRaw({
       type: 'element-upsert',
       peerId: this.profile.peerId,
@@ -258,6 +327,11 @@ export class MultiplayerSessionClient {
   }
 
   sendElementsBatch(elements: CanvasElement[], replaceAll = false) {
+    if (replaceAll) {
+      this.clearPendingLiveUpserts();
+    } else {
+      this.clearPendingLiveUpserts(elements.map((el) => el.id));
+    }
     this.sendRaw({
       type: 'elements-batch',
       peerId: this.profile.peerId,
@@ -267,6 +341,7 @@ export class MultiplayerSessionClient {
   }
 
   sendElementDelete(ids: string[]) {
+    this.clearPendingLiveUpserts(ids);
     this.sendRaw({
       type: 'element-delete',
       peerId: this.profile.peerId,
@@ -294,7 +369,11 @@ export class MultiplayerSessionClient {
 
   disconnect() {
     this.destroyed = true;
-    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.clearPendingLiveUpserts();
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
     if (this.channel) {
       this.channel.postMessage({ type: 'peer-leave', peerId: this.profile.peerId });
       this.channel.close();

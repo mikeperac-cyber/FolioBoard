@@ -859,6 +859,7 @@ export function App() {
   }, [followingPeerId, peersMap]);
 
   const lastCommitRef = useRef<{ label: string; at: number }>({ label: '', at: 0 });
+  const inspectorPreDragSnapshotRef = useRef<CanvasElement[] | null>(null);
 
   const syncBranchAndTimeline = useCallback(
     (next: CanvasElement[], actionLabel: string, coalesce = false) => {
@@ -906,9 +907,12 @@ export function App() {
       lastCommitRef.current = { label: actionLabel, at: now };
 
       if (!shouldCoalesce) {
-        setHistory((h) => [...h.slice(-49), previousSnapshot ?? elementsRef.current]);
+        const historyEntry = previousSnapshot ?? elementsRef.current;
+        setHistory((h) => [...h.slice(-49), historyEntry]);
       }
+      inspectorPreDragSnapshotRef.current = null;
       setRedoStack([]);
+      elementsRef.current = next;
       setElements(next);
       syncBranchAndTimeline(next, actionLabel, shouldCoalesce);
 
@@ -924,10 +928,11 @@ export function App() {
   );
 
   const liveMutateElements = useCallback(
-    (next: CanvasElement[], syncUpsert?: CanvasElement) => {
+    (next: CanvasElement[], syncUpsert?: CanvasElement | CanvasElement[]) => {
+      elementsRef.current = next;
       setElements(next);
       if (syncUpsert) {
-        mpRef.current?.sendElementUpsert(syncUpsert);
+        mpRef.current?.sendElementUpsertLive(syncUpsert);
       }
     },
     []
@@ -951,9 +956,12 @@ export function App() {
         }
       }
       const allDeleted = Array.from(idSet);
-      const next = elementsRef.current.filter((el) => !idSet.has(el.id));
-      setHistory((h) => [...h.slice(-49), elementsRef.current]);
+      const previousElements = elementsRef.current;
+      const next = previousElements.filter((el) => !idSet.has(el.id));
+      inspectorPreDragSnapshotRef.current = null;
+      setHistory((h) => [...h.slice(-49), previousElements]);
       setRedoStack([]);
+      elementsRef.current = next;
       setElements(next);
       syncBranchAndTimeline(next, 'Deleted items');
       setSelectedIds((prev) => prev.filter((id) => !idSet.has(id)));
@@ -962,13 +970,12 @@ export function App() {
     [syncBranchAndTimeline, showToast]
   );
 
-  // v4 Pro Layout, Grouping, Locking, Style Painter & Viewport Fit Actions
-  const handlePatchElements = useCallback(
-    (ids: string[], patchInput: ElementPatchInput, actionLabel = 'Inspector edit') => {
+  const applyElementPatch = useCallback(
+    (elements: CanvasElement[], ids: string[], patchInput: ElementPatchInput) => {
       const idSet = new Set(ids);
       const changed: CanvasElement[] = [];
       const now = Date.now();
-      const next = elementsRef.current.map((el) => {
+      const next = elements.map((el) => {
         if (!idSet.has(el.id)) return el;
         const patch = typeof patchInput === 'function' ? patchInput(el) : patchInput;
         if (el.locked && patch.locked !== false) return el;
@@ -1002,9 +1009,32 @@ export function App() {
         changed.push(updated);
         return updated;
       });
-      if (changed.length > 0) commitElements(next, changed, false, actionLabel);
+      return { next, changed };
     },
-    [commitElements]
+    []
+  );
+
+  // v4 Pro Layout, Grouping, Locking, Style Painter & Viewport Fit Actions
+  const handlePreviewPatchElements = useCallback(
+    (ids: string[], patchInput: ElementPatchInput) => {
+      const { next, changed } = applyElementPatch(elementsRef.current, ids, patchInput);
+      if (changed.length === 0) return;
+      if (!inspectorPreDragSnapshotRef.current) {
+        inspectorPreDragSnapshotRef.current = elementsRef.current;
+      }
+      liveMutateElements(next, changed);
+    },
+    [applyElementPatch, liveMutateElements]
+  );
+
+  const handlePatchElements = useCallback(
+    (ids: string[], patchInput: ElementPatchInput, actionLabel = 'Inspector edit') => {
+      const previousSnapshot = inspectorPreDragSnapshotRef.current ?? undefined;
+      inspectorPreDragSnapshotRef.current = null;
+      const { next, changed } = applyElementPatch(elementsRef.current, ids, patchInput);
+      if (changed.length > 0) commitElements(next, changed, false, actionLabel, previousSnapshot);
+    },
+    [applyElementPatch, commitElements]
   );
 
   const handleCopyStyle = useCallback(
@@ -1073,10 +1103,12 @@ export function App() {
     const previous = h[h.length - 1];
     const nextHistory = h.slice(0, -1);
     const nextRedo = [...redoStackRef.current, elementsRef.current];
+    inspectorPreDragSnapshotRef.current = null;
     historyRef.current = nextHistory;
     redoStackRef.current = nextRedo;
     setHistory(nextHistory);
     setRedoStack(nextRedo);
+    elementsRef.current = previous;
     setElements(previous);
     const validIds = new Set(previous.map((e) => e.id));
     setSelectedIds((prev) => prev.filter((id) => validIds.has(id)));
@@ -1090,10 +1122,12 @@ export function App() {
     const restored = r[r.length - 1];
     const nextRedo = r.slice(0, -1);
     const nextHistory = [...historyRef.current, elementsRef.current];
+    inspectorPreDragSnapshotRef.current = null;
     redoStackRef.current = nextRedo;
     historyRef.current = nextHistory;
     setRedoStack(nextRedo);
     setHistory(nextHistory);
+    elementsRef.current = restored;
     setElements(restored);
     const validIds = new Set(restored.map((e) => e.id));
     setSelectedIds((prev) => prev.filter((id) => validIds.has(id)));
@@ -2996,6 +3030,7 @@ export function App() {
             darkMode={effectiveDark}
             copiedStyle={copiedStyle}
             onPatchElements={handlePatchElements}
+            onPreviewPatchElements={handlePreviewPatchElements}
             onAlign={(mode) => {
               const res = alignElements(elementsRef.current, selectedIds, mode);
               if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, `Align ${mode}`);
