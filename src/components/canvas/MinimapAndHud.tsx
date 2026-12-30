@@ -104,6 +104,7 @@ export const MinimapAndHud: React.FC<MinimapAndHudProps> = React.memo(({
     <>
       {showFps && (
         <div
+          data-chrome-occluder="overlay"
           className={`fixed left-6 bottom-5 z-30 px-3 py-1.5 rounded-xl border text-[11px] font-mono flex items-center gap-3 pointer-events-none ${
             glassmorphism ? 'backdrop-blur-md' : ''
           } ${
@@ -124,6 +125,7 @@ export const MinimapAndHud: React.FC<MinimapAndHudProps> = React.memo(({
 
       {showMinimap && (
         <div
+          data-chrome-occluder="overlay"
           className={`fixed right-4 bottom-5 z-30 hidden lg:block rounded-2xl border overflow-hidden transition ${
             glassmorphism ? 'backdrop-blur-md' : ''
           } ${

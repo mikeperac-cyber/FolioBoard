@@ -91,6 +91,15 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
           />
 
           <motion.aside
+            aria-label="Multi-Board Workspace"
+            data-chrome-occluder="left"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                onClose();
+              }
+            }}
             initial={{ x: -420, opacity: 0.6 }}
             animate={{ x: 0, opacity: 1 }}
             exit={{ x: -420, opacity: 0.6 }}
@@ -252,7 +261,7 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
             </div>
 
             {/* Boards Grid */}
-            <div className="flex-1 overflow-y-auto px-5 py-3 space-y-2.5">
+            <div className="flex-1 overflow-y-auto drawer-scroll-region px-5 py-3 space-y-2.5">
               <div className="text-[11px] font-semibold uppercase tracking-wider opacity-50">
                 Boards ({filteredBoards.length})
               </div>

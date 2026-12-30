@@ -81,6 +81,7 @@ import {
   computeRedlineMeasurements,
   convertPenToRecognizedShape,
 } from '../../services/premiumStudioEngine';
+import { useFocusIntoSafeViewport } from '../../hooks/useFocusIntoSafeViewport';
 
 type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 
@@ -302,6 +303,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
     | { kind: 'marquee'; startX: number; startY: number }
     | { kind: 'erase'; erasedIds: Set<string> }
   >(null);
+
+  const { isFocusPanning } = useFocusIntoSafeViewport({
+    stageRef: worldStageRef,
+    viewportRef,
+    onViewportChange,
+    reducedMotion: settings.reducedMotion,
+    shouldSkipPan: () => gestureRef.current !== null,
+  });
 
   useEffect(() => {
     return () => {
@@ -1700,6 +1709,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
         className="absolute top-0 left-0 origin-top-left"
         style={{
           transform: `translate3d(${viewport.x}px, ${viewport.y}px, 0) scale(${viewport.zoom})`,
+          transition:
+            isFocusPanning && !settings.reducedMotion
+              ? 'transform 120ms cubic-bezier(0.22, 1, 0.36, 1)'
+              : undefined,
           willChange: settings.hardwareAcceleration ? 'transform' : 'auto',
         }}
       >
