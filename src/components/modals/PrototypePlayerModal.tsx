@@ -127,7 +127,7 @@ export const PrototypePlayerModal: React.FC<PrototypePlayerModalProps> = ({
                 <select
                   value={currentId || ''}
                   onChange={(e) => setHistory([e.target.value])}
-                  className="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-zinc-900 border border-zinc-800 outline-none"
+                  className="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-zinc-900 border border-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)]"
                 >
                   {graph.screens.map((s) => (
                     <option key={s.id} value={s.id}>

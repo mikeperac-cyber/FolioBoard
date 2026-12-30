@@ -80,7 +80,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   Studio Feature Toggles
                 </h2>
                 <p className="text-xs text-zinc-500">
-                  {enabledCount} of 20 capabilities active
+                  {enabledCount} of {FEATURE_TOGGLES.length} capabilities active
                 </p>
               </div>
             </div>
@@ -106,8 +106,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Filter 20 performance, style & control flags..."
-                  className="bg-transparent text-xs outline-none w-full"
+                  placeholder={`Filter ${FEATURE_TOGGLES.length} performance, style & control flags...`}
+                  className="bg-transparent text-xs focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] w-full"
                 />
               </div>
 

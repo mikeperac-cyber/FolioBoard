@@ -5,6 +5,7 @@ import {
   BookmarkPlus,
   Copy,
   Group,
+  Link2,
   Lock,
   Paintbrush,
   Pipette,
@@ -41,6 +42,8 @@ interface CanvasContextMenuProps {
   onSelectSameColor?: () => void;
   onSelectSameType?: () => void;
   onSaveComponent?: () => void;
+  canConnectFromSelected?: boolean;
+  onStartConnect?: () => void;
 }
 
 export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
@@ -66,6 +69,8 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
   onSelectSameColor,
   onSelectSameType,
   onSaveComponent,
+  canConnectFromSelected,
+  onStartConnect,
 }) => {
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
@@ -93,6 +98,22 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
     >
       {selectedCount > 0 ? (
         <>
+          {canConnectFromSelected && onStartConnect && (
+            <>
+              <AccessibleMenuItem
+                onClick={() => {
+                  onStartConnect();
+                  onClose();
+                }}
+                className={itemCls}
+              >
+                <span className="flex items-center gap-2">
+                  <Link2 className="w-3.5 h-3.5 text-indigo-500" /> Connect to element…
+                </span>
+              </AccessibleMenuItem>
+              <AccessibleMenuSeparator />
+            </>
+          )}
           <AccessibleMenuItem
             onClick={() => {
               onDuplicate();

@@ -19,11 +19,16 @@ export const SwimlaneCard: React.FC<SwimlaneCardProps> = ({
   onReflowCards,
   onExportCsv,
 }) => {
-  const cols = element.columns.length > 0 ? element.columns : ['Todo', 'Doing', 'Done'];
+  const rawColumns = Array.isArray(element.columns)
+    ? element.columns.filter((c): c is string => typeof c === 'string')
+    : [];
+  const cols = rawColumns.length > 0 ? rawColumns : ['Todo', 'Doing', 'Done'];
+  const rawRows = Array.isArray(element.rows)
+    ? element.rows.filter((r): r is string[] => Array.isArray(r))
+    : [];
   const rows =
-    element.rows && element.rows.length > 0
-      ? element.rows
-      : [cols.map(() => ''), cols.map(() => '')];
+    rawRows.length > 0 ? rawRows : [cols.map(() => ''), cols.map(() => '')];
+  const safeTitle = typeof element.title === 'string' ? element.title : '';
 
   const updateCell = (rIdx: number, cIdx: number, val: string) => {
     const nextRows = rows.map((r, ri) =>
@@ -54,10 +59,10 @@ export const SwimlaneCard: React.FC<SwimlaneCardProps> = ({
           )}
           <input
             type="text"
-            value={element.title}
+            value={safeTitle}
             onPointerDown={(e) => e.stopPropagation()}
             onChange={(e) => onChange({ title: e.target.value })}
-            className="bg-transparent text-xs font-bold outline-none truncate w-full"
+            className="bg-transparent text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] truncate w-full"
           />
         </div>
 
@@ -129,7 +134,7 @@ export const SwimlaneCard: React.FC<SwimlaneCardProps> = ({
                     next[colIdx] = e.target.value;
                     onChange({ columns: next });
                   }}
-                  className="bg-transparent text-[11px] font-bold uppercase tracking-wide outline-none w-full"
+                  className="bg-transparent text-[11px] font-bold uppercase tracking-wide focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] w-full"
                 />
                 <button
                   onClick={() => onAddKanbanCard(colIdx)}
@@ -166,7 +171,7 @@ export const SwimlaneCard: React.FC<SwimlaneCardProps> = ({
                         next[cIdx] = e.target.value;
                         onChange({ columns: next });
                       }}
-                      className="bg-transparent outline-none w-full"
+                      className="bg-transparent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] w-full"
                     />
                   </th>
                 ))}
@@ -187,7 +192,7 @@ export const SwimlaneCard: React.FC<SwimlaneCardProps> = ({
                         value={row[cIdx] ?? ''}
                         onChange={(e) => updateCell(rIdx, cIdx, e.target.value)}
                         placeholder="—"
-                        className="bg-transparent outline-none w-full"
+                        className="bg-transparent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] w-full"
                       />
                     </td>
                   ))}

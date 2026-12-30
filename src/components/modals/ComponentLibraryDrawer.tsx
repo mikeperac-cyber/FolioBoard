@@ -97,13 +97,13 @@ export const ComponentLibraryDrawer: React.FC<ComponentLibraryDrawerProps> = ({
                   value={nameDraft}
                   onChange={(e) => setNameDraft(e.target.value)}
                   placeholder="Component name (e.g. Pricing Card)..."
-                  className={`flex-1 px-2.5 py-1.5 rounded-xl border text-xs outline-none ${inputCls}`}
+                  className={`flex-1 px-2.5 py-1.5 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${inputCls}`}
                 />
                 <select
                   value={categoryDraft}
                   onChange={(e) => setCategoryDraft(e.target.value)}
                   aria-label="Component category"
-                  className={`px-2 py-1.5 rounded-xl border text-xs outline-none ${inputCls}`}
+                  className={`px-2 py-1.5 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${inputCls}`}
                 >
                   <option value="UI Kit">UI Kit</option>
                   <option value="Lesson">Lesson</option>
@@ -130,7 +130,7 @@ export const ComponentLibraryDrawer: React.FC<ComponentLibraryDrawerProps> = ({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Filter saved components..."
-                  className={`w-full pl-8 pr-2.5 py-1.5 rounded-xl border text-xs outline-none ${inputCls}`}
+                  className={`w-full pl-8 pr-2.5 py-1.5 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${inputCls}`}
                 />
               </div>
             </div>

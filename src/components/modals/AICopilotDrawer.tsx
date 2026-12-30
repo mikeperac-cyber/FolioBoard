@@ -332,7 +332,7 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                     onChangeActiveProvider(nextId);
                   }}
                   aria-label="Active AI Provider"
-                  className={`w-full px-2 py-1.5 rounded-xl border text-[11px] font-semibold outline-none truncate cursor-pointer ${
+                  className={`w-full px-2 py-1.5 rounded-xl border text-[11px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] truncate cursor-pointer ${
                     darkMode
                       ? 'bg-zinc-900 border-zinc-700 text-zinc-100'
                       : 'bg-white border-zinc-200 text-zinc-900'
@@ -379,7 +379,7 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                     }
                     placeholder={activeDef.defaultModel}
                     aria-label="Custom AI Model ID"
-                    className={`w-full px-2 py-1.5 rounded-xl border text-[11px] font-mono outline-none ${
+                    className={`w-full px-2 py-1.5 rounded-xl border text-[11px] font-mono focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                       darkMode
                         ? 'bg-zinc-900 border-indigo-500/60 text-zinc-100'
                         : 'bg-white border-indigo-400 text-zinc-900'
@@ -396,7 +396,7 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                       onUpdateProviderConfig(activeDef.id, { model: e.target.value });
                     }}
                     aria-label="Active AI Model"
-                    className={`w-full px-2 py-1.5 rounded-xl border text-[11px] font-mono font-medium outline-none truncate cursor-pointer ${
+                    className={`w-full px-2 py-1.5 rounded-xl border text-[11px] font-mono font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] truncate cursor-pointer ${
                       darkMode
                         ? 'bg-zinc-900 border-zinc-700 text-zinc-100'
                         : 'bg-white border-zinc-200 text-zinc-900'
@@ -713,7 +713,7 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 placeholder="Describe a visual, A -> B -> C flow, SVG chart, or ask AI…"
-                className="bg-transparent text-xs outline-none flex-1"
+                className="bg-transparent text-xs focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] flex-1"
               />
               <button
                 type="submit"

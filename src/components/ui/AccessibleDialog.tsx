@@ -151,7 +151,7 @@ export const AccessibleDialog: React.FC<AccessibleDialogProps> = ({
       animate={animate ?? defaults.animate}
       exit={exit ?? defaults.exit}
       transition={transition ?? defaults.transition}
-      className={`outline-none ${className}`}
+      className={`outline-none focus-visible:outline-2 focus-visible:outline-[var(--studio-focus-ring)] ${className}`}
     >
       <DialogContext.Provider value={{ titleId }}>
         {renderedChildren}
