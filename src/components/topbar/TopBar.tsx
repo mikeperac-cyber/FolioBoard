@@ -178,7 +178,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
           type="button"
           onClick={onOpenWorkspace}
           title="Multi-Board Workspace, Folders & Named Snapshots"
-          className={`px-1.5 py-1 rounded-xl text-xs font-semibold flex items-center gap-1 transition ${btnCls}`}
+          className={`target-min px-1.5 py-1 rounded-xl text-xs font-semibold flex items-center gap-1 transition ${btnCls}`}
         >
           <LayoutGrid className="w-3.5 h-3.5 text-indigo-500" />
           <span className="hidden 2xl:inline">Workspace</span>
@@ -205,7 +205,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
           type="button"
           onClick={onToggleAICopilot}
           title="Open AI Design & Ideation Copilot (Ctrl/Cmd + K)"
-          className={`px-2 py-1 rounded-xl text-xs font-semibold flex items-center gap-1 transition ${
+          className={`target-min px-2 py-1 rounded-xl text-xs font-semibold flex items-center gap-1 transition ${
             isAICopilotOpen
               ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-xs'
               : darkMode
@@ -229,7 +229,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
           type="button"
           onClick={onOpenTemplates}
           title="55 Starter Templates"
-          className={`px-1.5 py-1 rounded-xl text-xs font-medium flex items-center gap-1 transition ${btnCls}`}
+          className={`target-min px-1.5 py-1 rounded-xl text-xs font-medium flex items-center gap-1 transition ${btnCls}`}
         >
           <LayoutTemplate className="w-3.5 h-3.5 text-indigo-500" />
           <span className="hidden 2xl:inline">Templates</span>
@@ -243,7 +243,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
           type="button"
           onClick={onOpenAIModal}
           title={`Quick Browser Sign-In (No Key) or ${AI_PROVIDERS.length}-Provider API Key Vault`}
-          className={`px-1.5 py-1 rounded-xl text-xs font-medium flex items-center gap-1 transition ${btnCls}`}
+          className={`target-min px-1.5 py-1 rounded-xl text-xs font-medium flex items-center gap-1 transition ${btnCls}`}
         >
           {authSession ? (
             <>
@@ -267,7 +267,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
           type="button"
           onClick={onTogglePresentation}
           title="Present Section Frames as Slides"
-          className={`px-1.5 py-1 rounded-xl text-xs font-medium flex items-center gap-1 transition ${
+          className={`target-min px-1.5 py-1 rounded-xl text-xs font-medium flex items-center gap-1 transition ${
             isPresenting
               ? 'bg-emerald-600 text-white shadow-xs'
               : btnCls
@@ -384,7 +384,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
             type="button"
             onClick={onResetView}
             title="Reset Zoom to 100%"
-            className={`px-2 py-1 rounded-lg text-[11px] font-mono font-medium transition ${btnCls}`}
+            className={`target-min px-2 py-1 rounded-lg text-[11px] font-mono font-medium transition ${btnCls}`}
           >
             {Math.round(zoom * 100)}%
           </button>
@@ -466,7 +466,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
             </>
           ) : (
             <>
-              <div className="flex items-center -space-x-1.5 pr-0.5">
+              <div className="flex items-center gap-1 pr-0.5">
                 {peers.slice(0, 4).map((peer) => {
                   const isFollowing = followingPeerId === peer.peerId;
                   return (
@@ -479,7 +479,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                           ? `Following ${peer.name} — click to stop following`
                           : `Click to follow ${peer.name}'s viewport`
                       }
-                      className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold text-white transition-transform hover:scale-115 shadow-xs ${
+                      className={`target-hit-area w-6 h-6 rounded-full text-[10px] font-bold text-white transition-transform hover:scale-115 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                         isFollowing
                           ? 'ring-2 ring-offset-1 ring-emerald-400 scale-115 z-10'
                           : 'ring-2 ring-white dark:ring-zinc-900'
@@ -495,7 +495,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => setEditingProfile((v) => !v)}
-                className={`px-2 py-1 rounded-xl text-xs font-medium flex items-center gap-1.5 transition ${btnCls}`}
+                className={`target-min px-2 py-1 rounded-xl text-xs font-medium flex items-center gap-1.5 transition ${btnCls}`}
                 title="Customize your named cursor"
               >
                 <span
@@ -542,19 +542,26 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                             : 'bg-zinc-50 border-zinc-200 text-zinc-900'
                         }`}
                       />
-                      <div className="flex items-center gap-1.5 flex-wrap">
+                      <div className="flex items-center gap-1 flex-wrap">
                         {DESIGN_PALETTE.slice(1).map((sw) => (
                           <button
                             key={sw.hex}
                             type="button"
+                            title={`${sw.name} (${sw.hex})`}
+                            aria-label={`Set cursor color to ${sw.name}`}
                             onClick={() => onUpdateProfile({ color: sw.hex })}
-                            className={`w-5 h-5 rounded-full transition-transform ${
-                              profile.color === sw.hex
-                                ? 'scale-125 ring-2 ring-offset-1 ring-indigo-500'
-                                : 'hover:scale-110'
-                            }`}
-                            style={{ backgroundColor: sw.hex }}
-                          />
+                            className="group/swatch target-hit-area w-6 h-6 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                          >
+                            <span
+                              aria-hidden="true"
+                              className={`w-5 h-5 rounded-full transition-transform pointer-events-none ${
+                                profile.color === sw.hex
+                                  ? 'scale-115 ring-2 ring-offset-1 ring-indigo-500'
+                                  : 'group-hover/swatch:scale-110'
+                              }`}
+                              style={{ backgroundColor: sw.hex }}
+                            />
+                          </button>
                         ))}
                       </div>
                     </motion.div>
@@ -566,7 +573,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                 <button
                   type="button"
                   onClick={onOpenShareModal}
-                  className="px-2.5 py-1 rounded-l-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1 transition shadow-xs"
+                  className="target-min px-2.5 py-1 rounded-l-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1 transition shadow-xs"
                 >
                   <span
                     className={`w-2 h-2 rounded-full ${
@@ -587,7 +594,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                   type="button"
                   onClick={copyInviteQuick}
                   title="Copy session invite URL"
-                  className="px-2 py-1 rounded-r-xl bg-indigo-700 hover:bg-indigo-600 text-white text-xs border-l border-white/15 transition"
+                  className="target-hit-area px-2 py-1 rounded-r-xl bg-indigo-700 hover:bg-indigo-600 text-white text-xs border-l border-white/15 transition"
                 >
                   {quickCopied ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
                 </button>
@@ -597,7 +604,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                 type="button"
                 onClick={onToggleSoloMode}
                 title="Switch back to distraction-free Personal Solo Mode"
-                className={`px-2 py-1 rounded-xl text-[11px] font-semibold transition ${btnCls}`}
+                className={`target-min px-2 py-1 rounded-xl text-[11px] font-semibold transition ${btnCls}`}
               >
                 Solo
               </button>
@@ -609,7 +616,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
             type="button"
             onClick={onOpenSettings}
             title="Studio Settings (20 Feature Toggles)"
-            className={`px-2 py-1 rounded-xl text-xs font-medium flex items-center gap-1 transition ${btnCls}`}
+            className={`target-min px-2 py-1 rounded-xl text-xs font-medium flex items-center gap-1 transition ${btnCls}`}
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
             <span className="text-[10px] font-mono opacity-75">{activeSettingsCount}</span>

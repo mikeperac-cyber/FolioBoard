@@ -103,7 +103,8 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
         <button
           type="button"
           onClick={onClose}
-          className="p-1 rounded-lg hover:bg-zinc-500/15 transition"
+          aria-label="Close outline panel"
+          className="target-hit-area p-1 rounded-lg hover:bg-zinc-500/15 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
         >
           <X className="w-3.5 h-3.5" />
         </button>
@@ -113,7 +114,7 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
         <button
           type="button"
           onClick={() => setTab('layers')}
-          className={`flex-1 py-1 rounded-lg text-[11px] font-semibold transition ${
+          className={`target-min flex-1 py-1 rounded-lg text-[11px] font-semibold transition ${
             tab === 'layers'
               ? 'bg-indigo-600 text-white'
               : 'opacity-70 hover:opacity-100'
@@ -124,7 +125,7 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
         <button
           type="button"
           onClick={() => setTab('bookmarks')}
-          className={`flex-1 py-1 rounded-lg text-[11px] font-semibold transition ${
+          className={`target-min flex-1 py-1 rounded-lg text-[11px] font-semibold transition ${
             tab === 'bookmarks'
               ? 'bg-indigo-600 text-white'
               : 'opacity-70 hover:opacity-100'
@@ -181,7 +182,7 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
                       onToggleLock(el.id);
                     }}
                     title={el.locked ? 'Unlock' : 'Lock'}
-                    className="p-1 rounded hover:bg-black/15 shrink-0"
+                    className="target-hit-area p-1 rounded hover:bg-black/15 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                   >
                     {el.locked ? (
                       <Lock className="w-3 h-3 text-amber-400" />
@@ -217,7 +218,7 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
             <button
               type="submit"
               title="Save current camera view"
-              className="p-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white"
+              className="target-hit-area p-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white"
             >
               <BookmarkPlus className="w-3.5 h-3.5" />
             </button>
@@ -248,7 +249,8 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
                     e.stopPropagation();
                     onDeleteBookmark(bm.id);
                   }}
-                  className="p-1 rounded hover:bg-rose-500/15 text-rose-500"
+                  aria-label={`Delete bookmark ${bm.name}`}
+                  className="target-hit-area p-1 rounded hover:bg-rose-500/15 text-rose-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                 >
                   <Trash2 className="w-3 h-3" />
                 </button>

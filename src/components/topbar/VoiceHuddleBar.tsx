@@ -98,7 +98,7 @@ export const VoiceHuddleBar: React.FC<VoiceHuddleBarProps> = ({
           <button
             type="button"
             onClick={onToggleMute}
-            className="p-1 rounded-lg hover:bg-emerald-500/20"
+            className="target-hit-area p-1 rounded-lg hover:bg-emerald-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             title={muted ? 'Unmute Mic' : 'Mute Mic'}
           >
             {muted ? <MicOff className="w-3.5 h-3.5 text-rose-500" /> : <Mic className="w-3.5 h-3.5" />}
@@ -107,7 +107,7 @@ export const VoiceHuddleBar: React.FC<VoiceHuddleBarProps> = ({
           <button
             type="button"
             onClick={onLeaveHuddle}
-            className="p-1 rounded-lg text-rose-500 hover:bg-rose-500/20"
+            className="target-hit-area p-1 rounded-lg text-rose-500 hover:bg-rose-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
             title="Leave Audio Huddle"
           >
             <PhoneOff className="w-3.5 h-3.5" />
@@ -132,7 +132,8 @@ export const VoiceHuddleBar: React.FC<VoiceHuddleBarProps> = ({
             <button
               type="button"
               onClick={() => setShowPromptPopover(false)}
-              className="opacity-60 hover:opacity-100"
+              aria-label="Close voice command popover"
+              className="target-hit-area rounded-lg opacity-60 hover:opacity-100 hover:bg-zinc-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
               ✕
             </button>

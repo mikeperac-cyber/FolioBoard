@@ -277,7 +277,7 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
               <button
                 type="button"
                 onClick={onOpenAIKeyVault}
-                className={`px-2 py-1 rounded-xl text-[10px] font-semibold flex items-center gap-1 transition ${
+                className={`target-min px-2 py-1 rounded-xl text-[10px] font-semibold flex items-center gap-1 transition ${
                   authSession || hasKey
                     ? 'bg-emerald-500/15 text-emerald-500'
                     : 'bg-indigo-500/12 text-indigo-500 hover:bg-indigo-500/20'
@@ -354,7 +354,7 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => setCustomModelMode((v) => !v)}
-                    className="text-[9px] font-mono text-indigo-500 hover:underline"
+                    className="target-min inline-flex items-center justify-center px-1.5 rounded-md text-[9px] font-mono text-indigo-500 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                     title="Type any custom model ID"
                   >
                     {customModelMode || isCustomModelValue ? 'Presets' : 'Custom ID'}
@@ -529,7 +529,7 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                       item.action
                     )
                   }
-                  className={`px-2 py-0.5 rounded-lg border text-[10px] font-medium shrink-0 flex items-center gap-1 transition ${
+                  className={`target-min px-2 py-0.5 rounded-lg border text-[10px] font-medium shrink-0 flex items-center justify-center gap-1 transition ${
                     darkMode
                       ? 'bg-zinc-800/70 border-zinc-700 text-zinc-300 hover:text-white hover:border-indigo-500'
                       : 'bg-white border-zinc-200 text-zinc-700 hover:border-indigo-500'
@@ -542,7 +542,7 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                 type="button"
                 disabled={busy}
                 onClick={() => triggerIntent('rewrite')}
-                className={`px-2 py-0.5 rounded-lg border text-[10px] font-medium shrink-0 flex items-center gap-0.5 transition ${
+                className={`target-min px-2 py-0.5 rounded-lg border text-[10px] font-medium shrink-0 flex items-center justify-center gap-0.5 transition ${
                   darkMode
                     ? 'bg-zinc-800/70 border-zinc-700 text-amber-400 hover:border-amber-500'
                     : 'bg-white border-zinc-200 text-amber-600 hover:border-amber-500'
@@ -555,7 +555,7 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                 type="button"
                 disabled={busy}
                 onClick={handleCluster}
-                className={`px-2 py-0.5 rounded-lg border text-[10px] font-medium shrink-0 flex items-center gap-0.5 transition ${
+                className={`target-min px-2 py-0.5 rounded-lg border text-[10px] font-medium shrink-0 flex items-center justify-center gap-0.5 transition ${
                   darkMode
                     ? 'bg-zinc-800/70 border-zinc-700 text-sky-400 hover:border-sky-500'
                     : 'bg-white border-zinc-200 text-sky-600 hover:border-sky-500'
@@ -646,7 +646,7 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                   type="button"
                   disabled={busy}
                   onClick={() => triggerIntent(chip.intent, chip.q)}
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-medium border shrink-0 transition ${
+                  className={`target-min inline-flex items-center justify-center px-2 py-0.5 rounded-full text-[10px] font-medium border shrink-0 transition ${
                     darkMode
                       ? 'border-zinc-700 text-zinc-400 hover:text-white hover:border-zinc-500'
                       : 'border-zinc-200 text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100'
