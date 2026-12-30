@@ -302,6 +302,7 @@ export type FeatureSettingKey =
   | 'autoToolReset'
   | 'wheelZoomWithoutCtrl'
   | 'lockAspectByDefault'
+  | 'singleKeyShortcuts'
   | 'showOwnNamedCursor'
   | 'showCollaboratorCursors'
   | 'cursorChatBubbles'
