@@ -5,12 +5,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import dns from 'node:dns';
+import zlib from 'node:zlib';
+import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
 
+const gzipAsync = promisify(zlib.gzip);
+const brotliCompressAsync = promisify(zlib.brotliCompress);
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const distDir = path.join(__dirname, 'dist');
-const port = Number(process.env.PORT || 4173);
+const distDir = process.env.DIST_DIR ? path.resolve(process.env.DIST_DIR) : path.join(__dirname, 'dist');
+const assetsDir = path.join(distDir, 'assets');
+const port = process.env.PORT !== undefined && process.env.PORT !== '' ? Number(process.env.PORT) : 4173;
 
 const mimeTypes = {
   '.html': 'text/html; charset=utf-8',
@@ -30,6 +36,124 @@ const mimeTypes = {
   '.woff2': 'font/woff2',
   '.ttf': 'font/ttf',
 };
+
+const COMPRESSIBLE_EXTENSIONS = new Set([
+  '.html',
+  '.js',
+  '.mjs',
+  '.css',
+  '.svg',
+  '.json',
+  '.wasm',
+]);
+const MIN_COMPRESS_BYTES = 1024;
+const MAX_STATIC_CACHE_ENTRIES = 200;
+const MAX_CACHEABLE_FILE_BYTES = 5 * 1024 * 1024;
+const BROTLI_OPTIONS = {
+  params: {
+    [zlib.constants.BROTLI_PARAM_QUALITY]: 5,
+  },
+};
+
+const staticAssetCache = new Map();
+
+function selectEncoding(acceptEncodingHeader) {
+  const raw = Array.isArray(acceptEncodingHeader)
+    ? acceptEncodingHeader.join(',')
+    : String(acceptEncodingHeader || '');
+  if (!raw.trim()) return 'identity';
+
+  const qualities = new Map();
+  for (const part of raw.split(',')) {
+    const segments = part.trim().split(';');
+    const token = segments[0]?.trim().toLowerCase();
+    if (!token) continue;
+
+    let q = 1;
+    let valid = true;
+    for (let i = 1; i < segments.length; i++) {
+      const match = segments[i].trim().match(/^q\s*=\s*([0-9.]+)$/i);
+      if (match) {
+        const parsed = Number(match[1]);
+        if (Number.isNaN(parsed) || parsed < 0 || parsed > 1) {
+          valid = false;
+          break;
+        }
+        q = parsed;
+      }
+    }
+    if (valid) {
+      qualities.set(token, q);
+    }
+  }
+
+  const wildcardQ = qualities.has('*') ? qualities.get('*') : 0;
+  const brQ = qualities.has('br') ? qualities.get('br') : wildcardQ;
+  const gzipQ = qualities.has('gzip') ? qualities.get('gzip') : wildcardQ;
+
+  if (brQ > 0 && brQ >= gzipQ) return 'br';
+  if (gzipQ > 0) return 'gzip';
+  return 'identity';
+}
+
+function computeEtag(stat, encoding) {
+  return `"${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}-${encoding}"`;
+}
+
+function ifNoneMatchMatches(ifNoneMatchHeader, etag) {
+  if (!ifNoneMatchHeader) return false;
+  const raw = Array.isArray(ifNoneMatchHeader)
+    ? ifNoneMatchHeader.join(',')
+    : String(ifNoneMatchHeader);
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (trimmed === '*') return true;
+
+  const stripWeak = (tag) => tag.trim().replace(/^W\//i, '');
+  const target = stripWeak(etag);
+  return trimmed.split(',').some((candidate) => stripWeak(candidate) === target);
+}
+
+async function getStaticAssetBuffer(filePath, stat, encoding) {
+  let entry = staticAssetCache.get(filePath);
+  if (entry && (entry.size !== stat.size || entry.mtimeMs !== stat.mtimeMs)) {
+    staticAssetCache.delete(filePath);
+    entry = undefined;
+  }
+
+  if (!entry) {
+    const raw = await fs.promises.readFile(filePath);
+    if (staticAssetCache.size >= MAX_STATIC_CACHE_ENTRIES) {
+      const oldestKey = staticAssetCache.keys().next().value;
+      if (oldestKey !== undefined) staticAssetCache.delete(oldestKey);
+    }
+    entry = {
+      size: stat.size,
+      mtimeMs: stat.mtimeMs,
+      encodings: new Map([['identity', raw]]),
+    };
+    staticAssetCache.set(filePath, entry);
+  } else {
+    // Refresh recency for LRU eviction
+    staticAssetCache.delete(filePath);
+    staticAssetCache.set(filePath, entry);
+  }
+
+  const cached = entry.encodings.get(encoding);
+  if (cached) return cached;
+
+  const raw = entry.encodings.get('identity');
+  let encoded;
+  if (encoding === 'br') {
+    encoded = await brotliCompressAsync(raw, BROTLI_OPTIONS);
+  } else if (encoding === 'gzip') {
+    encoded = await gzipAsync(raw);
+  } else {
+    encoded = raw;
+  }
+  entry.encodings.set(encoding, encoded);
+  return encoded;
+}
 
 const managedSessions = new Map();
 const MAX_MANAGED_SESSIONS = 2000;
@@ -370,16 +494,77 @@ const server = http.createServer(async (req, res) => {
     res.end('Forbidden');
     return;
   }
-  if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+
+  let stat;
+  try {
+    stat = await fs.promises.stat(filePath);
+    if (stat.isDirectory()) {
+      filePath = path.join(distDir, 'index.html');
+      stat = await fs.promises.stat(filePath);
+    }
+  } catch {
     filePath = path.join(distDir, 'index.html');
+    try {
+      stat = await fs.promises.stat(filePath);
+    } catch {
+      res.writeHead(404);
+      res.end('Build not found. Run npm run build first.');
+      return;
+    }
   }
-  if (!fs.existsSync(filePath)) {
-    res.writeHead(404);
-    res.end('Build not found. Run npm run build first.');
+
+  const ext = path.extname(filePath).toLowerCase();
+  const contentType = mimeTypes[ext] || 'application/octet-stream';
+  const isHashedAsset = filePath.startsWith(assetsDir + path.sep);
+  const cacheControl = isHashedAsset ? 'public, max-age=31536000, immutable' : 'no-cache';
+  const isCompressible =
+    COMPRESSIBLE_EXTENSIONS.has(ext) &&
+    stat.size >= MIN_COMPRESS_BYTES &&
+    stat.size <= MAX_CACHEABLE_FILE_BYTES;
+  const encoding = isCompressible ? selectEncoding(req.headers['accept-encoding']) : 'identity';
+  const etag = computeEtag(stat, encoding);
+
+  const headers = {
+    'Content-Type': contentType,
+    'Cache-Control': cacheControl,
+    ETag: etag,
+  };
+  if (isCompressible) {
+    headers.Vary = 'Accept-Encoding';
+  }
+
+  if (ifNoneMatchMatches(req.headers['if-none-match'], etag)) {
+    res.writeHead(304, headers);
+    res.end();
     return;
   }
-  const ext = path.extname(filePath).toLowerCase();
-  res.writeHead(200, { 'Content-Type': mimeTypes[ext] || 'application/octet-stream' });
+
+  if (isCompressible) {
+    try {
+      const payload = await getStaticAssetBuffer(filePath, stat, encoding);
+      if (encoding !== 'identity') {
+        headers['Content-Encoding'] = encoding;
+      }
+      headers['Content-Length'] = payload.length;
+      res.writeHead(200, headers);
+      if (req.method === 'HEAD') {
+        res.end();
+      } else {
+        res.end(payload);
+      }
+    } catch {
+      if (!res.headersSent) res.writeHead(500);
+      res.end();
+    }
+    return;
+  }
+
+  headers['Content-Length'] = stat.size;
+  res.writeHead(200, headers);
+  if (req.method === 'HEAD') {
+    res.end();
+    return;
+  }
   const stream = fs.createReadStream(filePath);
   stream.on('error', () => {
     if (!res.headersSent) res.writeHead(500);
@@ -524,5 +709,7 @@ server.on('upgrade', (request, socket, head) => {
 });
 
 server.listen(port, '0.0.0.0', () => {
-  console.log(`Atelier Collaborative Whiteboard running at http://localhost:${port}`);
+  const address = server.address();
+  const actualPort = typeof address === 'object' && address ? address.port : port;
+  console.log(`Atelier Collaborative Whiteboard running at http://localhost:${actualPort}`);
 });
