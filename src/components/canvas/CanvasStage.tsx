@@ -84,6 +84,52 @@ import {
 
 type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 
+const RESIZE_HANDLE_LABELS: Record<ResizeHandle, string> = {
+  nw: 'top-left corner',
+  n: 'top edge',
+  ne: 'top-right corner',
+  e: 'right edge',
+  se: 'bottom-right corner',
+  s: 'bottom edge',
+  sw: 'bottom-left corner',
+  w: 'left edge',
+};
+
+export function getAccessibleElementName(el: CanvasElement): string {
+  switch (el.type) {
+    case 'sticky':
+      return `Sticky note${el.text?.trim() ? `: ${el.text.trim().slice(0, 40)}` : ''}`;
+    case 'shape':
+      return `${el.shape} shape${el.text?.trim() ? `: ${el.text.trim().slice(0, 40)}` : ''}`;
+    case 'frame':
+      return `Frame: ${el.title || 'Section'}`;
+    case 'mindmap':
+      return `Mind-map node: ${el.text?.trim().slice(0, 40) || 'Topic'}`;
+    case 'code-block':
+      return `Code block: ${el.title || el.language}`;
+    case 'embed-card':
+      return `Embed card: ${el.title || el.url}`;
+    case 'stamp':
+      return `Stamp: ${el.label || el.stampKind}`;
+    case 'agent-node':
+      return `AI agent node: ${el.roleTitle}`;
+    case 'swimlane':
+      return `Swimlane: ${el.title}`;
+    case 'ui-preview':
+      return `UI preview: ${el.title}`;
+    case 'widget':
+      return `Widget: ${el.widgetKind}`;
+    case 'image':
+      return `Image${el.caption ? `: ${el.caption}` : ''}`;
+    case 'comment-pin':
+      return `Comment thread (${el.thread.length} replies)`;
+    case 'pen':
+      return el.isHighlighter ? 'Highlighter stroke' : 'Freehand stroke';
+    case 'connector':
+      return el.label ? `Connector: ${el.label}` : 'Connector';
+  }
+}
+
 interface CanvasStageProps {
   elements: CanvasElement[];
   selectedIds: string[];
@@ -133,6 +179,10 @@ interface CanvasStageProps {
   magicInkEnabled?: boolean;
   redlineMode?: boolean;
   spotlightMode?: boolean;
+  pendingConnect?: { fromId: string; fromPort: AnchorSide } | null;
+  onStartConnect?: (fromId: string, fromPort: AnchorSide) => void;
+  onCancelConnect?: () => void;
+  focusRequest?: { id: string; nonce: number } | null;
 }
 
 const SHAPE_KINDS: ShapeKind[] = [
@@ -190,6 +240,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
   magicInkEnabled = false,
   redlineMode = false,
   spotlightMode = false,
+  pendingConnect = null,
+  onStartConnect,
+  onCancelConnect,
+  focusRequest = null,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const worldStageRef = useRef<HTMLDivElement | null>(null);
@@ -197,6 +251,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
   const ownCursorRef = useRef<HTMLDivElement | null>(null);
   const hairlineXRef = useRef<HTMLDivElement | null>(null);
   const hairlineYRef = useRef<HTMLDivElement | null>(null);
+  const elementDomRefs = useRef<Map<string, HTMLElement | SVGElement>>(new Map());
+  const isFocusInsideStageRef = useRef(false);
+  const [activeFocusId, setActiveFocusId] = useState<string | null>(null);
+  const [focusedConnectorId, setFocusedConnectorId] = useState<string | null>(null);
   const viewportRef = useRef(viewport);
   viewportRef.current = viewport;
   const elementsRef = useRef(elements);
@@ -340,7 +398,17 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
     const down = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        tag === 'BUTTON' ||
+        target?.isContentEditable ||
+        target?.getAttribute('data-canvas-stage') === 'true' ||
+        target?.hasAttribute('data-element-id')
+      ) {
+        return;
+      }
       if (e.code === 'Space') setSpacePressed(true);
     };
     const up = (e: KeyboardEvent) => {
@@ -394,6 +462,67 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
     return [...list].sort((a, b) => a.zIndex - b.zIndex);
   }, [elements, viewport, settings.viewportCulling, windowSize]);
 
+  const visibleFocusableIds = useMemo(
+    () => [...visibleNodeElements.map((e) => e.id), ...connectors.map((c) => c.id)],
+    [visibleNodeElements, connectors]
+  );
+
+  const effectiveFocusId = useMemo(() => {
+    if (activeFocusId && visibleFocusableIds.includes(activeFocusId)) return activeFocusId;
+    if (selectedIds.length > 0 && visibleFocusableIds.includes(selectedIds[0])) return selectedIds[0];
+    return visibleFocusableIds[0] ?? null;
+  }, [activeFocusId, selectedIds, visibleFocusableIds]);
+
+  const registerFocusableRef = useCallback((id: string, node: HTMLElement | SVGElement | null) => {
+    if (node) elementDomRefs.current.set(id, node);
+    else elementDomRefs.current.delete(id);
+  }, []);
+
+  const focusCanvasItem = useCallback((id: string | null) => {
+    setActiveFocusId(id);
+    if (id) {
+      const node = elementDomRefs.current.get(id);
+      if (node && typeof (node as HTMLElement).focus === 'function') {
+        (node as HTMLElement).focus();
+        return;
+      }
+    }
+    containerRef.current?.focus();
+  }, []);
+
+  // Keep roving tabIndex synchronized when viewportCulling unmounts the focused element
+  useEffect(() => {
+    if (activeFocusId && !visibleFocusableIds.includes(activeFocusId)) {
+      setActiveFocusId(effectiveFocusId);
+    }
+    if (
+      isFocusInsideStageRef.current &&
+      (!containerRef.current?.contains(document.activeElement) ||
+        document.activeElement === document.body)
+    ) {
+      if (effectiveFocusId) {
+        const node = elementDomRefs.current.get(effectiveFocusId);
+        if (node && typeof (node as HTMLElement).focus === 'function') {
+          (node as HTMLElement).focus();
+          return;
+        }
+      }
+      containerRef.current?.focus();
+    }
+  }, [activeFocusId, visibleFocusableIds, effectiveFocusId]);
+
+  useEffect(() => {
+    if (!focusRequest) return;
+    setActiveFocusId(focusRequest.id);
+    const raf = requestAnimationFrame(() => {
+      const node = elementDomRefs.current.get(focusRequest.id);
+      if (node && typeof (node as HTMLElement).focus === 'function') {
+        (node as HTMLElement).focus();
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [focusRequest]);
+
   useEffect(() => {
     if (!settings.fpsOverlay) return;
     onRenderedCountChange(visibleNodeElements.length + connectors.length);
@@ -431,6 +560,391 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
   }, []);
+
+  const completeTwoStepConnect = useCallback(
+    (fromId: string, fromPort: AnchorSide, targetEl: CanvasElement, targetPort?: AnchorSide) => {
+      const sourceEl = elementsById.get(fromId);
+      if (!sourceEl || sourceEl.id === targetEl.id || !isConnectableElement(targetEl)) return;
+
+      const duplicate = elements.some(
+        (c) =>
+          c.type === 'connector' &&
+          ((c.fromId === fromId && c.toId === targetEl.id) ||
+            (c.fromId === targetEl.id && c.toId === fromId))
+      );
+      if (duplicate) {
+        onNotify('Already connected!');
+        onCancelConnect?.();
+        return;
+      }
+
+      const curve = computeConnectorCurve(sourceEl, targetEl, fromPort, targetPort);
+      const conn: ConnectorElement = {
+        id: `conn-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        type: 'connector',
+        fromId,
+        toId: targetEl.id,
+        fromPort,
+        toPort: targetPort,
+        ...curve.bounds,
+        color: activeColor === '#18181b' ? '#6366f1' : activeColor,
+        strokeWidth: Math.max(2, Math.min(5, strokeWidth)),
+        animatedFlow: true,
+        zIndex: maxZ + 1,
+        updatedAt: Date.now(),
+      };
+      onCommitElements([...elements, conn], [conn]);
+      onSelectIds([conn.id]);
+      setActiveFocusId(conn.id);
+      onCancelConnect?.();
+      onNotify('Magnetic connection linked');
+      if (settings.autoToolReset && activeTool === 'connector') {
+        onSelectTool('select');
+      }
+    },
+    [
+      elementsById,
+      elements,
+      activeColor,
+      strokeWidth,
+      maxZ,
+      onCommitElements,
+      onSelectIds,
+      onCancelConnect,
+      onNotify,
+      settings.autoToolReset,
+      activeTool,
+      onSelectTool,
+    ]
+  );
+
+  const quickBranchFromPort = useCallback(
+    (fromId: string, fromPort: AnchorSide) => {
+      const sourceEl = elementsById.get(fromId);
+      if (!sourceEl) return;
+      const normal = getPortNormal(fromPort);
+      const stickyW = 220;
+      const stickyH = 165;
+      const newX = Math.round(
+        sourceEl.x +
+          (normal.x !== 0
+            ? normal.x * (sourceEl.width + 110)
+            : (sourceEl.width - stickyW) / 2)
+      );
+      const newY = Math.round(
+        sourceEl.y +
+          (normal.y !== 0
+            ? normal.y * (sourceEl.height + 95)
+            : (sourceEl.height - stickyH) / 2)
+      );
+      const newStickyId = `sticky-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const branchedSticky: StickyElement = {
+        id: newStickyId,
+        type: 'sticky',
+        x: snapValue(newX, settings.snapToGrid),
+        y: snapValue(newY, settings.snapToGrid),
+        width: stickyW,
+        height: stickyH,
+        color: sourceEl.type === 'sticky' ? sourceEl.color : '#fde047',
+        text: '',
+        author: profile.name,
+        zIndex: maxZ + 2,
+        updatedAt: Date.now(),
+      };
+      const oppositePort: Record<AnchorSide, AnchorSide> = {
+        right: 'left',
+        left: 'right',
+        bottom: 'top',
+        top: 'bottom',
+      };
+      const curve = computeConnectorCurve(sourceEl, branchedSticky, fromPort, oppositePort[fromPort]);
+      const conn: ConnectorElement = {
+        id: `conn-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        type: 'connector',
+        fromId,
+        toId: newStickyId,
+        fromPort,
+        toPort: oppositePort[fromPort],
+        ...curve.bounds,
+        color: '#6366f1',
+        strokeWidth: 2.4,
+        animatedFlow: true,
+        zIndex: maxZ + 1,
+        updatedAt: Date.now(),
+      };
+      onCommitElements([...elements, conn, branchedSticky], [conn, branchedSticky]);
+      onSelectIds([newStickyId]);
+      setActiveFocusId(newStickyId);
+      setEditingId(newStickyId);
+      onCancelConnect?.();
+      onNotify('Quick-branched connected sticky note!');
+    },
+    [elementsById, elements, maxZ, profile.name, settings.snapToGrid, onCommitElements, onSelectIds, onCancelConnect, onNotify]
+  );
+
+  // Place active tool element at a world point (used by keyboard Enter/Space placement on stage)
+  const placeActiveToolAtWorld = useCallback(
+    (world: Point): boolean => {
+      const now = Date.now();
+      const rand = Math.random().toString(36).slice(2, 6);
+
+      if (activeTool === 'mindmap') {
+        const node: MindMapNodeElement = {
+          id: `mind-${now}-${rand}`,
+          type: 'mindmap',
+          x: snapValue(world.x - 105, settings.snapToGrid),
+          y: snapValue(world.y - 32, settings.snapToGrid),
+          width: 210,
+          height: 64,
+          color: customization.accentColor || activeColor,
+          text: 'Central Topic',
+          level: 0,
+          zIndex: maxZ + 1,
+          updatedAt: now,
+        };
+        onCommitElements([...elements, node], [node]);
+        onSelectIds([node.id]);
+        setActiveFocusId(node.id);
+        if (settings.autoToolReset) onSelectTool('select');
+        onNotify('Placed Mind-Map Hub at viewport center');
+        return true;
+      }
+
+      if (activeTool === 'code') {
+        const block: CodeBlockElement = {
+          id: `code-${now}-${rand}`,
+          type: 'code-block',
+          x: snapValue(world.x - 170, settings.snapToGrid),
+          y: snapValue(world.y - 110, settings.snapToGrid),
+          width: 340,
+          height: 220,
+          color: customization.accentColor || activeColor,
+          title: 'Component.tsx',
+          language: 'typescript',
+          code: `export function HeroBanner() {\n  return <section className="p-6 rounded-2xl">Atelier</section>;\n}`,
+          theme: 'dark',
+          zIndex: maxZ + 1,
+          updatedAt: now,
+        };
+        onCommitElements([...elements, block], [block]);
+        onSelectIds([block.id]);
+        setActiveFocusId(block.id);
+        if (settings.autoToolReset) onSelectTool('select');
+        onNotify('Placed Syntax Code Block at viewport center');
+        return true;
+      }
+
+      if (activeTool === 'embed') {
+        const embed: EmbedCardElement = {
+          id: `embed-${now}-${rand}`,
+          type: 'embed-card',
+          x: snapValue(world.x - 155, settings.snapToGrid),
+          y: snapValue(world.y - 105, settings.snapToGrid),
+          width: 310,
+          height: 210,
+          color: customization.accentColor || activeColor,
+          url: 'https://www.figma.com/community',
+          title: 'Web Reference',
+          notes: 'Paste any YouTube, Figma, Loom, CodePen, or HTTPS link above.',
+          showIframe: false,
+          zIndex: maxZ + 1,
+          updatedAt: now,
+        };
+        onCommitElements([...elements, embed], [embed]);
+        onSelectIds([embed.id]);
+        setActiveFocusId(embed.id);
+        if (settings.autoToolReset) onSelectTool('select');
+        onNotify('Placed Web Embed Card at viewport center');
+        return true;
+      }
+
+      if (activeTool === 'stamp') {
+        const def = getStampDefinition(activeStampKind);
+        const stamp: StampElement = {
+          id: `stamp-${now}-${rand}`,
+          type: 'stamp',
+          x: snapValue(world.x - 75, settings.snapToGrid),
+          y: snapValue(world.y - 23, settings.snapToGrid),
+          width: 150,
+          height: 46,
+          color: def.border,
+          stampKind: activeStampKind,
+          label: def.label,
+          zIndex: maxZ + 2,
+          updatedAt: now,
+        };
+        onCommitElements([...elements, stamp], [stamp]);
+        onSelectIds([stamp.id]);
+        setActiveFocusId(stamp.id);
+        onNotify(`Stamped "${def.label}" at viewport center`);
+        return true;
+      }
+
+      if (activeTool === 'agent') {
+        const node: AgentNodeElement = {
+          id: `agent-${now}-${rand}`,
+          type: 'agent-node',
+          x: snapValue(world.x - 150, settings.snapToGrid),
+          y: snapValue(world.y - 122, settings.snapToGrid),
+          width: 300,
+          height: 245,
+          color: activeColor === '#18181b' ? '#6366f1' : activeColor,
+          roleTitle: 'Research Synthesizer',
+          providerId: activeProviderId,
+          model: aiVault[activeProviderId]?.model || 'gpt-4o-mini',
+          systemInstruction: 'Synthesize upstream canvas notes into crisp product insights.',
+          promptTemplate: 'Analyze connected notes and propose concrete UX improvements.',
+          outputMode: 'markdown',
+          status: 'idle',
+          zIndex: maxZ + 1,
+          updatedAt: now,
+        };
+        onCommitElements([...elements, node], [node]);
+        onSelectIds([node.id]);
+        setActiveFocusId(node.id);
+        if (settings.autoToolReset) onSelectTool('select');
+        onNotify('Placed AI Agent Node at viewport center');
+        return true;
+      }
+
+      if (activeTool === 'swimlane') {
+        const lane: SwimlaneElement = {
+          id: `lane-${now}-${rand}`,
+          type: 'swimlane',
+          kind: 'kanban',
+          title: 'Sprint Swimlane',
+          columns: ['Todo', 'In Progress', 'Done'],
+          x: snapValue(world.x - 390, settings.snapToGrid),
+          y: snapValue(world.y - 215, settings.snapToGrid),
+          width: 780,
+          height: 430,
+          color: activeColor === '#18181b' ? '#6366f1' : activeColor,
+          zIndex: 1,
+          updatedAt: now,
+        };
+        onCommitElements([...elements, lane], [lane]);
+        onSelectIds([lane.id]);
+        setActiveFocusId(lane.id);
+        if (settings.autoToolReset) onSelectTool('select');
+        onNotify('Placed Smart Kanban Swimlane at viewport center');
+        return true;
+      }
+
+      if (activeTool === 'comment') {
+        const pin: CommentPinElement = createCommentPin({
+          x: Math.round(world.x - 18),
+          y: Math.round(world.y - 18),
+          author: profile.name,
+          color: profile.color,
+          text: 'New comment…',
+          zIndex: maxZ + 2,
+        });
+        onCommitElements([...elements, pin], [pin]);
+        onSelectIds([pin.id]);
+        setActiveFocusId(pin.id);
+        onSelectTool('select');
+        onNotify('Placed Comment Pin at viewport center');
+        return true;
+      }
+
+      if (activeTool === 'frame') {
+        const existingFrames = elements.filter((el) => el.type === 'frame').length;
+        const w = 480;
+        const h = 320;
+        const frame: FrameElement = {
+          id: `frame-${now}-${rand}`,
+          type: 'frame',
+          title: `${String(existingFrames + 1).padStart(2, '0')} · Section Frame`,
+          slideOrder: existingFrames + 1,
+          x: snapValue(world.x - w / 2, settings.snapToGrid),
+          y: snapValue(world.y - h / 2, settings.snapToGrid),
+          width: w,
+          height: h,
+          color: activeColor === '#18181b' ? '#6366f1' : activeColor,
+          zIndex: 0,
+          updatedAt: now,
+        };
+        onCommitElements([...elements, frame], [frame]);
+        onSelectIds([frame.id]);
+        setActiveFocusId(frame.id);
+        if (settings.autoToolReset) onSelectTool('select');
+        onNotify('Placed Section Frame at viewport center');
+        return true;
+      }
+
+      if (activeTool === 'sticky') {
+        const w = 220;
+        const h = 165;
+        const sticky: StickyElement = {
+          id: `sticky-${now}-${rand}`,
+          type: 'sticky',
+          x: snapValue(world.x - w / 2, settings.snapToGrid),
+          y: snapValue(world.y - h / 2, settings.snapToGrid),
+          width: w,
+          height: h,
+          color: activeColor === '#18181b' ? '#fde047' : activeColor,
+          text: '',
+          author: profile.name,
+          zIndex: maxZ + 1,
+          updatedAt: now,
+        };
+        onCommitElements([...elements, sticky], [sticky]);
+        onSelectIds([sticky.id]);
+        setActiveFocusId(sticky.id);
+        if (settings.autoToolReset) onSelectTool('select');
+        onNotify('Placed Sticky Note at viewport center');
+        return true;
+      }
+
+      if (SHAPE_KINDS.includes(activeTool as ShapeKind)) {
+        const w = activeTool === 'text' ? 220 : 180;
+        const h = activeTool === 'text' ? 52 : 120;
+        const shape: ShapeElement = {
+          id: `${activeTool}-${now}-${rand}`,
+          type: 'shape',
+          shape: activeTool as ShapeKind,
+          x: snapValue(world.x - w / 2, settings.snapToGrid),
+          y: snapValue(world.y - h / 2, settings.snapToGrid),
+          width: w,
+          height: h,
+          color: activeColor,
+          strokeWidth,
+          filled: shapeFilled,
+          text: activeTool === 'text' ? 'Double-click or press Enter to edit' : '',
+          zIndex: maxZ + 1,
+          updatedAt: now,
+        };
+        onCommitElements([...elements, shape], [shape]);
+        onSelectIds([shape.id]);
+        setActiveFocusId(shape.id);
+        if (settings.autoToolReset) onSelectTool('select');
+        onNotify(`Placed ${activeTool} shape at viewport center`);
+        return true;
+      }
+
+      return false;
+    },
+    [
+      activeTool,
+      activeColor,
+      activeStampKind,
+      activeProviderId,
+      aiVault,
+      customization.accentColor,
+      elements,
+      maxZ,
+      onCommitElements,
+      onNotify,
+      onSelectIds,
+      onSelectTool,
+      profile.color,
+      profile.name,
+      settings.autoToolReset,
+      settings.snapToGrid,
+      shapeFilled,
+      strokeWidth,
+    ]
+  );
 
   // Start dragging a magnetic connection wire from a port
   const startPortWire = (
@@ -472,6 +986,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
     }
 
     if (e.button !== 0) return;
+    if (pendingConnect) {
+      onCancelConnect?.();
+      return;
+    }
     if (editingId) {
       commitElementNow(editingId);
       setEditingId(null);
@@ -780,6 +1298,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
     }
     if (e.button !== 0) return;
     e.stopPropagation();
+    if (pendingConnect && isConnectableElement(el) && el.id !== pendingConnect.fromId) {
+      completeTwoStepConnect(pendingConnect.fromId, pendingConnect.fromPort, el);
+      return;
+    }
     if (editingId && editingId !== el.id) {
       commitElementNow(editingId);
       setEditingId(null);
@@ -1330,8 +1852,26 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
         return;
       }
 
-      // Quick-Branch: either a single click on port (< 8px) or a drag into empty space (>= 42px)
-      if (dragDist < 8 || dragDist >= 42) {
+      // Single-click on port (< 8px): toggle or complete two-step click-to-connect (SC 2.5.7)
+      if (dragDist < 8) {
+        if (pendingConnect && pendingConnect.fromId !== g.fromId) {
+          completeTwoStepConnect(pendingConnect.fromId, pendingConnect.fromPort, sourceEl, g.fromPort);
+        } else if (
+          pendingConnect &&
+          pendingConnect.fromId === g.fromId &&
+          pendingConnect.fromPort === g.fromPort
+        ) {
+          onCancelConnect?.();
+        } else if (onStartConnect) {
+          onStartConnect(g.fromId, g.fromPort);
+        } else {
+          quickBranchFromPort(g.fromId, g.fromPort);
+        }
+        return;
+      }
+
+      // Quick-Branch: drag into empty space (>= 42px)
+      if (dragDist >= 42) {
         const normal = getPortNormal(g.fromPort);
         const stickyW = 220;
         const stickyH = 165;
@@ -1641,9 +2181,243 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
     [onCommitElements]
   );
 
+  const handleResizeKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLButtonElement>, el: CanvasElement, handle: ResizeHandle) => {
+      if (el.locked) return;
+      if (
+        e.key !== 'ArrowLeft' &&
+        e.key !== 'ArrowRight' &&
+        e.key !== 'ArrowUp' &&
+        e.key !== 'ArrowDown'
+      ) {
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      const step = e.shiftKey ? 24 : settings.snapToGrid ? 16 : 8;
+      const dx = e.key === 'ArrowRight' ? step : e.key === 'ArrowLeft' ? -step : 0;
+      const dy = e.key === 'ArrowDown' ? step : e.key === 'ArrowUp' ? -step : 0;
+
+      let nx = el.x;
+      let ny = el.y;
+      let nw = el.width;
+      let nh = el.height;
+      const minW = el.type === 'widget' ? 250 : 36;
+      const minH = el.type === 'widget' ? 210 : 32;
+
+      if (handle.includes('e')) nw = Math.max(minW, Math.round(el.width + dx));
+      if (handle.includes('s')) nh = Math.max(minH, Math.round(el.height + dy));
+      if (handle.includes('w')) {
+        const candidateW = Math.max(minW, Math.round(el.width - dx));
+        nx = Math.round(el.x + (el.width - candidateW));
+        nw = candidateW;
+      }
+      if (handle.includes('n')) {
+        const candidateH = Math.max(minH, Math.round(el.height - dy));
+        ny = Math.round(el.y + (el.height - candidateH));
+        nh = candidateH;
+      }
+
+      if (nx === el.x && ny === el.y && nw === el.width && nh === el.height) return;
+      let updated: CanvasElement | undefined;
+      const next = elementsRef.current.map((item) => {
+        if (item.id !== el.id) return item;
+        if (item.type === 'pen') {
+          const sx = nw / Math.max(1, item.width);
+          const sy = nh / Math.max(1, item.height);
+          updated = {
+            ...item,
+            x: nx,
+            y: ny,
+            width: nw,
+            height: nh,
+            points: item.points.map((pt) => ({
+              ...pt,
+              x: nx + (pt.x - item.x) * sx,
+              y: ny + (pt.y - item.y) * sy,
+            })),
+            updatedAt: Date.now(),
+          };
+          return updated;
+        }
+        updated = { ...item, x: nx, y: ny, width: nw, height: nh, updatedAt: Date.now() };
+        return updated;
+      });
+      onCommitElements(next, updated ? [updated] : undefined, elementsRef.current);
+    },
+    [onCommitElements, settings.snapToGrid]
+  );
+
+  const handleRotateKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLButtonElement>, el: CanvasElement) => {
+      if (el.locked) return;
+      let nextRot: number | null = null;
+      const step = e.shiftKey ? 15 : 5;
+      const cur = el.rotation ?? 0;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+        const raw = cur + step;
+        nextRot = Math.round((((raw + 180) % 360) + 360) % 360 - 180);
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+        const raw = cur - step;
+        nextRot = Math.round((((raw + 180) % 360) + 360) % 360 - 180);
+      } else if (e.key === '0' || e.key === 'Home') {
+        nextRot = 0;
+      }
+      if (nextRot === null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      let updated: CanvasElement | undefined;
+      const next = elementsRef.current.map((item) => {
+        if (item.id !== el.id) return item;
+        updated = { ...item, rotation: nextRot!, updatedAt: Date.now() };
+        return updated;
+      });
+      onCommitElements(next, updated ? [updated] : undefined, elementsRef.current);
+    },
+    [onCommitElements]
+  );
+
+  const handleStageKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      if (e.target !== e.currentTarget) return;
+      if (e.key === 'Enter' || e.key === ' ') {
+        const rect = containerRef.current?.getBoundingClientRect();
+        const cx = (rect ? rect.width : windowSize.w) / 2;
+        const cy = (rect ? rect.height : windowSize.h) / 2;
+        const centerWorld = {
+          x: (cx - viewport.x) / viewport.zoom,
+          y: (cy - viewport.y) / viewport.zoom,
+        };
+        if (placeActiveToolAtWorld(centerWorld)) {
+          e.preventDefault();
+          return;
+        }
+        if (effectiveFocusId) {
+          e.preventDefault();
+          focusCanvasItem(effectiveFocusId);
+        }
+        return;
+      }
+      if (
+        (e.key === 'ArrowRight' ||
+          e.key === 'ArrowDown' ||
+          e.key === 'ArrowLeft' ||
+          e.key === 'ArrowUp') &&
+        effectiveFocusId
+      ) {
+        e.preventDefault();
+        focusCanvasItem(effectiveFocusId);
+      }
+    },
+    [effectiveFocusId, focusCanvasItem, placeActiveToolAtWorld, viewport, windowSize]
+  );
+
+  const handleCanvasItemKeyDown = useCallback(
+    (e: React.KeyboardEvent, el: CanvasElement) => {
+      if (e.target !== e.currentTarget) return;
+
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (pendingConnect && isConnectableElement(el) && el.id !== pendingConnect.fromId) {
+          completeTwoStepConnect(pendingConnect.fromId, pendingConnect.fromPort, el);
+          return;
+        }
+        if (e.shiftKey) {
+          const exists = selectedIds.includes(el.id);
+          const nextIds = exists
+            ? selectedIds.filter((id) => id !== el.id)
+            : expandSelectionWithGroups(elements, [...selectedIds, el.id]);
+          onSelectIds(nextIds);
+          return;
+        }
+        const alreadySelected = selectedIds.includes(el.id);
+        if (
+          alreadySelected &&
+          e.key === 'Enter' &&
+          !el.locked &&
+          (el.type === 'sticky' ||
+            el.type === 'shape' ||
+            el.type === 'frame' ||
+            el.type === 'connector')
+        ) {
+          setEditingId(el.id);
+          return;
+        }
+        onSelectIds(expandSelectionWithGroups(elements, [el.id]));
+        return;
+      }
+
+      if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!selectedIds.includes(el.id)) {
+          onSelectIds(expandSelectionWithGroups(elements, [el.id]));
+        }
+        const rect = (e.currentTarget as Element).getBoundingClientRect();
+        onOpenContextMenu(rect.left + rect.width / 2, rect.top + rect.height / 2, el.id);
+        return;
+      }
+
+      if (e.key === 'Home' && visibleFocusableIds.length > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        focusCanvasItem(visibleFocusableIds[0]);
+        return;
+      }
+      if (e.key === 'End' && visibleFocusableIds.length > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        focusCanvasItem(visibleFocusableIds[visibleFocusableIds.length - 1]);
+        return;
+      }
+
+      const isForward = e.key === 'ArrowRight' || e.key === 'ArrowDown' || (e.key === ']' && !e.shiftKey && selectedIds.length === 0);
+      const isBackward = e.key === 'ArrowLeft' || e.key === 'ArrowUp' || (e.key === '[' && !e.shiftKey && selectedIds.length === 0);
+      if ((isForward || isBackward) && visibleFocusableIds.length > 1) {
+        const isSelected = selectedIds.includes(el.id);
+        // Move roving focus if item is not selected or Alt is held; otherwise let App.tsx nudge selected items
+        if (!isSelected || e.altKey || e.key === '[' || e.key === ']') {
+          e.preventDefault();
+          e.stopPropagation();
+          const idx = visibleFocusableIds.indexOf(el.id);
+          if (idx !== -1) {
+            const nextIdx =
+              (idx + (isForward ? 1 : -1) + visibleFocusableIds.length) %
+              visibleFocusableIds.length;
+            focusCanvasItem(visibleFocusableIds[nextIdx]);
+          }
+        }
+      }
+    },
+    [
+      completeTwoStepConnect,
+      elements,
+      focusCanvasItem,
+      onOpenContextMenu,
+      onSelectIds,
+      pendingConnect,
+      selectedIds,
+      visibleFocusableIds,
+    ]
+  );
+
   return (
     <div
       ref={containerRef}
+      tabIndex={0}
+      role="region"
+      aria-label="Interactive whiteboard canvas"
+      data-canvas-stage="true"
+      onKeyDown={handleStageKeyDown}
+      onFocusCapture={() => {
+        isFocusInsideStageRef.current = true;
+      }}
+      onBlurCapture={(e) => {
+        if (e.relatedTarget && !containerRef.current?.contains(e.relatedTarget as Node)) {
+          isFocusInsideStageRef.current = false;
+        }
+      }}
       onPointerDown={handleStagePointerDown}
       onPointerMove={handleStagePointerMove}
       onPointerUp={handleStagePointerUp}
@@ -1679,7 +2453,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
           onDropFiles(e.dataTransfer.files, worldPt);
         }
       }}
-      className={`relative w-screen h-screen overflow-hidden touch-none ${cursorStyle} transition-colors duration-200`}
+      className={`relative w-screen h-screen overflow-hidden touch-none ${cursorStyle} transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-indigo-500 focus-visible:-outline-offset-2`}
       style={{
         backgroundColor: activeTheme.canvasBg,
         color: activeTheme.textColor,
@@ -1718,19 +2492,33 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
               conn.routing || 'curved'
             );
             const isSelected = selectedIds.includes(conn.id);
+            const isFocused = focusedConnectorId === conn.id;
             const sw = conn.strokeWidth || 2.4;
             const startCap = conn.startCap || 'dot';
             const endCap = conn.endCap || 'arrow';
+            const connLabel = `Connector from ${getAccessibleElementName(fromEl)} to ${getAccessibleElementName(toEl)}${conn.label ? ` (${conn.label})` : ''}`;
 
             return (
               <g key={conn.id} className="pointer-events-auto">
-                {/* Wide invisible hit target for effortless clicking */}
+                {/* Wide invisible hit target for effortless clicking & keyboard roving focus */}
                 <path
+                  ref={(node) => registerFocusableRef(conn.id, node)}
                   d={curve.path}
                   fill="none"
                   stroke="transparent"
                   strokeWidth={18}
-                  className="cursor-pointer"
+                  role="button"
+                  tabIndex={effectiveFocusId === conn.id ? 0 : -1}
+                  aria-label={connLabel}
+                  aria-pressed={isSelected}
+                  data-element-id={conn.id}
+                  className="cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)]"
+                  onFocus={() => {
+                    setActiveFocusId(conn.id);
+                    setFocusedConnectorId(conn.id);
+                  }}
+                  onBlur={() => setFocusedConnectorId((cur) => (cur === conn.id ? null : cur))}
+                  onKeyDown={(e) => handleCanvasItemKeyDown(e, conn)}
                   onPointerDown={(e) => {
                     if (spacePressed || activeTool === 'hand' || e.button === 1) return;
                     if (e.button !== 0) return;
@@ -1756,14 +2544,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                   }}
                 />
 
-                {/* Selection glow halo */}
-                {isSelected && (
+                {/* Selection or focus glow halo */}
+                {(isSelected || isFocused) && (
                   <path
                     d={curve.path}
                     fill="none"
                     stroke="#6366f1"
-                    strokeWidth={sw + 5}
-                    strokeOpacity={0.22}
+                    strokeWidth={sw + (isFocused ? 7 : 5)}
+                    strokeOpacity={isFocused ? 0.42 : 0.22}
                     strokeLinecap="round"
                   />
                 )}
@@ -1884,7 +2672,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                             commitElementNow(conn.id);
                             setEditingId(null);
                           }}
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold border shadow-sm outline-none text-center w-28 ${
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold border shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] text-center w-28 ${
                             settings.darkMode
                               ? 'bg-zinc-900 border-indigo-500 text-white'
                               : 'bg-white border-indigo-500 text-zinc-900'
@@ -2016,13 +2804,30 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
         {visibleNodeElements.map((el) => {
           const isSelected = selectedIds.includes(el.id);
           const isSnapTarget = wireDraft?.snappedTarget?.element.id === el.id;
-          const peerSelecting = peers.find((p) => p.selectedIds?.includes(el.id));
           const connectable = isConnectableElement(el);
-          const forceShowPorts = isSelected || activeTool === 'connector' || isSnapTarget;
+          const isConnectTargetCandidate =
+            Boolean(pendingConnect) && connectable && pendingConnect?.fromId !== el.id;
+          const peerSelecting = peers.find((p) => p.selectedIds?.includes(el.id));
+          const forceShowPorts =
+            isSelected ||
+            activeTool === 'connector' ||
+            isSnapTarget ||
+            Boolean(pendingConnect);
+          const accessibleName = getAccessibleElementName(el);
 
           return (
             <div
               key={el.id}
+              ref={(node) => registerFocusableRef(el.id, node)}
+              role="group"
+              aria-roledescription="canvas element"
+              aria-label={accessibleName}
+              data-element-id={el.id}
+              tabIndex={effectiveFocusId === el.id ? 0 : -1}
+              onFocus={(e) => {
+                if (e.target === e.currentTarget) setActiveFocusId(el.id);
+              }}
+              onKeyDown={(e) => handleCanvasItemKeyDown(e, el)}
               onPointerDown={(e) => handleElementPointerDown(e, el)}
               onDoubleClick={(e) => {
                 e.stopPropagation();
@@ -2057,7 +2862,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                     ? getShadowPresetCss(el.shadowPreset, settings.dropShadows, customization.accentColor)
                     : undefined,
               }}
-              className="group select-none"
+              className={`group select-none rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 ${
+                isConnectTargetCandidate ? 'ring-2 ring-emerald-500/60 ring-offset-2 cursor-crosshair' : ''
+              }`}
             >
               {/* 0. Section Frame (Slide Container) */}
               {el.type === 'frame' && (
@@ -2109,7 +2916,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                           commitElementNow(el.id);
                           setEditingId(null);
                         }}
-                        className="bg-transparent outline-none text-xs font-semibold w-48"
+                        className="bg-transparent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] text-xs font-semibold w-48"
                       />
                     ) : (
                       <span
@@ -2232,7 +3039,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                           commitElementNow(el.id);
                           setEditingId(null);
                         }}
-                        className="w-full h-full bg-transparent resize-none outline-none leading-relaxed"
+                        className="w-full h-full bg-transparent resize-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] leading-relaxed"
                         style={{
                           fontSize: `${el.fontSize || (settings.sketchyHandDrawn ? 21 : 14)}px`,
                           fontWeight: 500,
@@ -2405,7 +3212,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                               commitElementNow(el.id);
                               setEditingId(null);
                             }}
-                            className="w-full bg-transparent text-center resize-none outline-none font-semibold"
+                            className="w-full bg-transparent text-center resize-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] font-semibold"
                             style={{
                               color: labelColor,
                               fontSize: el.shape === 'text' ? '22px' : '13px',
@@ -2720,18 +3527,41 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                   };
                   const isSnappedPort =
                     isSnapTarget && wireDraft?.snappedTarget?.port === side;
+                  const isPendingSourcePort =
+                    pendingConnect?.fromId === el.id && pendingConnect?.fromPort === side;
                   return (
                     <button
                       key={side}
                       type="button"
-                      title="Drag to connect — or click to quick-branch a linked sticky!"
+                      tabIndex={forceShowPorts ? 0 : -1}
+                      aria-label={
+                        pendingConnect && pendingConnect.fromId !== el.id
+                          ? `Connect to ${side} port of ${accessibleName}`
+                          : `Connect from ${side} port of ${accessibleName}`
+                      }
+                      aria-pressed={isPendingSourcePort}
+                      title="Drag to connect, or click/Enter to start two-step connection"
                       onPointerDown={(ev) => startPortWire(ev, el, side)}
-                      className={`absolute w-4 h-4 rounded-full flex items-center justify-center transition-all z-30 ${posMap[side]} ${
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        // Keyboard activation (detail === 0); pointer clicks are handled in pointerUp
+                        if (ev.detail !== 0) return;
+                        if (pendingConnect && pendingConnect.fromId !== el.id) {
+                          completeTwoStepConnect(pendingConnect.fromId, pendingConnect.fromPort, el, side);
+                        } else if (isPendingSourcePort) {
+                          onCancelConnect?.();
+                        } else if (onStartConnect) {
+                          onStartConnect(el.id, side);
+                        } else {
+                          quickBranchFromPort(el.id, side);
+                        }
+                      }}
+                      className={`absolute w-4 h-4 rounded-full flex items-center justify-center transition-all z-30 focus-visible:opacity-100 focus-visible:pointer-events-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:scale-125 ${posMap[side]} ${
                         forceShowPorts
                           ? 'opacity-100 pointer-events-auto'
                           : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto'
                       } ${
-                        isSnappedPort
+                        isSnappedPort || isPendingSourcePort
                           ? 'bg-emerald-500 text-white scale-135 ring-4 ring-emerald-500/30'
                           : 'bg-indigo-600 text-white hover:scale-125 shadow-sm ring-2 ring-white dark:ring-zinc-900'
                       }`}
@@ -2820,13 +3650,16 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                 <div className="absolute -inset-1.5 rounded-2xl border-[1.5px] border-indigo-500 pointer-events-none">
                   {/* Top Rotation Handle */}
                   {selectedIds.length === 1 && !el.locked && (
-                    <div
+                    <button
+                      type="button"
+                      aria-label={`Rotate ${accessibleName} (${Math.round(el.rotation ?? 0)}°)`}
                       onPointerDown={(ev) => handleRotatePointerDown(ev, el)}
-                      title="Drag to rotate (Hold Shift for 15° snap)"
-                      className="pointer-events-auto absolute -top-7 left-1/2 -translate-x-1/2 w-5 h-5 rounded-full bg-white border-2 border-indigo-600 text-indigo-600 flex items-center justify-center shadow-xs cursor-grab hover:scale-115 transition-transform"
+                      onKeyDown={(ev) => handleRotateKeyDown(ev, el)}
+                      title="Drag or use Arrow keys to rotate (Shift for 15° snap, 0 to reset)"
+                      className="pointer-events-auto absolute -top-7 left-1/2 -translate-x-1/2 w-5 h-5 rounded-full bg-white border-2 border-indigo-600 text-indigo-600 flex items-center justify-center shadow-xs cursor-grab hover:scale-115 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:scale-125 transition-transform"
                     >
                       <RotateCw className="w-2.5 h-2.5" />
-                    </div>
+                    </button>
                   )}
 
                   {!el.locked &&
@@ -2843,10 +3676,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                           w: 'top-1/2 -left-1.5 -translate-y-1/2 cursor-ew-resize',
                         };
                         return (
-                          <div
+                          <button
                             key={h}
+                            type="button"
+                            aria-label={`Resize ${RESIZE_HANDLE_LABELS[h]} of ${accessibleName}`}
+                            title={`Drag or use Arrow keys to resize ${RESIZE_HANDLE_LABELS[h]} (Shift for larger step)`}
                             onPointerDown={(ev) => handleResizePointerDown(ev, el, h)}
-                            className={`pointer-events-auto absolute w-3 h-3 rounded-full bg-white border-2 border-indigo-600 shadow-xs hover:scale-125 transition-transform ${posCls[h]}`}
+                            onKeyDown={(ev) => handleResizeKeyDown(ev, el, h)}
+                            className={`pointer-events-auto absolute w-3 h-3 rounded-full bg-white border-2 border-indigo-600 shadow-xs hover:scale-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:scale-135 transition-transform ${posCls[h]}`}
                           />
                         );
                       }
@@ -3113,6 +3950,47 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
         );
       })()}
 
+      {/* Two-Step Connect Mode Banner (SC 2.1.1 / SC 2.5.7) */}
+      {pendingConnect && (() => {
+        const sourceEl = elementsById.get(pendingConnect.fromId);
+        if (!sourceEl) return null;
+        return (
+          <div
+            role="status"
+            aria-live="polite"
+            onPointerDown={(e) => e.stopPropagation()}
+            className={`fixed top-20 left-1/2 -translate-x-1/2 z-40 px-3.5 py-2 rounded-2xl border shadow-xl backdrop-blur-md flex items-center gap-2.5 text-xs ${
+              effectiveDark
+                ? 'bg-zinc-900/95 border-emerald-500/50 text-zinc-100'
+                : 'bg-white/95 border-emerald-500/50 text-zinc-900'
+            }`}
+          >
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+            <span className="font-medium">
+              Connecting from <strong>{getAccessibleElementName(sourceEl)}</strong> ({pendingConnect.fromPort}) — click or press Enter on a target element
+            </span>
+            <button
+              type="button"
+              onClick={() => quickBranchFromPort(pendingConnect.fromId, pendingConnect.fromPort)}
+              className="px-2 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold shrink-0"
+            >
+              + Branch Note
+            </button>
+            <button
+              type="button"
+              onClick={() => onCancelConnect?.()}
+              className={`px-2 py-1 rounded-lg border text-[11px] font-semibold shrink-0 ${
+                effectiveDark
+                  ? 'border-zinc-700 hover:bg-zinc-800 text-zinc-300'
+                  : 'border-zinc-200 hover:bg-zinc-100 text-zinc-700'
+              }`}
+            >
+              Cancel (Esc)
+            </button>
+          </div>
+        );
+      })()}
+
       {/* Own Named Cursor Badge & Slash (/) Chat Input Overlay (hidden in Solo Mode) */}
       {(!customization.soloMode &&
         (settings.showOwnNamedCursor || isTypingCursorChat || cursorChatText)) && (
@@ -3148,7 +4026,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                     }
                   }}
                   placeholder="Say something live..."
-                  className="bg-transparent outline-none placeholder:text-white/70 text-white w-full"
+                  className="bg-transparent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] placeholder:text-white/70 text-white w-full"
                 />
               ) : (
                 <span>{cursorChatText}</span>
