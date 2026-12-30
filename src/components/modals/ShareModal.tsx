@@ -107,7 +107,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                   type="text"
                   readOnly
                   value={shareUrl}
-                  className={`flex-1 px-3 py-2.5 rounded-xl border text-xs font-mono outline-none ${
+                  className={`flex-1 px-3 py-2.5 rounded-xl border text-xs font-mono focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                     darkMode ? 'bg-zinc-800 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
                   }`}
                 />
@@ -155,7 +155,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                     setCustomRoom(e.target.value.replace(/[^a-zA-Z0-9-_]/g, '').slice(0, 32))
                   }
                   placeholder="studio-sprint-01"
-                  className={`flex-1 px-3 py-2 rounded-xl border text-xs font-mono outline-none ${
+                  className={`flex-1 px-3 py-2 rounded-xl border text-xs font-mono focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                     darkMode ? 'bg-zinc-800 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
                   }`}
                 />

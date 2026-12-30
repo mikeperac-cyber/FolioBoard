@@ -16,6 +16,13 @@
 
 :root {
   --atelier-accent: #6366f1;
+  --studio-focus-ring: #4f46e5;
+  --studio-focus-ring-offset: #ffffff;
+}
+
+.dark {
+  --studio-focus-ring: #818cf8;
+  --studio-focus-ring-offset: #09090b;
 }
 
 @layer base {
@@ -29,6 +36,56 @@
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  :is(
+    a[href],
+    button,
+    input,
+    select,
+    textarea,
+    summary,
+    [tabindex]:not([tabindex="-1"]),
+    [role="button"],
+    [role="link"],
+    [role="menuitem"],
+    [role="option"],
+    [role="tab"],
+    [role="switch"],
+    [role="checkbox"],
+    [role="radio"],
+    [role="slider"],
+    [role="combobox"]
+  ):focus-visible {
+    outline: 2px solid var(--studio-focus-ring);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--studio-focus-ring-offset);
+    scroll-margin-block: 3rem;
+  }
+
+  @media (forced-colors: active) {
+    :is(
+      a[href],
+      button,
+      input,
+      select,
+      textarea,
+      summary,
+      [tabindex]:not([tabindex="-1"]),
+      [role="button"],
+      [role="link"],
+      [role="menuitem"],
+      [role="option"],
+      [role="tab"],
+      [role="switch"],
+      [role="checkbox"],
+      [role="radio"],
+      [role="slider"],
+      [role="combobox"]
+    ):focus-visible {
+      outline: 2px solid Highlight;
+      box-shadow: none;
+    }
   }
 }
 
@@ -53,6 +110,20 @@
 .atelier-flow-dash {
   stroke-dasharray: 6 6;
   animation: connectorFlow 1.1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .atelier-flow-dash,
+  .animate-pulse,
+  [class*="atelierSlide"] {
+    animation: none !important;
+  }
+}
+
+[data-reduced-motion="true"] .atelier-flow-dash,
+[data-reduced-motion="true"] .animate-pulse,
+[data-reduced-motion="true"] [class*="atelierSlide"] {
+  animation: none !important;
 }
 
 /* Crisp minimal scrollbars inside drawers & widgets */

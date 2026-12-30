@@ -547,7 +547,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                         if (e.key === 'Enter') handleImportPublicUrl();
                       }}
                       placeholder="https://stripe.com/docs — import live page headings & CTAs…"
-                      className={`w-full pl-8 pr-3 py-1.5 rounded-xl border text-xs outline-none ${
+                      className={`w-full pl-8 pr-3 py-1.5 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                         darkMode
                           ? 'bg-zinc-900 border-zinc-700 text-zinc-100'
                           : 'bg-white border-zinc-200 text-zinc-900'
