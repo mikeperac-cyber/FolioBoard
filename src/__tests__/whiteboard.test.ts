@@ -325,14 +325,18 @@ describe('Atelier Collaborative Whiteboard Core Specs', () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 
-  it('supports Zero-Key Browser Sign-In (/api/auth/session + /api/ai/assist) and OAuth2 PKCE challenge', async () => {
+  it('supports verified Managed Sign-In (/api/auth/session + /api/ai/assist) and OAuth2 PKCE challenge', async () => {
     const pkce = await generatePkceChallenge();
     expect(pkce.verifier.length).toBeGreaterThan(30);
     expect(pkce.challenge.length).toBeGreaterThan(30);
     expect(pkce.challenge).not.toBe(pkce.verifier);
 
-    const server = http.createServer((req, res) => {
-      if (!handleAtelierApiRequest(req, res)) {
+    const prevSecret = process.env.ATELIER_AUTH_SECRET;
+    process.env.ATELIER_AUTH_SECRET = 'test-atelier-host-secret-2026';
+
+    const server = http.createServer(async (req, res) => {
+      const handled = await handleAtelierApiRequest(req, res);
+      if (!handled) {
         res.writeHead(404);
         res.end();
       }
@@ -341,37 +345,62 @@ describe('Atelier Collaborative Whiteboard Core Specs', () => {
     const address = server.address();
     const port = typeof address === 'object' && address ? address.port : 0;
 
-    const authRes = await fetch(`http://127.0.0.1:${port}/api/auth/session`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        displayName: 'Maya Lin',
-        email: 'maya@atelier.studio',
-        providerBadge: 'Google',
-      }),
-    });
-    expect(authRes.status).toBe(200);
-    const session = await authRes.json();
-    expect(session.accessToken).toMatch(/^atl_sess_/);
-    expect(session.creditsRemaining).toBe(100);
+    try {
+      // Unauthenticated request must be rejected with 401
+      const unauthRes = await fetch(`http://127.0.0.1:${port}/api/auth/session`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          displayName: 'Maya Lin',
+          email: 'maya@atelier.studio',
+          providerBadge: 'Google',
+        }),
+      });
+      expect(unauthRes.status).toBe(401);
 
-    const assistRes = await fetch(`http://127.0.0.1:${port}/api/ai/assist`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${session.accessToken}`,
-      },
-      body: JSON.stringify({
-        systemPrompt: 'Return ONLY a JSON array of 4 ideas.',
-        userPrompt: 'Topic: Smart onboarding',
-      }),
-    });
-    expect(assistRes.status).toBe(200);
-    const assistJson = await assistRes.json();
-    expect(assistJson.creditsRemaining).toBe(99);
-    expect(JSON.parse(assistJson.text)).toHaveLength(4);
+      // Authenticated request with host secret succeeds
+      const authRes = await fetch(`http://127.0.0.1:${port}/api/auth/session`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Atelier-Auth-Secret': 'test-atelier-host-secret-2026',
+        },
+        body: JSON.stringify({
+          displayName: 'Maya Lin',
+          email: 'maya@atelier.studio',
+          providerBadge: 'Google',
+        }),
+      });
+      expect(authRes.status).toBe(200);
+      const session = await authRes.json();
+      expect(session.accessToken).toMatch(/^atl_sess_/);
+      expect(session.creditsRemaining).toBe(100);
+      expect(typeof session.expiresAt).toBe('number');
+      expect(session.expiresAt).toBeGreaterThan(session.signedInAt);
 
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+      const assistRes = await fetch(`http://127.0.0.1:${port}/api/ai/assist`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.accessToken}`,
+        },
+        body: JSON.stringify({
+          systemPrompt: 'Return ONLY a JSON array of 4 ideas.',
+          userPrompt: 'Topic: Smart onboarding',
+        }),
+      });
+      expect(assistRes.status).toBe(200);
+      const assistJson = await assistRes.json();
+      expect(assistJson.creditsRemaining).toBe(99);
+      expect(JSON.parse(assistJson.text)).toHaveLength(4);
+    } finally {
+      if (prevSecret === undefined) {
+        delete process.env.ATELIER_AUTH_SECRET;
+      } else {
+        process.env.ATELIER_AUTH_SECRET = prevSecret;
+      }
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 
   it('supports Section Frame child containment, Sketch-to-UI synthesis, stylus pressure & SVG/.atelier export', async () => {

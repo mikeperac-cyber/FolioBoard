@@ -35,6 +35,10 @@ export function loadSavedAuthSession(): AIAuthSession | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as AIAuthSession;
     if (parsed && typeof parsed.accessToken === 'string' && parsed.accessToken.length > 0) {
+      if (typeof parsed.expiresAt === 'number' && parsed.expiresAt <= Date.now()) {
+        localStorage.removeItem(AUTH_STORAGE_KEY);
+        return null;
+      }
       return parsed;
     }
   } catch {}
@@ -51,42 +55,127 @@ export function saveAuthSession(session: AIAuthSession | null) {
   } catch {}
 }
 
+export class ManagedAuthError extends Error {
+  status: number;
+  retryAfterSeconds?: number;
+
+  constructor(message: string, status: number, retryAfterSeconds?: number) {
+    super(message);
+    this.name = 'ManagedAuthError';
+    this.status = status;
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
 /**
- * Path A: Zero-Key Sign-In via Atelier Managed Server Session (/api/auth/session)
- * Users sign in with 1 click (Google / GitHub / Microsoft identity) without touching raw API keys.
+ * Path A: Verified Sign-In via Atelier Managed Server Session (/api/auth/session)
+ * Sends a verified OIDC/OAuth ID token or host-configured sign-in secret without exposing raw AI API keys.
  */
 export async function signInWithManagedAccount(params: {
   displayName: string;
   email: string;
   providerBadge: 'Google' | 'GitHub' | 'Microsoft';
+  authSecret?: string;
+  idToken?: string;
 }): Promise<AIAuthSession> {
-  try {
-    const res = await fetch('/api/auth/session', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(params),
-    });
-    if (res.ok) {
-      const session = (await res.json()) as AIAuthSession;
-      saveAuthSession(session);
-      return session;
-    }
-  } catch {
-    // Offline / desktop standalone fallback session
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const trimmedSecret = params.authSecret?.trim();
+  const trimmedIdToken = params.idToken?.trim();
+
+  if (trimmedSecret) {
+    headers['X-Atelier-Auth-Secret'] = trimmedSecret;
+  } else if (trimmedIdToken) {
+    headers.Authorization = `Bearer ${trimmedIdToken}`;
   }
 
-  const fallback: AIAuthSession = {
-    userId: `usr_${Math.random().toString(36).slice(2, 10)}`,
-    displayName: params.displayName || 'Studio Designer',
-    email: params.email || 'designer@atelier.studio',
+  const payload: Record<string, string> = {
+    displayName: params.displayName,
+    email: params.email,
     providerBadge: params.providerBadge,
-    method: 'managed-session',
-    accessToken: `atl_local_${Math.random().toString(36).slice(2, 18)}`,
-    creditsRemaining: 100,
-    signedInAt: Date.now(),
   };
-  saveAuthSession(fallback);
-  return fallback;
+  if (trimmedIdToken) {
+    payload.idToken = trimmedIdToken;
+  }
+
+  let res: Response;
+  try {
+    res = await fetch('/api/auth/session', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    // Offline / desktop standalone fallback session when no managed server is reachable
+    const fallback: AIAuthSession = {
+      userId: `usr_${Math.random().toString(36).slice(2, 10)}`,
+      displayName: params.displayName || 'Studio Designer',
+      email: params.email || 'designer@atelier.studio',
+      providerBadge: params.providerBadge,
+      method: 'managed-session',
+      accessToken: `atl_local_${Math.random().toString(36).slice(2, 18)}`,
+      creditsRemaining: 100,
+      signedInAt: Date.now(),
+    };
+    saveAuthSession(fallback);
+    return fallback;
+  }
+
+  if (res.ok) {
+    const session = (await res.json()) as AIAuthSession;
+    saveAuthSession(session);
+    return session;
+  }
+
+  if (res.status === 404) {
+    // Static / desktop standalone host without /api/auth/session endpoint
+    const fallback: AIAuthSession = {
+      userId: `usr_${Math.random().toString(36).slice(2, 10)}`,
+      displayName: params.displayName || 'Studio Designer',
+      email: params.email || 'designer@atelier.studio',
+      providerBadge: params.providerBadge,
+      method: 'managed-session',
+      accessToken: `atl_local_${Math.random().toString(36).slice(2, 18)}`,
+      creditsRemaining: 100,
+      signedInAt: Date.now(),
+    };
+    saveAuthSession(fallback);
+    return fallback;
+  }
+
+  let serverError = '';
+  try {
+    const errJson = (await res.json()) as { error?: string };
+    if (typeof errJson?.error === 'string') {
+      serverError = errJson.error;
+    }
+  } catch {}
+
+  const retryAfterHeader = res.headers.get('retry-after');
+  const retryAfterSeconds = retryAfterHeader ? Number(retryAfterHeader) || undefined : undefined;
+
+  if (res.status === 401 || res.status === 403) {
+    throw new ManagedAuthError(
+      serverError || 'Authentication required: provide a valid host sign-in credential or verified ID token.',
+      res.status
+    );
+  }
+  if (res.status === 429) {
+    throw new ManagedAuthError(
+      serverError || 'Too many sign-in attempts. Please wait a moment and try again.',
+      429,
+      retryAfterSeconds
+    );
+  }
+  if (res.status === 503) {
+    throw new ManagedAuthError(
+      serverError || 'Managed session service is temporarily at capacity. Please try again later.',
+      503
+    );
+  }
+  throw new ManagedAuthError(
+    serverError || `Managed sign-in failed (HTTP ${res.status}).`,
+    res.status
+  );
 }
 
 /**
@@ -219,6 +308,13 @@ export async function callSignedInAISession(
           updatedCredits: json?.creditsRemaining,
           mode: json?.mode,
         };
+      }
+      if (res.status === 401) {
+        saveAuthSession(null);
+        return null;
+      }
+      if (res.status === 429) {
+        return null;
       }
     } catch {
       // fall through

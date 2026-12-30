@@ -7,10 +7,12 @@ import crypto from 'node:crypto';
 import dns from 'node:dns';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
+import { handleManagedSessionApiRequest } from './atelier-session-api.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const distDir = path.join(__dirname, 'dist');
 const port = Number(process.env.PORT || 4173);
+const host = process.env.HOST || '127.0.0.1';
 
 const mimeTypes = {
   '.html': 'text/html; charset=utf-8',
@@ -30,17 +32,6 @@ const mimeTypes = {
   '.woff2': 'font/woff2',
   '.ttf': 'font/ttf',
 };
-
-const managedSessions = new Map();
-const MAX_MANAGED_SESSIONS = 2000;
-
-function putManagedSession(token, record) {
-  if (managedSessions.size >= MAX_MANAGED_SESSIONS) {
-    const oldestKey = managedSessions.keys().next().value;
-    if (oldestKey) managedSessions.delete(oldestKey);
-  }
-  managedSessions.set(token, record);
-}
 
 function readJsonBody(req) {
   return new Promise((resolve) => {
@@ -246,64 +237,7 @@ const server = http.createServer(async (req, res) => {
   }
   const urlPath = parsedUrl.pathname;
 
-  if (req.method === 'POST' && urlPath === '/api/auth/session') {
-    const body = await readJsonBody(req);
-    const token = `atl_sess_${crypto.randomBytes(18).toString('hex')}`;
-    const record = {
-      userId: `usr_${crypto.randomBytes(6).toString('hex')}`,
-      displayName: String(body.displayName || 'Studio Designer').slice(0, 40),
-      email: String(body.email || 'designer@atelier.studio').slice(0, 80),
-      providerBadge: String(body.providerBadge || 'Google').slice(0, 24),
-      method: 'managed-session',
-      accessToken: token,
-      creditsRemaining: 100,
-      signedInAt: Date.now(),
-    };
-    putManagedSession(token, record);
-    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify(record));
-    return;
-  }
-
-  if (req.method === 'POST' && urlPath === '/api/ai/assist') {
-    const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
-    const session = managedSessions.get(token);
-    if (!session) {
-      res.writeHead(401, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Invalid session' }));
-      return;
-    }
-    if (session.creditsRemaining <= 0) {
-      res.writeHead(429, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Managed session credits exhausted' }));
-      return;
-    }
-    session.creditsRemaining = Math.max(0, session.creditsRemaining - 1);
-    const body = await readJsonBody(req);
-    const sys = String(body.systemPrompt || '');
-    if (sys.includes('VISUAL_SCENE_DSL')) {
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(
-        JSON.stringify({
-          text: '',
-          creditsRemaining: session.creditsRemaining,
-          mode: 'client-visual-synthesizer',
-        })
-      );
-      return;
-    }
-    const userPrompt = String(body.userPrompt || 'Product Design');
-    const clean = userPrompt.split('\n')[0].slice(0, 42);
-    const text = sys.includes('JSON array')
-      ? JSON.stringify([
-          `Clarity Hook: "${clean}" in < 3 seconds`,
-          'Tactile Feedback: Spring micro-states & keyboard shortcuts',
-          'Resilient UX: Graceful empty & offline states',
-          'Success Signal: Measure completion speed & retention',
-        ])
-      : `• **Signed-In Studio Review (${session.displayName})**: Strong structure around *"${clean}"* — wrap sections in Frames (\`F\`) for Present Mode.`;
-    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ text, creditsRemaining: session.creditsRemaining }));
+  if (await handleManagedSessionApiRequest(req, res)) {
     return;
   }
 
@@ -523,6 +457,6 @@ server.on('upgrade', (request, socket, head) => {
   });
 });
 
-server.listen(port, '0.0.0.0', () => {
-  console.log(`Atelier Collaborative Whiteboard running at http://localhost:${port}`);
+server.listen(port, host, () => {
+  console.log(`Atelier Collaborative Whiteboard running at http://${host}:${port}`);
 });

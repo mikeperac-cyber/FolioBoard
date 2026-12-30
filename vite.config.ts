@@ -7,6 +7,7 @@ export default defineConfig({
   clearScreen: false,
   plugins: [react(), tailwindcss(), multiplayerVitePlugin()],
   server: {
+    host: process.env.HOST || '127.0.0.1',
     port: 5173,
     strictPort: false,
     watch: {

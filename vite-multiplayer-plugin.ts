@@ -3,8 +3,8 @@ import { WebSocketServer, WebSocket } from 'ws';
 import http, { type IncomingMessage, type ServerResponse } from 'http';
 import https from 'node:https';
 import net from 'node:net';
-import crypto from 'node:crypto';
 import dns from 'node:dns';
+import { handleManagedSessionApiRequest } from './atelier-session-api.mjs';
 
 interface RoomPeer {
   ws: WebSocket;
@@ -20,27 +20,6 @@ interface RoomPeer {
 interface RoomState {
   elements: Record<string, unknown>;
   peers: Map<string, RoomPeer>;
-}
-
-interface ManagedSessionRecord {
-  token: string;
-  userId: string;
-  displayName: string;
-  email: string;
-  providerBadge: string;
-  creditsRemaining: number;
-  createdAt: number;
-}
-
-const managedSessions = new Map<string, ManagedSessionRecord>();
-const MAX_MANAGED_SESSIONS = 2000;
-
-function putManagedSession(token: string, record: ManagedSessionRecord) {
-  if (managedSessions.size >= MAX_MANAGED_SESSIONS) {
-    const oldestKey = managedSessions.keys().next().value;
-    if (oldestKey) managedSessions.delete(oldestKey);
-  }
-  managedSessions.set(token, record);
 }
 
 function readJsonBody(req: IncomingMessage): Promise<any> {
@@ -262,151 +241,8 @@ export async function handleAtelierApiRequest(
     return true;
   }
 
-  // 1. Zero-API-Key Sign-In Session Issuer
-  if (req.method === 'POST' && url.pathname === '/api/auth/session') {
-    const body = await readJsonBody(req);
-    const displayName = String(body.displayName || 'Studio Designer').slice(0, 40);
-    const email = String(body.email || 'designer@atelier.studio').slice(0, 80);
-    const providerBadge = String(body.providerBadge || 'Google').slice(0, 24);
-    const token = `atl_sess_${crypto.randomBytes(18).toString('hex')}`;
-    const userId = `usr_${crypto.randomBytes(6).toString('hex')}`;
-
-    const record: ManagedSessionRecord = {
-      token,
-      userId,
-      displayName,
-      email,
-      providerBadge,
-      creditsRemaining: 100,
-      createdAt: Date.now(),
-    };
-    putManagedSession(token, record);
-
-    sendJson(res, 200, {
-      userId,
-      displayName,
-      email,
-      providerBadge,
-      method: 'managed-session',
-      accessToken: token,
-      creditsRemaining: record.creditsRemaining,
-      signedInAt: record.createdAt,
-    });
-    return true;
-  }
-
-  // 2. Managed AI Proxy Gateway (keys stay strictly on server)
-  if (req.method === 'POST' && url.pathname === '/api/ai/assist') {
-    const authHeader = req.headers.authorization || '';
-    const token = authHeader.replace(/^Bearer\s+/i, '').trim();
-    const session = managedSessions.get(token);
-
-    if (!session || !token.startsWith('atl_sess_')) {
-      sendJson(res, 401, { error: 'Sign-in session expired or invalid' });
-      return true;
-    }
-
-    if (session.creditsRemaining <= 0) {
-      sendJson(res, 429, { error: 'Daily studio AI credits exhausted' });
-      return true;
-    }
-
-    session.creditsRemaining -= 1;
-    const body = await readJsonBody(req);
-    const systemPrompt = String(body.systemPrompt || 'You are a helpful product design assistant.');
-    const userPrompt = String(body.userPrompt || '');
-    const requestedModel = String(body.model || '').trim();
-
-    // Use server environment key if configured by host admin
-    const serverOpenAiKey = process.env.OPENAI_API_KEY || process.env.OPENROUTER_API_KEY || '';
-    const serverEndpoint = process.env.OPENAI_API_KEY
-      ? 'https://api.openai.com/v1/chat/completions'
-      : 'https://openrouter.ai/api/v1/chat/completions';
-
-    if (serverOpenAiKey) {
-      try {
-        const upstreamModel = process.env.OPENAI_API_KEY
-          ? requestedModel && !requestedModel.includes('/')
-            ? requestedModel
-            : 'gpt-4o-mini'
-          : requestedModel || 'openai/gpt-4o-mini';
-        const upstream = await fetch(serverEndpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${serverOpenAiKey}`,
-          },
-          body: JSON.stringify({
-            model: upstreamModel,
-            messages: [
-              { role: 'system', content: systemPrompt },
-              { role: 'user', content: userPrompt },
-            ],
-          }),
-        });
-        if (upstream.ok) {
-          const json: any = await upstream.json();
-          const text = json?.choices?.[0]?.message?.content || '';
-          sendJson(res, 200, {
-            text,
-            creditsRemaining: session.creditsRemaining,
-            mode: 'cloud-gateway',
-          });
-          return true;
-        }
-      } catch {
-        // Fall through to studio gateway synthesizer
-      }
-    }
-
-    // For VISUAL_SCENE_DSL requests without a server .env key, let the rich client visual synthesizer construct bespoke SVG/node visuals
-    if (systemPrompt.includes('VISUAL_SCENE_DSL')) {
-      sendJson(res, 200, {
-        text: '',
-        creditsRemaining: session.creditsRemaining,
-        mode: 'client-visual-synthesizer',
-      });
-      return true;
-    }
-
-    // Zero-config built-in Managed Studio Gateway response when no server .env key is required
-    const cleanTopic =
-      userPrompt
-        .replace(/Topic:|User flow to design:|User request:/gi, '')
-        .split('\n')[0]
-        .trim()
-        .slice(0, 46) || 'Collaborative Design Flow';
-
-    let synthesizedText = '';
-    if (systemPrompt.includes('JSON array') && userPrompt.toLowerCase().includes('flow')) {
-      synthesizedText = JSON.stringify([
-        `1. Entry · ${cleanTopic.slice(0, 22)}`,
-        '2. Guided Intent & Live Preview',
-        '3. Smart Validation Check',
-        '4. Instant Confirmation & Share',
-      ]);
-    } else if (systemPrompt.includes('JSON array')) {
-      synthesizedText = JSON.stringify([
-        `Clarity Hook: Make "${cleanTopic.slice(0, 32)}" effortless in 3s`,
-        'Tactile Feedback: Spring micro-states & keyboard shortcuts',
-        'Resilient UX: Empty states, undo history & offline sync',
-        'Outcome Metric: Track time-to-first-collaborative-insight',
-      ]);
-    } else if (systemPrompt.toLowerCase().includes('rewrite')) {
-      synthesizedText = `✦ ${cleanTopic.charAt(0).toUpperCase()}${cleanTopic.slice(1)} — refined for instant user comprehension.`;
-    } else {
-      synthesizedText = [
-        `• **Signed-In Studio Review (${session.displayName})**: Strong spatial momentum around *"${cleanTopic}"* — anchor each column with a bold frame header (\`F\`).`,
-        `• **Flow & Contrast**: Connect related stickies via magnetic ports (\`L\`) and verify >= 4.5:1 legibility in WCAG Lab.`,
-        `• **Next Move**: Convert your strongest sticky cluster into a live interactive card with **Sketch → Live UI**.`,
-      ].join('\n');
-    }
-
-    sendJson(res, 200, {
-      text: synthesizedText,
-      creditsRemaining: session.creditsRemaining,
-      mode: 'managed-studio',
-    });
+  // 1 & 2. Consolidated Verified Managed Session Issuer & AI Proxy Gateway
+  if (await handleManagedSessionApiRequest(req, res)) {
     return true;
   }
 
