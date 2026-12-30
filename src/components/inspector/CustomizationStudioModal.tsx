@@ -410,7 +410,7 @@ export const CustomizationStudioModal: React.FC<CustomizationStudioModalProps> =
                         value={newPalName}
                         onChange={(e) => setNewPalName(e.target.value)}
                         placeholder="Palette name"
-                        className={`px-2.5 py-1.5 rounded-xl border text-xs outline-none ${
+                        className={`px-2.5 py-1.5 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                           darkMode ? 'bg-zinc-800 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
                         }`}
                       />
@@ -419,7 +419,7 @@ export const CustomizationStudioModal: React.FC<CustomizationStudioModalProps> =
                         value={newPalColors}
                         onChange={(e) => setNewPalColors(e.target.value)}
                         placeholder="#6366f1,#ec4899,#10b981"
-                        className={`sm:col-span-2 px-2.5 py-1.5 rounded-xl border text-xs font-mono outline-none ${
+                        className={`sm:col-span-2 px-2.5 py-1.5 rounded-xl border text-xs font-mono focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                           darkMode ? 'bg-zinc-800 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
                         }`}
                       />
