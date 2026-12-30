@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { RotateCcw, Search, SlidersHorizontal, X } from 'lucide-react';
 import {
   DEFAULT_FEATURE_SETTINGS,
   FEATURE_TOGGLES,
 } from '../../data/settingsRegistry';
+import { AccessibleDialog } from '../ui/AccessibleDialog';
 import type {
   FeatureSettingKey,
   FeatureSettings,
@@ -48,48 +48,51 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const enabledCount = Object.values(settings).filter(Boolean).length;
 
   return (
-    <AnimatePresence>
-      {open && (
+    <AccessibleDialog
+      open={open}
+      onClose={onClose}
+      variant="drawer"
+      modal={true}
+      as="aside"
+      reducedMotion={reducedMotion}
+      wrapperClassName="fixed inset-0 z-50"
+      backdropClassName="fixed inset-0 bg-black/30 backdrop-blur-[2px]"
+      initial={reducedMotion ? { opacity: 1 } : { x: 420, opacity: 0.6 }}
+      animate={{ x: 0, opacity: 1 }}
+      exit={reducedMotion ? { opacity: 0 } : { x: 420, opacity: 0 }}
+      transition={{ type: 'spring', stiffness: 380, damping: 34 }}
+      className={`fixed top-3 right-3 bottom-3 z-10 w-[min(94vw,430px)] rounded-3xl border flex flex-col overflow-hidden ${
+        darkMode
+          ? 'bg-zinc-900 border-zinc-800 text-zinc-100 shadow-2xl'
+          : 'bg-white border-zinc-200 text-zinc-900 shadow-2xl'
+      }`}
+    >
+      {({ titleId }) => (
         <>
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px]"
-          />
-          <motion.aside
-            initial={reducedMotion ? { opacity: 1 } : { x: 420, opacity: 0.6 }}
-            animate={{ x: 0, opacity: 1 }}
-            exit={reducedMotion ? { opacity: 0 } : { x: 420, opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 380, damping: 34 }}
-            className={`fixed top-3 right-3 bottom-3 z-50 w-[min(94vw,430px)] rounded-3xl border flex flex-col overflow-hidden ${
-              darkMode
-                ? 'bg-zinc-900 border-zinc-800 text-zinc-100 shadow-2xl'
-                : 'bg-white border-zinc-200 text-zinc-900 shadow-2xl'
-            }`}
-          >
-            {/* Header */}
-            <div className="p-5 border-b border-zinc-500/15 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-indigo-500/15 text-indigo-500 flex items-center justify-center">
-                  <SlidersHorizontal className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="text-sm font-semibold">Studio Feature Toggles</h2>
-                  <p className="text-xs text-zinc-500">
-                    {enabledCount} of 20 capabilities active
-                  </p>
-                </div>
+          {/* Header */}
+          <div className="p-5 border-b border-zinc-500/15 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-indigo-500/15 text-indigo-500 flex items-center justify-center">
+                <SlidersHorizontal className="w-4 h-4" />
               </div>
-              <button
-                type="button"
-                onClick={onClose}
-                className="p-1.5 rounded-xl hover:bg-zinc-500/15 transition"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div>
+                <h2 id={titleId} className="text-sm font-semibold">
+                  Studio Feature Toggles
+                </h2>
+                <p className="text-xs text-zinc-500">
+                  {enabledCount} of 20 capabilities active
+                </p>
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close Studio Feature Toggles"
+              className="p-1.5 rounded-xl hover:bg-zinc-500/15 transition"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
 
             {/* Search & Quick Profiles */}
             <div className="px-5 pt-3.5 pb-2 space-y-2.5 border-b border-zinc-500/15">
@@ -130,7 +133,12 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             </div>
 
             {/* 20 Toggle Items */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-2">
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="Feature toggles"
+              className="flex-1 overflow-y-auto p-4 space-y-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
+            >
               {filtered.map((item) => {
                 const active = settings[item.key];
                 return (
@@ -228,9 +236,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 <RotateCcw className="w-3.5 h-3.5" /> Reset All
               </button>
             </div>
-          </motion.aside>
         </>
       )}
-    </AnimatePresence>
+    </AccessibleDialog>
   );
 };

@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   CheckCircle2,
   Cpu,
@@ -26,6 +25,7 @@ import {
   signInWithManagedAccount,
   startOpenRouterOAuthSignIn,
 } from '../../services/aiAuth';
+import { AccessibleDialog } from '../ui/AccessibleDialog';
 import type {
   AIAuthSession,
   AIProviderId,
@@ -112,38 +112,31 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
   };
 
   return (
-    <AnimatePresence>
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="fixed inset-0 bg-black/40 backdrop-blur-xs"
-          />
-
-          <motion.div
-            initial={reducedMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-            className={`relative z-10 w-[min(95vw,940px)] h-[min(88vh,680px)] rounded-3xl border flex flex-col overflow-hidden ${
-              darkMode
-                ? 'bg-zinc-900 border-zinc-800 text-zinc-100 shadow-2xl'
-                : 'bg-white border-zinc-200 text-zinc-900 shadow-2xl'
-            }`}
-          >
-            {/* Header + Segmented Mode Switcher */}
-            <div className="px-6 py-4 border-b border-zinc-500/15 flex items-center justify-between gap-3 flex-wrap">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 text-white flex items-center justify-center shadow-sm">
-                  <Cpu className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="text-sm font-semibold">
-                    AI Studio Access · Browser Sign-In or {AI_PROVIDERS.length}-Provider Key Vault
-                  </h2>
+    <AccessibleDialog
+      open={open}
+      onClose={onClose}
+      variant="centered"
+      modal={true}
+      reducedMotion={reducedMotion}
+      backdropClassName="fixed inset-0 bg-black/40 backdrop-blur-xs"
+      className={`relative z-10 w-[min(95vw,940px)] h-[min(88vh,680px)] rounded-3xl border flex flex-col overflow-hidden ${
+        darkMode
+          ? 'bg-zinc-900 border-zinc-800 text-zinc-100 shadow-2xl'
+          : 'bg-white border-zinc-200 text-zinc-900 shadow-2xl'
+      }`}
+    >
+      {({ titleId }) => (
+        <>
+          {/* Header + Segmented Mode Switcher */}
+          <div className="px-6 py-4 border-b border-zinc-500/15 flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 text-white flex items-center justify-center shadow-sm">
+                <Cpu className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 id={titleId} className="text-sm font-semibold">
+                  AI Studio Access · Browser Sign-In or {AI_PROVIDERS.length}-Provider Key Vault
+                </h2>
                   <p className="text-xs text-zinc-500">
                     {authSession
                       ? `Signed in via ${authSession.providerBadge} (${authSession.displayName}) — pick any of the ${AI_PROVIDERS.length} providers & models in chat`
@@ -187,6 +180,7 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
+                  aria-label="Close AI Studio Access"
                   className="p-1.5 rounded-xl hover:bg-zinc-500/15 transition"
                 >
                   <X className="w-4 h-4" />
@@ -196,7 +190,10 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
 
             {/* TAB 1: ZERO-API-KEY BROWSER SIGN-IN */}
             {tab === 'signin' ? (
-              <div className="flex-1 p-6 overflow-y-auto flex flex-col justify-between gap-5">
+              <div
+                tabIndex={0}
+                className="flex-1 p-6 overflow-y-auto flex flex-col justify-between gap-5 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
+              >
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   {/* Left Card: Managed Browser Account Sign-In */}
                   <div
@@ -453,7 +450,10 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex-1 overflow-y-auto p-2 space-y-1">
+                  <div
+                    tabIndex={0}
+                    className="flex-1 overflow-y-auto p-2 space-y-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
+                  >
                     {filteredProviders.map((prov, index) => {
                       const hasKey = isProviderReady(prov.id, vault);
                       const isSelected = prov.id === currentDef.id;
@@ -520,7 +520,10 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                   </div>
                 </div>
 
-                <div className="flex-1 p-6 overflow-y-auto flex flex-col justify-between gap-5">
+                <div
+                  tabIndex={0}
+                  className="flex-1 p-6 overflow-y-auto flex flex-col justify-between gap-5 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
+                >
                   <div className="space-y-4">
                     <div className="flex items-start justify-between gap-3">
                       <div>
@@ -746,9 +749,8 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                 </div>
               </div>
             )}
-          </motion.div>
-        </div>
+        </>
       )}
-    </AnimatePresence>
+    </AccessibleDialog>
   );
 };

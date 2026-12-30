@@ -1965,7 +1965,62 @@ export function App() {
 
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+      const isFormControl =
+        tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target?.isContentEditable);
+
+      const hasActiveOverlay =
+        contextMenu.open ||
+        widgetsOpen ||
+        isTypingCursorChat ||
+        findBarOpen ||
+        commandPaletteOpen ||
+        shortcutsModalOpen ||
+        customizeModalOpen ||
+        exportModalOpen ||
+        workspaceOpen ||
+        layersOpen ||
+        notesOpen ||
+        aiCopilotOpen ||
+        settingsOpen ||
+        aiModalOpen ||
+        shareModalOpen ||
+        templatesModalOpen ||
+        prototypeModalOpen ||
+        timelineOpen ||
+        componentsOpen ||
+        privacyModalOpen;
+
+      if (e.key === 'Escape' && (isPresenting || hasActiveOverlay)) {
+        if (isPresenting) {
+          e.preventDefault();
+          setIsPresenting(false);
+          return;
+        }
+        setContextMenu((m) => (m.open ? { ...m, open: false } : m));
+        setWidgetsOpen(false);
+        setIsTypingCursorChat(false);
+        setFollowingPeerId(null);
+        setFindBarOpen(false);
+        setCommandPaletteOpen(false);
+        setShortcutsModalOpen(false);
+        setCustomizeModalOpen(false);
+        setExportModalOpen(false);
+        setWorkspaceOpen(false);
+        setLayersOpen(false);
+        setNotesOpen(false);
+        setAiCopilotOpen(false);
+        setSettingsOpen(false);
+        setAiModalOpen(false);
+        setShareModalOpen(false);
+        setTemplatesModalOpen(false);
+        setPrototypeModalOpen(false);
+        setTimelineOpen(false);
+        setComponentsOpen(false);
+        setPrivacyModalOpen(false);
+        return;
+      }
+
+      if (isFormControl) {
         return;
       }
 
@@ -1988,28 +2043,8 @@ export function App() {
       }
 
       if (e.key === 'Escape') {
-        setContextMenu((m) => (m.open ? { ...m, open: false } : m));
         setSelectedIds([]);
-        setWidgetsOpen(false);
-        setIsTypingCursorChat(false);
         setFollowingPeerId(null);
-        setFindBarOpen(false);
-        setCommandPaletteOpen(false);
-        setShortcutsModalOpen(false);
-        setCustomizeModalOpen(false);
-        setExportModalOpen(false);
-        setWorkspaceOpen(false);
-        setLayersOpen(false);
-        setNotesOpen(false);
-        setAiCopilotOpen(false);
-        setSettingsOpen(false);
-        setAiModalOpen(false);
-        setShareModalOpen(false);
-        setTemplatesModalOpen(false);
-        setPrototypeModalOpen(false);
-        setTimelineOpen(false);
-        setComponentsOpen(false);
-        setPrivacyModalOpen(false);
         setSpotlightMode(false);
         if (customization.zenMode) {
           setCustomization((c) => ({ ...c, zenMode: false }));

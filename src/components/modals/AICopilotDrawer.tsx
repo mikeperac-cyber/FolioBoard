@@ -1,5 +1,4 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   AppWindow,
   BarChart3,
@@ -25,6 +24,7 @@ import {
   type AIAssistIntent,
   type AICoEditAction,
 } from '../../services/aiAssistant';
+import { AccessibleDialog } from '../ui/AccessibleDialog';
 import type {
   AIAuthSession,
   AIMessage,
@@ -241,21 +241,27 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
   };
 
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.aside
-          initial={reducedMotion ? { opacity: 1 } : { x: -410, opacity: 0 }}
-          animate={{ x: 0, opacity: 1 }}
-          exit={reducedMotion ? { opacity: 0 } : { x: -410, opacity: 0 }}
-          transition={{ type: 'spring', stiffness: 410, damping: 34 }}
-          className={`fixed top-20 left-4 bottom-24 z-40 w-[min(94vw,408px)] rounded-3xl border flex flex-col overflow-hidden ${
-            glassmorphism ? 'backdrop-blur-2xl' : ''
-          } ${
-            darkMode
-              ? 'bg-zinc-900/94 border-zinc-800/90 text-zinc-100 shadow-[0_24px_64px_rgba(0,0,0,0.62)] ring-1 ring-white/5'
-              : 'bg-white/94 border-zinc-200/90 text-zinc-900 shadow-[0_24px_64px_rgba(15,23,42,0.14)] ring-1 ring-black/[0.03]'
-          }`}
-        >
+    <AccessibleDialog
+      open={open}
+      onClose={onClose}
+      variant="floating"
+      modal={false}
+      as="aside"
+      reducedMotion={reducedMotion}
+      initial={reducedMotion ? { opacity: 1 } : { x: -410, opacity: 0 }}
+      animate={{ x: 0, opacity: 1 }}
+      exit={reducedMotion ? { opacity: 0 } : { x: -410, opacity: 0 }}
+      transition={{ type: 'spring', stiffness: 410, damping: 34 }}
+      className={`fixed top-20 left-4 bottom-24 z-40 w-[min(94vw,408px)] rounded-3xl border flex flex-col overflow-hidden ${
+        glassmorphism ? 'backdrop-blur-2xl' : ''
+      } ${
+        darkMode
+          ? 'bg-zinc-900/94 border-zinc-800/90 text-zinc-100 shadow-[0_24px_64px_rgba(0,0,0,0.62)] ring-1 ring-white/5'
+          : 'bg-white/94 border-zinc-200/90 text-zinc-900 shadow-[0_24px_64px_rgba(15,23,42,0.14)] ring-1 ring-black/[0.03]'
+      }`}
+    >
+      {({ titleId }) => (
+        <>
           {/* Copilot Header */}
           <div className="px-4 py-3 border-b border-zinc-500/15 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -264,7 +270,9 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <h2 className="text-xs font-bold tracking-tight">AI Visual Co-Creator Chat</h2>
+                  <h2 id={titleId} className="text-xs font-bold tracking-tight">
+                    AI Visual Co-Creator Chat
+                  </h2>
                   <kbd className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/12 text-indigo-500">
                     ⌘K
                   </kbd>
@@ -295,6 +303,7 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
               <button
                 type="button"
                 onClick={onClose}
+                aria-label="Close AI Chat"
                 className="p-1.5 rounded-xl hover:bg-zinc-500/15 transition"
                 title="Close AI Chat"
               >
@@ -568,7 +577,13 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
           </div>
 
           {/* Conversation Stream */}
-          <div ref={scrollRef} className="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs">
+          <div
+            ref={scrollRef}
+            tabIndex={0}
+            role="region"
+            aria-label="AI chat messages"
+            className="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
+          >
             {messages.map((m) => (
               <div
                 key={m.id}
@@ -710,8 +725,8 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
               </button>
             </form>
           </div>
-        </motion.aside>
+        </>
       )}
-    </AnimatePresence>
+    </AccessibleDialog>
   );
 };

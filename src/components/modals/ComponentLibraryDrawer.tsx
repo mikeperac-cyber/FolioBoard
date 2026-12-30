@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { Box, Layers, Plus, Search, Trash2, X } from 'lucide-react';
 import type { SavedStudioComponent } from '../../services/premiumStudioEngine';
+import { AccessibleDialog } from '../ui/AccessibleDialog';
 
 interface ComponentLibraryDrawerProps {
   open: boolean;
@@ -45,28 +45,24 @@ export const ComponentLibraryDrawer: React.FC<ComponentLibraryDrawerProps> = ({
     : 'bg-zinc-50 border-zinc-200 text-zinc-900';
 
   return (
-    <AnimatePresence>
-      {open && (
-        <div className="fixed inset-0 z-50 flex justify-end">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="fixed inset-0 bg-black/35 backdrop-blur-xs"
-          />
-          <motion.aside
-            initial={{ x: 380, opacity: 0.7 }}
-            animate={{ x: 0, opacity: 1 }}
-            exit={{ x: 380, opacity: 0.7 }}
-            transition={{ type: 'spring', damping: 28, stiffness: 320 }}
-            className={`relative z-10 w-full max-w-sm h-full border-l flex flex-col shadow-2xl ${surfaceCls}`}
-          >
-            <div className="px-4 py-3.5 border-b border-zinc-500/15 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Box className="w-4 h-4 text-indigo-500" />
-                <div>
-                  <h2 className="text-sm font-semibold">Component Library</h2>
+    <AccessibleDialog
+      open={open}
+      onClose={onClose}
+      variant="drawer"
+      modal={true}
+      as="aside"
+      backdropClassName="fixed inset-0 bg-black/35 backdrop-blur-xs"
+      className={`relative z-10 w-full max-w-sm h-full border-l flex flex-col shadow-2xl ${surfaceCls}`}
+    >
+      {({ titleId }) => (
+        <>
+          <div className="px-4 py-3.5 border-b border-zinc-500/15 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Box className="w-4 h-4 text-indigo-500" />
+              <div>
+                <h2 id={titleId} className="text-sm font-semibold">
+                  Component Library
+                </h2>
                   <p className="text-[11px] text-zinc-500">
                     Reusable multi-element symbols across all boards
                   </p>
@@ -140,7 +136,12 @@ export const ComponentLibraryDrawer: React.FC<ComponentLibraryDrawerProps> = ({
             </div>
 
             {/* Saved Components Grid */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-2">
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="Saved components"
+              className="flex-1 overflow-y-auto p-4 space-y-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
+            >
               {filtered.length === 0 ? (
                 <div className="py-12 text-center space-y-2 text-xs text-zinc-500">
                   <Layers className="w-6 h-6 mx-auto opacity-45" />
@@ -190,9 +191,8 @@ export const ComponentLibraryDrawer: React.FC<ComponentLibraryDrawerProps> = ({
                 ))
               )}
             </div>
-          </motion.aside>
-        </div>
+        </>
       )}
-    </AnimatePresence>
+    </AccessibleDialog>
   );
 };

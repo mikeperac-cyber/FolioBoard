@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, X } from 'lucide-react';
 import { DESIGNER_WIDGETS, type WidgetCategory } from '../../data/widgetsRegistry';
 import type { WidgetKind } from '../../types/whiteboard';
+import { AccessibleDialog } from '../ui/AccessibleDialog';
 
 interface WidgetsDrawerProps {
   open: boolean;
@@ -33,22 +33,27 @@ export const WidgetsDrawer: React.FC<WidgetsDrawerProps> = ({
       : DESIGNER_WIDGETS.filter((w) => w.category === category);
 
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          initial={reducedMotion ? { opacity: 1 } : { opacity: 0, y: 18, scale: 0.96 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.97 }}
-          transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-          className={`fixed bottom-24 left-1/2 -translate-x-1/2 z-50 w-[min(94vw,780px)] rounded-3xl border p-5 backdrop-blur-2xl ${
-            darkMode
-              ? 'bg-zinc-900/95 border-zinc-700/90 text-zinc-100 shadow-[0_24px_70px_rgba(0,0,0,0.65)]'
-              : 'bg-white/95 border-zinc-200 text-zinc-900 shadow-[0_24px_70px_rgba(15,23,42,0.16)]'
-          }`}
-        >
+    <AccessibleDialog
+      open={open}
+      onClose={onClose}
+      variant="floating"
+      modal={false}
+      reducedMotion={reducedMotion}
+      initial={reducedMotion ? { opacity: 1 } : { opacity: 0, y: 18, scale: 0.96 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.97 }}
+      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+      className={`fixed bottom-24 left-1/2 -translate-x-1/2 z-50 w-[min(94vw,780px)] rounded-3xl border p-5 backdrop-blur-2xl ${
+        darkMode
+          ? 'bg-zinc-900/95 border-zinc-700/90 text-zinc-100 shadow-[0_24px_70px_rgba(0,0,0,0.65)]'
+          : 'bg-white/95 border-zinc-200 text-zinc-900 shadow-[0_24px_70px_rgba(15,23,42,0.16)]'
+      }`}
+    >
+      {({ titleId }) => (
+        <>
           <div className="flex items-center justify-between mb-3">
             <div>
-              <h2 className="text-sm font-semibold tracking-tight">
+              <h2 id={titleId} className="text-sm font-semibold tracking-tight">
                 Studio Widgets — Design, Lessons & Meetings
               </h2>
               <p className="text-xs text-zinc-500">
@@ -58,6 +63,7 @@ export const WidgetsDrawer: React.FC<WidgetsDrawerProps> = ({
             <button
               type="button"
               onClick={onClose}
+              aria-label="Close Studio Widgets"
               className="p-1.5 rounded-xl hover:bg-zinc-500/15 transition"
             >
               <X className="w-4 h-4" />
@@ -83,7 +89,12 @@ export const WidgetsDrawer: React.FC<WidgetsDrawerProps> = ({
             ))}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[52vh] overflow-y-auto pr-1">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Available studio widgets"
+            className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[52vh] overflow-y-auto pr-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
+          >
             {visibleWidgets.map((w, idx) => (
               <button
                 key={w.kind}
@@ -116,8 +127,8 @@ export const WidgetsDrawer: React.FC<WidgetsDrawerProps> = ({
               </button>
             ))}
           </div>
-        </motion.div>
+        </>
       )}
-    </AnimatePresence>
+    </AccessibleDialog>
   );
 };

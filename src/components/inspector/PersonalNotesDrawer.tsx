@@ -12,6 +12,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { AccessibleDialog } from '../ui/AccessibleDialog';
 
 interface PersonalTask {
   id: string;
@@ -102,37 +103,50 @@ export const PersonalNotesDrawer: React.FC<PersonalNotesDrawerProps> = React.mem
       };
     }, []);
 
-    if (!open) return null;
-
     const cardCls = darkMode
       ? 'bg-zinc-800/65 border-zinc-700/80 text-zinc-100'
       : 'bg-zinc-50 border-zinc-200 text-zinc-900';
 
     return (
-      <aside
-        aria-label="Personal Solo Studio"
+      <AccessibleDialog
+        open={open}
+        onClose={onClose}
+        variant="floating"
+        modal={false}
+        as="aside"
+        initial={{ opacity: 0, x: 24 }}
+        animate={{ opacity: 1, x: 0 }}
+        exit={{ opacity: 0, x: 24 }}
+        transition={{ duration: 0.16 }}
         className={`fixed top-20 right-4 z-30 w-72 max-h-[calc(100vh-140px)] flex flex-col rounded-2xl border backdrop-blur-md shadow-xl overflow-hidden ${
           darkMode
             ? 'bg-zinc-900/94 border-zinc-800 text-zinc-100'
             : 'bg-white/95 border-zinc-200 text-zinc-900'
         }`}
       >
-        <div className="px-3.5 py-2.5 border-b border-zinc-500/15 flex items-center justify-between">
-          <div className="flex items-center gap-2 text-xs font-semibold">
-            <NotebookPen className="w-3.5 h-3.5 text-indigo-500" />
-            <span>Personal Workspace</span>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close Personal Workspace"
-            className="p-1 rounded-lg hover:bg-zinc-500/15 transition"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
+        {({ titleId }) => (
+          <>
+            <div className="px-3.5 py-2.5 border-b border-zinc-500/15 flex items-center justify-between">
+              <div className="flex items-center gap-2 text-xs font-semibold">
+                <NotebookPen className="w-3.5 h-3.5 text-indigo-500" />
+                <h2 id={titleId}>Personal Workspace</h2>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close Personal Workspace"
+                className="p-1 rounded-lg hover:bg-zinc-500/15 transition"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
 
-        <div className="flex-1 overflow-y-auto p-3 space-y-3">
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="Personal workspace notes and tasks"
+              className="flex-1 overflow-y-auto p-3 space-y-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
+            >
           {/* Quick Blank Board */}
           <button
             type="button"
@@ -266,7 +280,12 @@ export const PersonalNotesDrawer: React.FC<PersonalNotesDrawerProps> = React.mem
               </button>
             </form>
 
-            <div className="space-y-1 max-h-36 overflow-y-auto">
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="Personal task checklist"
+              className="space-y-1 max-h-36 overflow-y-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
+            >
               {data.tasks.map((task) => (
                 <div
                   key={task.id}
@@ -309,7 +328,9 @@ export const PersonalNotesDrawer: React.FC<PersonalNotesDrawerProps> = React.mem
             </div>
           </div>
         </div>
-      </aside>
+          </>
+        )}
+      </AccessibleDialog>
     );
   }
 );

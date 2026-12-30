@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   Bot,
   Check,
@@ -11,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import type { RemotePeer, UserProfile } from '../../types/whiteboard';
+import { AccessibleDialog } from '../ui/AccessibleDialog';
 
 interface ShareModalProps {
   open: boolean;
@@ -56,48 +56,48 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   };
 
   return (
-    <AnimatePresence>
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="fixed inset-0 bg-black/40 backdrop-blur-xs"
-          />
-
-          <motion.div
-            initial={reducedMotion ? { opacity: 1 } : { opacity: 0, scale: 0.95, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95, y: 8 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-            className={`relative z-10 w-[min(94vw,520px)] rounded-3xl border p-6 space-y-5 ${
-              darkMode
-                ? 'bg-zinc-900 border-zinc-800 text-zinc-100 shadow-2xl'
-                : 'bg-white border-zinc-200 text-zinc-900 shadow-2xl'
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-2xl bg-indigo-500/15 text-indigo-500 flex items-center justify-center">
-                  <Share2 className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="text-sm font-semibold">Live Multiplayer Session Link</h2>
-                  <p className="text-xs text-zinc-500">
-                    Anyone opening this link joins room <span className="font-mono">#{roomId}</span> in real time
-                  </p>
-                </div>
+    <AccessibleDialog
+      open={open}
+      onClose={onClose}
+      variant="centered"
+      modal={true}
+      reducedMotion={reducedMotion}
+      backdropClassName="fixed inset-0 bg-black/40 backdrop-blur-xs"
+      initial={reducedMotion ? { opacity: 1 } : { opacity: 0, scale: 0.95, y: 12 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95, y: 8 }}
+      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+      className={`relative z-10 w-[min(94vw,520px)] rounded-3xl border p-6 space-y-5 ${
+        darkMode
+          ? 'bg-zinc-900 border-zinc-800 text-zinc-100 shadow-2xl'
+          : 'bg-white border-zinc-200 text-zinc-900 shadow-2xl'
+      }`}
+    >
+      {({ titleId }) => (
+        <>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-2xl bg-indigo-500/15 text-indigo-500 flex items-center justify-center">
+                <Share2 className="w-4 h-4" />
               </div>
-              <button
-                type="button"
-                onClick={onClose}
-                className="p-1.5 rounded-xl hover:bg-zinc-500/15 transition"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div>
+                <h2 id={titleId} className="text-sm font-semibold">
+                  Live Multiplayer Session Link
+                </h2>
+                <p className="text-xs text-zinc-500">
+                  Anyone opening this link joins room <span className="font-mono">#{roomId}</span> in real time
+                </p>
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close Share Session"
+              className="p-1.5 rounded-xl hover:bg-zinc-500/15 transition"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
 
             {/* Shareable Session Link */}
             <div className="space-y-2">
@@ -208,7 +208,12 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                 </button>
               </div>
 
-              <div className="space-y-1.5 max-h-32 overflow-y-auto">
+              <div
+                tabIndex={0}
+                role="region"
+                aria-label="Active collaborators"
+                className="space-y-1.5 max-h-32 overflow-y-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
+              >
                 <div className="flex items-center justify-between text-xs py-1">
                   <div className="flex items-center gap-2">
                     <span
@@ -236,9 +241,8 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                 ))}
               </div>
             </div>
-          </motion.div>
-        </div>
+        </>
       )}
-    </AnimatePresence>
+    </AccessibleDialog>
   );
 };

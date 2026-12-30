@@ -1,5 +1,4 @@
 import React, { useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   Check,
   Code2,
@@ -29,6 +28,7 @@ import {
   compileBoardToReactTailwindProject,
   parseReactJsxToCanvasElements,
 } from '../../services/codebaseSync';
+import { AccessibleDialog } from '../ui/AccessibleDialog';
 import {
   convertUrlMetadataToCanvas,
   extractSlidesFromPdfBytes,
@@ -298,50 +298,51 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   };
 
   return (
-    <AnimatePresence>
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="fixed inset-0 bg-black/40 backdrop-blur-xs"
-          />
-
-          <motion.div
-            initial={reducedMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-            className={`relative z-10 w-[min(94vw,620px)] rounded-3xl border flex flex-col overflow-hidden ${
-              darkMode
-                ? 'bg-zinc-900 border-zinc-800 text-zinc-100 shadow-2xl'
-                : 'bg-white border-zinc-200 text-zinc-900 shadow-2xl'
-            }`}
-          >
-            <div className="px-6 py-4 border-b border-zinc-500/15 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-2xl bg-indigo-500/15 text-indigo-500 flex items-center justify-center">
-                  <Download className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="text-sm font-semibold">Export & Project File Studio</h2>
-                  <p className="text-xs text-zinc-500">
-                    {elements.length} items · {bounds.width} × {bounds.height}pt canvas bounds
-                  </p>
-                </div>
+    <AccessibleDialog
+      open={open}
+      onClose={onClose}
+      variant="centered"
+      modal={true}
+      reducedMotion={reducedMotion}
+      backdropClassName="fixed inset-0 bg-black/40 backdrop-blur-xs"
+      className={`relative z-10 w-[min(94vw,620px)] rounded-3xl border flex flex-col overflow-hidden ${
+        darkMode
+          ? 'bg-zinc-900 border-zinc-800 text-zinc-100 shadow-2xl'
+          : 'bg-white border-zinc-200 text-zinc-900 shadow-2xl'
+      }`}
+    >
+      {({ titleId }) => (
+        <>
+          <div className="px-6 py-4 border-b border-zinc-500/15 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-2xl bg-indigo-500/15 text-indigo-500 flex items-center justify-center">
+                <Download className="w-4 h-4" />
               </div>
-              <button
-                type="button"
-                onClick={onClose}
-                className="p-1.5 rounded-xl hover:bg-zinc-500/15 transition"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div>
+                <h2 id={titleId} className="text-sm font-semibold">
+                  Export & Project File Studio
+                </h2>
+                <p className="text-xs text-zinc-500">
+                  {elements.length} items · {bounds.width} × {bounds.height}pt canvas bounds
+                </p>
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close Export Studio"
+              className="p-1.5 rounded-xl hover:bg-zinc-500/15 transition"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
 
-            <div className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Export options"
+            className="p-6 space-y-4 max-h-[80vh] overflow-y-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
+          >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 {/* 2x Retina PNG */}
                 <button
@@ -635,16 +636,20 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                         </button>
                       ))}
                     </div>
-                    <pre className="max-h-36 overflow-auto rounded-xl bg-zinc-950 text-indigo-200 p-3 text-[10px] font-mono leading-relaxed">
+                    <pre
+                      tabIndex={0}
+                      role="region"
+                      aria-label="Generated code preview"
+                      className="max-h-36 overflow-auto rounded-xl bg-zinc-950 text-indigo-200 p-3 text-[10px] font-mono leading-relaxed focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    >
                       {generatedRepoFiles[selectedCodeFile] || generatedRepoFiles['src/App.tsx']}
                     </pre>
                   </div>
                 )}
               </div>
             </div>
-          </motion.div>
-        </div>
+        </>
       )}
-    </AnimatePresence>
+    </AccessibleDialog>
   );
 };
