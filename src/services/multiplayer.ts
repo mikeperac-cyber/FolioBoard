@@ -1,4 +1,11 @@
 import type { CanvasElement, RemotePeer, UserProfile, Viewport } from '../types/whiteboard';
+import {
+  UNSAFE_KEYS,
+  filterSafeIds,
+  filterValidElements,
+  isValidCanvasElement,
+  sanitizeRemotePeer,
+} from '../../shared/wsPayloadValidation.mjs';
 
 export type SyncMessage =
   | { type: 'room-init'; roomId: string; elements: CanvasElement[]; peers: RemotePeer[] }
@@ -156,49 +163,65 @@ export class MultiplayerSessionClient {
   }
 
   private handleMessage(msg: SyncMessage, transport: SyncTransport = 'broadcast-channel') {
+    if (!msg || typeof msg !== 'object') return;
     switch (msg.type) {
-      case 'room-init':
-        this.callbacks.onInitRoom(
-          msg.elements || [],
-          (msg.peers || []).map((p) => ({ ...p, lastSeen: Date.now() }))
-        );
+      case 'room-init': {
+        const validElements = filterValidElements(msg.elements);
+        const validPeers: RemotePeer[] = [];
+        if (Array.isArray(msg.peers)) {
+          for (const rawPeer of msg.peers) {
+            const peer = sanitizeRemotePeer(rawPeer);
+            if (peer && peer.peerId !== this.profile.peerId) {
+              validPeers.push(peer);
+            }
+          }
+        }
+        this.callbacks.onInitRoom(validElements, validPeers);
         break;
-      case 'peer-join':
-        if (msg.peer.peerId !== this.profile.peerId) {
-          this.callbacks.onPeerJoin({ ...msg.peer, lastSeen: Date.now() }, transport);
+      }
+      case 'peer-join': {
+        const peer = sanitizeRemotePeer(msg.peer);
+        if (peer && peer.peerId !== this.profile.peerId) {
+          this.callbacks.onPeerJoin(peer, transport);
         }
         break;
+      }
       case 'peer-leave':
-        this.callbacks.onPeerLeave(msg.peerId);
-        break;
-      case 'cursor':
-        if (msg.peerId !== this.profile.peerId) {
-          this.callbacks.onRemoteCursor({
-            peerId: msg.peerId,
-            name: msg.name,
-            color: msg.color,
-            x: msg.x,
-            y: msg.y,
-            chatText: msg.chatText,
-            selectedIds: msg.selectedIds,
-            viewport: msg.viewport,
-            lastSeen: Date.now(),
-          });
+        if (
+          typeof msg.peerId === 'string' &&
+          msg.peerId.length > 0 &&
+          !UNSAFE_KEYS.has(msg.peerId)
+        ) {
+          this.callbacks.onPeerLeave(msg.peerId);
         }
         break;
+      case 'cursor': {
+        const peer = sanitizeRemotePeer(msg);
+        if (peer && peer.peerId !== this.profile.peerId) {
+          this.callbacks.onRemoteCursor(peer);
+        }
+        break;
+      }
       case 'element-upsert':
-        if (msg.peerId !== this.profile.peerId) {
+        if (msg.peerId !== this.profile.peerId && isValidCanvasElement(msg.element)) {
           this.callbacks.onElementUpsert(msg.element);
         }
         break;
       case 'elements-batch':
-        if (msg.peerId !== this.profile.peerId) {
-          this.callbacks.onElementsBatch(msg.elements, Boolean(msg.replaceAll));
+        if (msg.peerId !== this.profile.peerId && Array.isArray(msg.elements)) {
+          const validElements = filterValidElements(msg.elements);
+          const replaceAll = Boolean(msg.replaceAll);
+          if (validElements.length > 0 || (replaceAll && msg.elements.length === 0)) {
+            this.callbacks.onElementsBatch(validElements, replaceAll);
+          }
         }
         break;
       case 'element-delete':
-        if (msg.peerId !== this.profile.peerId) {
-          this.callbacks.onElementDelete(msg.ids);
+        if (msg.peerId !== this.profile.peerId && Array.isArray(msg.ids)) {
+          const safeIds = filterSafeIds(msg.ids);
+          if (safeIds.length > 0) {
+            this.callbacks.onElementDelete(safeIds);
+          }
         }
         break;
       case 'rtc-signal':
@@ -211,7 +234,7 @@ export class MultiplayerSessionClient {
         break;
       case 'huddle-state':
         if (msg.peerId !== this.profile.peerId) {
-          this.callbacks.onHuddleState?.(msg.peerId, msg.inHuddle, msg.muted);
+          this.callbacks.onHuddleState?.(msg.peerId, Boolean(msg.inHuddle), Boolean(msg.muted));
         }
         break;
     }

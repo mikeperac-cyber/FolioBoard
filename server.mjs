@@ -9,6 +9,12 @@ import zlib from 'node:zlib';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
+import {
+  filterSafeIds,
+  filterValidElements,
+  isValidCanvasElement,
+  sanitizeCursorPayload,
+} from './shared/wsPayloadValidation.mjs';
 
 const gzipAsync = promisify(zlib.gzip);
 const brotliCompressAsync = promisify(zlib.brotliCompress);
@@ -575,7 +581,6 @@ const server = http.createServer(async (req, res) => {
 
 const wss = new WebSocketServer({ noServer: true });
 const rooms = new Map();
-const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 server.on('upgrade', (request, socket, head) => {
   let url;
@@ -651,28 +656,54 @@ server.on('upgrade', (request, socket, head) => {
     ws.on('message', (data) => {
       try {
         const msg = JSON.parse(data.toString());
+        if (!msg || typeof msg !== 'object') return;
         if (msg.type === 'cursor') {
-          peer.x = Number(msg.x) || 0;
-          peer.y = Number(msg.y) || 0;
-          if (msg.name) peer.name = String(msg.name).slice(0, 32);
-          if (msg.color) peer.color = String(msg.color).slice(0, 16);
-          peer.chatText = msg.chatText;
-          if (msg.viewport) peer.viewport = msg.viewport;
-          broadcast(peerId, { ...msg, peerId, name: peer.name, color: peer.color });
-        } else if (msg.type === 'element-upsert' && typeof msg.element?.id === 'string' && !UNSAFE_KEYS.has(msg.element.id)) {
+          const sanitized = sanitizeCursorPayload(msg, peer);
+          peer.x = sanitized.x;
+          peer.y = sanitized.y;
+          peer.name = sanitized.name;
+          peer.color = sanitized.color;
+          peer.chatText = sanitized.chatText;
+          if (sanitized.viewport) peer.viewport = sanitized.viewport;
+          broadcast(peerId, {
+            type: 'cursor',
+            peerId,
+            name: peer.name,
+            color: peer.color,
+            x: peer.x,
+            y: peer.y,
+            chatText: peer.chatText,
+            selectedIds: sanitized.selectedIds,
+            viewport: peer.viewport,
+          });
+        } else if (msg.type === 'element-upsert' && isValidCanvasElement(msg.element)) {
           room.elements[msg.element.id] = msg.element;
           broadcast(peerId, { type: 'element-upsert', peerId, element: msg.element });
         } else if (msg.type === 'elements-batch' && Array.isArray(msg.elements)) {
-          if (msg.replaceAll) room.elements = Object.create(null);
-          for (const el of msg.elements) {
-            if (typeof el?.id === 'string' && !UNSAFE_KEYS.has(el.id)) room.elements[el.id] = el;
+          const validElements = filterValidElements(msg.elements);
+          const replaceAll = Boolean(msg.replaceAll);
+          if (replaceAll && (msg.elements.length === 0 || validElements.length > 0)) {
+            room.elements = Object.create(null);
           }
-          broadcast(peerId, { type: 'elements-batch', peerId, elements: msg.elements, replaceAll: Boolean(msg.replaceAll) });
+          for (const el of validElements) {
+            room.elements[el.id] = el;
+          }
+          if (validElements.length > 0 || (replaceAll && msg.elements.length === 0)) {
+            broadcast(peerId, {
+              type: 'elements-batch',
+              peerId,
+              elements: validElements,
+              replaceAll,
+            });
+          }
         } else if (msg.type === 'element-delete' && Array.isArray(msg.ids)) {
-          for (const id of msg.ids) {
-            if (typeof id === 'string' && !UNSAFE_KEYS.has(id)) delete room.elements[id];
+          const safeIds = filterSafeIds(msg.ids);
+          for (const id of safeIds) {
+            delete room.elements[id];
           }
-          broadcast(peerId, { type: 'element-delete', peerId, ids: msg.ids });
+          if (safeIds.length > 0) {
+            broadcast(peerId, { type: 'element-delete', peerId, ids: safeIds });
+          }
         } else if (msg.type === 'rtc-signal' && typeof msg.targetPeerId === 'string') {
           const targetPeer = room.peers.get(msg.targetPeerId);
           if (targetPeer && targetPeer.ws.readyState === WebSocket.OPEN) {
