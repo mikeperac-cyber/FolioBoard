@@ -125,7 +125,7 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
     else onPatchElements(ids, { height: Math.max(24, Math.round(parsed)) }, 'Inspector size');
   };
 
-  const inputCls = `w-full px-2 py-1 rounded-lg border text-[11px] font-mono outline-none ${
+  const inputCls = `w-full px-2 py-1 rounded-lg border text-[11px] font-mono focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
     darkMode
       ? 'bg-zinc-800/85 border-zinc-700 text-zinc-100'
       : 'bg-zinc-50 border-zinc-200 text-zinc-900'

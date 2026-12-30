@@ -104,7 +104,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Filter 20 performance, style & control flags..."
-                  className="bg-transparent text-xs outline-none w-full"
+                  className="bg-transparent text-xs focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] w-full"
                 />
               </div>
 
