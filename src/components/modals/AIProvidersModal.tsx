@@ -32,6 +32,14 @@ import type {
   AIProvidersVault,
   AIProviderUserConfig,
 } from '../../types/whiteboard';
+import {
+  AccessibleTab,
+  AccessibleTabList,
+  AccessibleTabPanel,
+  AccessibleTabs,
+} from '../a11y/AccessibleTabs';
+
+const AI_PROVIDER_TABS = ['signin', 'vault'] as const;
 
 interface AIProvidersModalProps {
   open: boolean;
@@ -134,6 +142,7 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                 : 'bg-white border-zinc-200 text-zinc-900 shadow-2xl'
             }`}
           >
+            <AccessibleTabs tabs={AI_PROVIDER_TABS} activeTab={tab} onChange={setTab}>
             {/* Header + Segmented Mode Switcher */}
             <div className="px-6 py-4 border-b border-zinc-500/15 flex items-center justify-between gap-3 flex-wrap">
               <div className="flex items-center gap-3">
@@ -153,14 +162,14 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
               </div>
 
               <div className="flex items-center gap-2">
-                <div
+                <AccessibleTabList
+                  aria-label="AI Studio access modes"
                   className={`inline-flex p-1 rounded-2xl border text-xs font-semibold ${
                     darkMode ? 'bg-zinc-950 border-zinc-800' : 'bg-zinc-100 border-zinc-200'
                   }`}
                 >
-                  <button
-                    type="button"
-                    onClick={() => setTab('signin')}
+                  <AccessibleTab
+                    value="signin"
                     className={`px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition ${
                       tab === 'signin'
                         ? 'bg-indigo-600 text-white shadow-xs'
@@ -169,10 +178,9 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                   >
                     <LogIn className="w-3.5 h-3.5" />
                     Quick Sign-In (No Key)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTab('vault')}
+                  </AccessibleTab>
+                  <AccessibleTab
+                    value="vault"
                     className={`px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition ${
                       tab === 'vault'
                         ? 'bg-indigo-600 text-white shadow-xs'
@@ -181,8 +189,8 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                   >
                     <KeyRound className="w-3.5 h-3.5" />
                     API Key Vault ({AI_PROVIDERS.length})
-                  </button>
-                </div>
+                  </AccessibleTab>
+                </AccessibleTabList>
 
                 <button
                   type="button"
@@ -195,8 +203,10 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
             </div>
 
             {/* TAB 1: ZERO-API-KEY BROWSER SIGN-IN */}
-            {tab === 'signin' ? (
-              <div className="flex-1 p-6 overflow-y-auto flex flex-col justify-between gap-5">
+            <AccessibleTabPanel
+              value="signin"
+              className="flex-1 p-6 overflow-y-auto flex flex-col justify-between gap-5"
+            >
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   {/* Left Card: Managed Browser Account Sign-In */}
                   <div
@@ -431,10 +441,13 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                     </button>
                   </div>
                 </div>
-              </div>
-            ) : (
-              /* TAB 2: 25-PROVIDER BYOK API KEY VAULT */
-              <div className="flex-1 flex flex-col md:flex-row min-h-0">
+            </AccessibleTabPanel>
+
+            {/* TAB 2: 25-PROVIDER BYOK API KEY VAULT */}
+            <AccessibleTabPanel
+              value="vault"
+              className="flex-1 flex flex-col md:flex-row min-h-0"
+            >
                 <div className="w-full md:w-72 border-b md:border-b-0 md:border-r border-zinc-500/15 flex flex-col min-h-0">
                   <div className="p-3 border-b border-zinc-500/15">
                     <div
@@ -744,8 +757,8 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                     </div>
                   </div>
                 </div>
-              </div>
-            )}
+            </AccessibleTabPanel>
+            </AccessibleTabs>
           </motion.div>
         </div>
       )}

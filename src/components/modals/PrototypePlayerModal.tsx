@@ -182,11 +182,6 @@ export const PrototypePlayerModal: React.FC<PrototypePlayerModalProps> = ({
                   animate={{ opacity: 1, x: 0, scale: 1 }}
                   exit={{ opacity: 0, x: -28, scale: 0.98 }}
                   transition={{ duration: 0.2 }}
-                  onClick={() => {
-                    if (currentScreen.type !== 'ui-preview') {
-                      triggerAction('click');
-                    }
-                  }}
                   className={`relative rounded-3xl border-2 shadow-2xl overflow-hidden flex flex-col justify-between transition-all ${
                     flashHotspots
                       ? 'border-indigo-400 ring-4 ring-indigo-500/35'
@@ -207,30 +202,37 @@ export const PrototypePlayerModal: React.FC<PrototypePlayerModalProps> = ({
                       />
                     </div>
                   ) : currentScreen.type === 'frame' && frameSvgUri ? (
-                    <div className="flex-1 flex items-center justify-center p-4 bg-zinc-950 cursor-pointer">
+                    <button
+                      type="button"
+                      onClick={() => triggerAction('click')}
+                      aria-label={`Advance from ${getPrototypeScreenLabel(currentScreen)}`}
+                      className="flex-1 w-full flex items-center justify-center p-4 bg-zinc-950 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-400"
+                    >
                       <img
                         src={frameSvgUri}
                         alt={currentScreen.title}
                         className="max-w-full max-h-[440px] object-contain rounded-xl"
                       />
-                    </div>
+                    </button>
                   ) : (
-                    <div className="flex-1 flex flex-col items-center justify-center p-8 text-center cursor-pointer">
-                      <div
+                    <button
+                      type="button"
+                      onClick={() => triggerAction('click')}
+                      aria-label={`Advance from ${getPrototypeScreenLabel(currentScreen)}`}
+                      className="flex-1 w-full flex flex-col items-center justify-center p-8 text-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-400"
+                    >
+                      <span
                         className="px-6 py-4 rounded-2xl text-base font-bold text-white shadow-lg"
                         style={{ backgroundColor: currentScreen.color }}
                       >
                         {getPrototypeScreenLabel(currentScreen)}
-                      </div>
-                    </div>
+                      </span>
+                    </button>
                   )}
 
                   {/* Wired Hotspot Action Strip */}
                   {outgoing.length > 0 && (
-                    <div
-                      onClick={(e) => e.stopPropagation()}
-                      className="px-4 py-3 border-t border-zinc-800 bg-zinc-950/90 flex items-center justify-between gap-2 flex-wrap"
-                    >
+                    <div className="px-4 py-3 border-t border-zinc-800 bg-zinc-950/90 flex items-center justify-between gap-2 flex-wrap">
                       <span className="inline-flex items-center gap-1.5 text-[11px] text-indigo-400 font-semibold">
                         <MousePointerClick className="w-3.5 h-3.5" />
                         Interactive Hotspots:
@@ -239,6 +241,7 @@ export const PrototypePlayerModal: React.FC<PrototypePlayerModalProps> = ({
                         {outgoing.map((tr) => (
                           <button
                             key={tr.connectorId}
+                            type="button"
                             onClick={() => navigate(tr.targetId)}
                             className={`px-3 py-1 rounded-xl text-xs font-semibold transition ${
                               flashHotspots

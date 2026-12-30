@@ -36,6 +36,12 @@ import {
   validatePublicImportUrl,
 } from '../../services/documentDeckEngine';
 import { csvToSwimlane } from '../../services/autoLayoutEngine';
+import {
+  AccessibleTab,
+  AccessibleTabList,
+  AccessibleTabPanel,
+  AccessibleTabs,
+} from '../a11y/AccessibleTabs';
 
 interface ExportModalProps {
   open: boolean;
@@ -83,6 +89,16 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     () => (open ? compileBoardToReactTailwindProject(boardTitle, elements) : {}),
     [open, boardTitle, elements]
   );
+
+  const generatedCodeFileNames = React.useMemo(
+    () => Object.keys(generatedRepoFiles),
+    [generatedRepoFiles]
+  );
+
+  const activeCodeFile =
+    generatedCodeFileNames.includes(selectedCodeFile)
+      ? selectedCodeFile
+      : generatedCodeFileNames[0] || '';
 
   const handleSyncReactTailwindBundle = async () => {
     try {
@@ -617,28 +633,40 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   </div>
                 </div>
 
-                {Object.keys(generatedRepoFiles).length > 0 && (
-                  <div className="space-y-1.5">
-                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                      {Object.keys(generatedRepoFiles).map((fname) => (
-                        <button
-                          key={fname}
-                          type="button"
-                          onClick={() => setSelectedCodeFile(fname)}
-                          className={`px-2 py-1 rounded-lg text-[10px] font-mono whitespace-nowrap transition ${
-                            selectedCodeFile === fname
-                              ? 'bg-fuchsia-600 text-white'
-                              : 'bg-zinc-500/15 hover:bg-zinc-500/25'
-                          }`}
-                        >
-                          {fname}
-                        </button>
+                {generatedCodeFileNames.length > 0 && (
+                  <AccessibleTabs
+                    tabs={generatedCodeFileNames}
+                    activeTab={activeCodeFile}
+                    onChange={setSelectedCodeFile}
+                  >
+                    <div className="space-y-1.5">
+                      <AccessibleTabList
+                        aria-label="Generated code files"
+                        className="flex items-center gap-1.5 overflow-x-auto pb-1"
+                      >
+                        {generatedCodeFileNames.map((fname) => (
+                          <AccessibleTab
+                            key={fname}
+                            value={fname}
+                            className={`px-2 py-1 rounded-lg text-[10px] font-mono whitespace-nowrap transition ${
+                              activeCodeFile === fname
+                                ? 'bg-fuchsia-600 text-white'
+                                : 'bg-zinc-500/15 hover:bg-zinc-500/25'
+                            }`}
+                          >
+                            {fname}
+                          </AccessibleTab>
+                        ))}
+                      </AccessibleTabList>
+                      {generatedCodeFileNames.map((fname) => (
+                        <AccessibleTabPanel key={fname} value={fname}>
+                          <pre className="max-h-36 overflow-auto rounded-xl bg-zinc-950 text-indigo-200 p-3 text-[10px] font-mono leading-relaxed">
+                            {generatedRepoFiles[fname]}
+                          </pre>
+                        </AccessibleTabPanel>
                       ))}
                     </div>
-                    <pre className="max-h-36 overflow-auto rounded-xl bg-zinc-950 text-indigo-200 p-3 text-[10px] font-mono leading-relaxed">
-                      {generatedRepoFiles[selectedCodeFile] || generatedRepoFiles['src/App.tsx']}
-                    </pre>
-                  </div>
+                  </AccessibleTabs>
                 )}
               </div>
             </div>

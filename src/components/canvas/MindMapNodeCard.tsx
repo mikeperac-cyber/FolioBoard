@@ -1,6 +1,7 @@
 import React from 'react';
 import { GitFork, Plus, Sparkles } from 'lucide-react';
 import type { MindMapNodeElement } from '../../types/whiteboard';
+import { FOCUS_REVEAL_CLASS } from '../a11y/focusReveal';
 
 interface MindMapNodeCardProps {
   element: MindMapNodeElement;
@@ -28,7 +29,7 @@ export const MindMapNodeCard: React.FC<MindMapNodeCardProps> = ({
 
   return (
     <div
-      className={`relative w-full h-full flex items-center justify-between gap-2 px-3.5 transition-all border-2 ${
+      className={`group relative w-full h-full flex items-center justify-between gap-2 px-3.5 transition-all border-2 ${
         isRoot
           ? 'text-white shadow-lg'
           : darkMode
@@ -82,7 +83,7 @@ export const MindMapNodeCard: React.FC<MindMapNodeCardProps> = ({
       </div>
 
       <div
-        className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
+        className={`flex items-center gap-1 shrink-0 ${FOCUS_REVEAL_CLASS} transition-opacity`}
         onPointerDown={(e) => e.stopPropagation()}
       >
         <button

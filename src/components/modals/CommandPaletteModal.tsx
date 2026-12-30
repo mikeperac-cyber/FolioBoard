@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Command, CornerDownLeft, Search } from 'lucide-react';
 import {
@@ -13,6 +13,10 @@ interface CommandPaletteModalProps {
   onClose: () => void;
 }
 
+function sanitizeOptionIdSegment(value: string): string {
+  return value.replace(/[^a-zA-Z0-9_-]/g, '_');
+}
+
 export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   open,
   darkMode,
@@ -21,11 +25,20 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
 }) => {
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+  const baseId = useId();
+  const listboxId = `${baseId}-listbox`;
+  const optionRefs = useRef<Record<string, HTMLElement | null>>({});
+
+  const getOptionId = (cmdId: string) =>
+    `${baseId}-option-${sanitizeOptionIdSegment(cmdId)}`;
 
   const filtered = useMemo(
     () => fuzzyFilterCommands(commands, query).slice(0, 18),
     [commands, query]
   );
+
+  const activeCommand = filtered[activeIndex];
+  const activeOptionId = activeCommand ? getOptionId(activeCommand.id) : undefined;
 
   useEffect(() => {
     if (open) {
@@ -41,6 +54,14 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   useEffect(() => {
     setActiveIndex((i) => Math.min(i, Math.max(0, filtered.length - 1)));
   }, [filtered.length]);
+
+  useEffect(() => {
+    if (!open || !activeCommand) return;
+    const optionEl = optionRefs.current[activeCommand.id];
+    if (optionEl && typeof optionEl.scrollIntoView === 'function') {
+      optionEl.scrollIntoView({ block: 'nearest' });
+    }
+  }, [open, activeCommand, activeIndex]);
 
   return (
     <AnimatePresence>
@@ -68,6 +89,12 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
               <input
                 autoFocus
                 type="text"
+                role="combobox"
+                aria-label="Search studio commands"
+                aria-expanded={open}
+                aria-controls={listboxId}
+                aria-autocomplete="list"
+                aria-activedescendant={activeOptionId}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
@@ -76,10 +103,24 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                     onClose();
                   } else if (e.key === 'ArrowDown') {
                     e.preventDefault();
-                    setActiveIndex((i) => Math.min(Math.max(0, filtered.length - 1), i + 1));
+                    if (filtered.length > 0) {
+                      setActiveIndex((i) => Math.min(filtered.length - 1, i + 1));
+                    }
                   } else if (e.key === 'ArrowUp') {
                     e.preventDefault();
-                    setActiveIndex((i) => Math.max(0, i - 1));
+                    if (filtered.length > 0) {
+                      setActiveIndex((i) => Math.max(0, i - 1));
+                    }
+                  } else if (e.key === 'Home') {
+                    if (filtered.length > 0) {
+                      e.preventDefault();
+                      setActiveIndex(0);
+                    }
+                  } else if (e.key === 'End') {
+                    if (filtered.length > 0) {
+                      e.preventDefault();
+                      setActiveIndex(filtered.length - 1);
+                    }
                   } else if (e.key === 'Enter' && filtered[activeIndex]) {
                     e.preventDefault();
                     filtered[activeIndex].run();
@@ -94,7 +135,12 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
               </kbd>
             </div>
 
-            <div className="max-h-80 overflow-y-auto p-2 space-y-0.5">
+            <div
+              id={listboxId}
+              role="listbox"
+              aria-label="Studio commands"
+              className="max-h-80 overflow-y-auto p-2 space-y-0.5"
+            >
               {filtered.length === 0 ? (
                 <div className="py-10 text-center text-xs text-zinc-500">
                   No matching studio command found.
@@ -102,10 +148,18 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
               ) : (
                 filtered.map((cmd, idx) => {
                   const active = idx === activeIndex;
+                  const optionId = getOptionId(cmd.id);
                   return (
                     <button
                       key={cmd.id}
+                      ref={(el) => {
+                        optionRefs.current[cmd.id] = el;
+                      }}
+                      id={optionId}
                       type="button"
+                      role="option"
+                      aria-selected={active}
+                      tabIndex={-1}
                       onMouseEnter={() => setActiveIndex(idx)}
                       onClick={() => {
                         cmd.run();

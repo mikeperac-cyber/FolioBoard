@@ -17,6 +17,8 @@ import type {
   WorkspaceBoardMeta,
   WorkspaceFolder,
 } from '../../types/whiteboard';
+import { AccessibleActionRow } from '../a11y/AccessibleActionRow';
+import { FOCUS_REVEAL_CLASS } from '../a11y/focusReveal';
 
 interface WorkspaceDrawerProps {
   open: boolean;
@@ -262,55 +264,61 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
                   ? `data:image/svg+xml;utf8,${encodeURIComponent(board.previewSvg)}`
                   : null;
                 return (
-                  <div
+                  <AccessibleActionRow
                     key={board.id}
-                    onClick={() => onSelectBoard(board)}
-                    className={`group flex items-center gap-3 p-2.5 rounded-2xl border cursor-pointer transition ${
+                    onActivate={() => onSelectBoard(board)}
+                    primaryAriaCurrent={isActive ? 'true' : undefined}
+                    className={`group flex items-center gap-3 p-2.5 rounded-2xl border transition ${
                       isActive
                         ? 'border-indigo-500 bg-indigo-500/10'
                         : darkMode
                         ? 'border-zinc-800/80 bg-zinc-900/60 hover:border-zinc-700'
                         : 'border-zinc-200/80 bg-zinc-50/70 hover:border-zinc-300'
                     }`}
-                  >
-                    <div className="w-20 h-14 rounded-xl overflow-hidden bg-zinc-900/20 border border-zinc-500/15 shrink-0 flex items-center justify-center">
-                      {svgDataUri ? (
-                        <img
-                          src={svgDataUri}
-                          alt={board.title}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <LayoutGrid className="w-4 h-4 opacity-30" />
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-bold truncate">{board.title}</span>
-                        {isActive && (
-                          <span className="px-1.5 py-0.5 text-[9px] font-bold rounded-full bg-indigo-600 text-white">
-                            ACTIVE
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[11px] opacity-60 truncate">
-                        Room #{board.roomId} · {board.elementCount} items ·{' '}
-                        {board.snapshots.length} snaps
-                      </div>
-                    </div>
-                    {boards.length > 1 && (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onDeleteBoard(board.id);
-                        }}
-                        className="opacity-0 group-hover:opacity-100 p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10 transition"
-                        title="Delete Board"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
+                    primaryClassName="flex items-center gap-3 rounded-xl cursor-pointer"
+                    primaryContent={
+                      <>
+                        <div className="w-20 h-14 rounded-xl overflow-hidden bg-zinc-900/20 border border-zinc-500/15 shrink-0 flex items-center justify-center">
+                          {svgDataUri ? (
+                            <img
+                              src={svgDataUri}
+                              alt={board.title}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <LayoutGrid className="w-4 h-4 opacity-30" />
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-bold truncate">{board.title}</span>
+                            {isActive && (
+                              <span className="px-1.5 py-0.5 text-[9px] font-bold rounded-full bg-indigo-600 text-white">
+                                ACTIVE
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] opacity-60 truncate">
+                            Room #{board.roomId} · {board.elementCount} items ·{' '}
+                            {board.snapshots.length} snaps
+                          </div>
+                        </div>
+                      </>
+                    }
+                    secondaryActions={
+                      boards.length > 1 ? (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteBoard(board.id)}
+                          aria-label={`Delete board ${board.title}`}
+                          className={`${FOCUS_REVEAL_CLASS} p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/60 transition`}
+                          title="Delete Board"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      ) : undefined
+                    }
+                  />
                 );
               })}
             </div>
