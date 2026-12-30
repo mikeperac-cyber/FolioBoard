@@ -18,6 +18,8 @@ import {
 import { UIPreviewCard } from '../canvas/UIPreviewCard';
 import { exportCanvasToSvg } from '../../utils/exportBoard';
 import { getChildIdsInsideFrame } from '../../utils/geometry';
+import { IconButton } from '../ui/IconButton';
+import { AccessibleSelect } from '../ui/FormField';
 
 interface PrototypePlayerModalProps {
   open: boolean;
@@ -120,7 +122,8 @@ export const PrototypePlayerModal: React.FC<PrototypePlayerModalProps> = ({
               </button>
 
               {graph.screens.length > 0 && (
-                <select
+                <AccessibleSelect
+                  srOnlyLabel="Jump to prototype screen"
                   value={currentId || ''}
                   onChange={(e) => setHistory([e.target.value])}
                   className="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-zinc-900 border border-zinc-800 outline-none"
@@ -130,37 +133,39 @@ export const PrototypePlayerModal: React.FC<PrototypePlayerModalProps> = ({
                       {getPrototypeScreenLabel(s)}
                     </option>
                   ))}
-                </select>
+                </AccessibleSelect>
               )}
 
               <div className="inline-flex p-0.5 rounded-xl bg-zinc-900 border border-zinc-800">
-                <button
+                <IconButton
+                  label="Desktop Frame"
+                  pressed={device === 'desktop'}
                   onClick={() => setDevice('desktop')}
                   className={`p-1.5 rounded-lg ${
                     device === 'desktop' ? 'bg-indigo-600 text-white' : 'text-zinc-400'
                   }`}
-                  title="Desktop Frame"
                 >
                   <Monitor className="w-3.5 h-3.5" />
-                </button>
-                <button
+                </IconButton>
+                <IconButton
+                  label="Mobile Frame"
+                  pressed={device === 'mobile'}
                   onClick={() => setDevice('mobile')}
                   className={`p-1.5 rounded-lg ${
                     device === 'mobile' ? 'bg-indigo-600 text-white' : 'text-zinc-400'
                   }`}
-                  title="Mobile Frame"
                 >
                   <Smartphone className="w-3.5 h-3.5" />
-                </button>
+                </IconButton>
               </div>
 
-              <button
+              <IconButton
+                label="Exit Prototype Player"
                 onClick={onClose}
                 className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 hover:bg-zinc-800"
-                title="Exit Prototype Player"
               >
                 <X className="w-4 h-4" />
-              </button>
+              </IconButton>
             </div>
           </div>
 

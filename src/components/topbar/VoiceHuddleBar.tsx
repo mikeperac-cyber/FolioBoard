@@ -1,6 +1,8 @@
 import React, { useRef, useState } from 'react';
 import { Headphones, Mic, MicOff, PhoneOff, Send, Sparkles } from 'lucide-react';
 import { startPushToTalkRecognition } from '../../services/voiceAndHuddle';
+import { IconButton } from '../ui/IconButton';
+import { AccessibleInput } from '../ui/FormField';
 
 interface VoiceHuddleBarProps {
   darkMode: boolean;
@@ -57,9 +59,12 @@ export const VoiceHuddleBar: React.FC<VoiceHuddleBarProps> = ({
   return (
     <div className="relative flex items-center gap-1.5">
       {/* Speak-to-Draw Push-to-Talk */}
-      <button
-        type="button"
+      <IconButton
         onClick={handleToggleSpeakToDraw}
+        label={listening ? 'Stop listening for voice command' : 'Speak to Draw'}
+        tooltip="Speak to Draw — dictate visuals, charts, or tool switches"
+        pressed={listening}
+        expanded={showPromptPopover}
         className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition ${
           listening
             ? 'bg-rose-600 text-white border-rose-500 animate-pulse'
@@ -67,23 +72,21 @@ export const VoiceHuddleBar: React.FC<VoiceHuddleBarProps> = ({
             ? 'bg-zinc-900/90 border-zinc-800 hover:border-indigo-500/60 text-zinc-200'
             : 'bg-white/90 border-zinc-200 hover:border-indigo-400 text-zinc-800'
         }`}
-        title="Speak to Draw — dictate visuals, charts, or tool switches"
       >
         <Mic className="w-3.5 h-3.5 text-indigo-500" />
         <span className="hidden xl:inline">{listening ? 'Listening…' : 'Speak'}</span>
-      </button>
+      </IconButton>
 
       {/* Live Room Audio Huddle */}
       {!inHuddle ? (
-        <button
-          type="button"
+        <IconButton
           onClick={onJoinHuddle}
+          label="Join Live Room Audio Huddle"
           className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition ${
             darkMode
               ? 'bg-zinc-900/90 border-zinc-800 hover:border-emerald-500/60 text-zinc-200'
               : 'bg-white/90 border-zinc-200 hover:border-emerald-400 text-zinc-800'
           }`}
-          title="Join Live Room Audio Huddle"
         >
           <Headphones className="w-3.5 h-3.5 text-emerald-500" />
           <span className="hidden xl:inline">Huddle</span>
@@ -92,26 +95,25 @@ export const VoiceHuddleBar: React.FC<VoiceHuddleBarProps> = ({
               {huddlePeerCount}
             </span>
           )}
-        </button>
+        </IconButton>
       ) : (
         <div className="inline-flex items-center gap-1 px-2 py-1 rounded-xl border border-emerald-500/40 bg-emerald-500/15 text-emerald-500 text-xs font-semibold">
-          <button
-            type="button"
+          <IconButton
             onClick={onToggleMute}
+            label={muted ? 'Unmute Mic' : 'Mute Mic'}
+            pressed={muted}
             className="p-1 rounded-lg hover:bg-emerald-500/20"
-            title={muted ? 'Unmute Mic' : 'Mute Mic'}
           >
             {muted ? <MicOff className="w-3.5 h-3.5 text-rose-500" /> : <Mic className="w-3.5 h-3.5" />}
-          </button>
+          </IconButton>
           <span className="text-[11px] font-bold">{Math.max(1, huddlePeerCount)} live</span>
-          <button
-            type="button"
+          <IconButton
             onClick={onLeaveHuddle}
+            label="Leave Audio Huddle"
             className="p-1 rounded-lg text-rose-500 hover:bg-rose-500/20"
-            title="Leave Audio Huddle"
           >
             <PhoneOff className="w-3.5 h-3.5" />
-          </button>
+          </IconButton>
         </div>
       )}
 
@@ -126,24 +128,25 @@ export const VoiceHuddleBar: React.FC<VoiceHuddleBarProps> = ({
         >
           <div className="flex items-center justify-between text-[11px] font-bold">
             <span className="inline-flex items-center gap-1 text-indigo-500">
-              <Sparkles className="w-3.5 h-3.5" />
+              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
               Speak-to-Draw Command
             </span>
-            <button
-              type="button"
+            <IconButton
+              label="Close Speak-to-Draw Command"
               onClick={() => setShowPromptPopover(false)}
               className="opacity-60 hover:opacity-100"
             >
               ✕
-            </button>
+            </IconButton>
           </div>
           <div className="flex items-center gap-1.5">
-            <input
+            <AccessibleInput
               autoFocus
               type="text"
               value={manualText}
               onChange={(e) => setManualText(e.target.value)}
               placeholder="e.g. Draw a funnel chart for signup"
+              srOnlyLabel="Speak-to-Draw command"
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && manualText.trim()) {
                   onVoiceTranscript(manualText.trim());
@@ -155,8 +158,8 @@ export const VoiceHuddleBar: React.FC<VoiceHuddleBarProps> = ({
                 darkMode ? 'bg-zinc-900 border-zinc-800' : 'bg-zinc-50 border-zinc-200'
               }`}
             />
-            <button
-              type="button"
+            <IconButton
+              label="Run voice command"
               onClick={() => {
                 if (!manualText.trim()) return;
                 onVoiceTranscript(manualText.trim());
@@ -166,7 +169,7 @@ export const VoiceHuddleBar: React.FC<VoiceHuddleBarProps> = ({
               className="p-1.5 rounded-xl bg-indigo-600 text-white hover:bg-indigo-500"
             >
               <Send className="w-3.5 h-3.5" />
-            </button>
+            </IconButton>
           </div>
         </div>
       )}

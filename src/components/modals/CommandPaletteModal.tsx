@@ -5,6 +5,7 @@ import {
   fuzzyFilterCommands,
   type CommandPaletteItem,
 } from '../../services/commandAndSearch';
+import { AccessibleInput } from '../ui/FormField';
 
 interface CommandPaletteModalProps {
   open: boolean;
@@ -64,8 +65,9 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
             }`}
           >
             <div className="px-4 py-3 border-b border-zinc-500/15 flex items-center gap-2.5">
-              <Search className="w-4 h-4 text-indigo-500 shrink-0" />
-              <input
+              <Search className="w-4 h-4 text-indigo-500 shrink-0" aria-hidden="true" />
+              <AccessibleInput
+                srOnlyLabel="Search studio commands"
                 autoFocus
                 type="text"
                 value={query}

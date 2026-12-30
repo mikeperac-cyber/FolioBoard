@@ -2725,6 +2725,17 @@ export function App() {
           onOpenShareModal={() => setShareModalOpen(true)}
           onOpenSettings={() => setSettingsOpen(true)}
           showRulers={customization.showRulers}
+          isWorkspaceOpen={workspaceOpen}
+          isTemplatesOpen={templatesModalOpen}
+          isAIModalOpen={aiModalOpen}
+          isPrototypeOpen={prototypeModalOpen}
+          isExportOpen={exportModalOpen}
+          isCommandPaletteOpen={commandPaletteOpen}
+          isCustomizeOpen={customizeModalOpen}
+          isShareOpen={shareModalOpen}
+          isSettingsOpen={settingsOpen}
+          isShortcutsOpen={shortcutsModalOpen}
+          isZenMode={customization.zenMode}
         />
       )}
 

@@ -1,6 +1,8 @@
 import React from 'react';
 import { Columns3, Download, LayoutList, Plus, Sparkles, Table2 } from 'lucide-react';
 import type { SwimlaneElement } from '../../types/whiteboard';
+import { IconButton } from '../ui/IconButton';
+import { AccessibleInput } from '../ui/FormField';
 
 interface SwimlaneCardProps {
   element: SwimlaneElement;
@@ -52,7 +54,8 @@ export const SwimlaneCard: React.FC<SwimlaneCardProps> = ({
           ) : (
             <Table2 className="w-4 h-4 shrink-0" style={{ color: element.color }} />
           )}
-          <input
+          <AccessibleInput
+            srOnlyLabel="Swimlane board title"
             type="text"
             value={element.title}
             onPointerDown={(e) => e.stopPropagation()}
@@ -121,7 +124,8 @@ export const SwimlaneCard: React.FC<SwimlaneCardProps> = ({
                 className="h-7 px-2.5 flex items-center justify-between border-b border-zinc-500/15"
                 onPointerDown={(e) => e.stopPropagation()}
               >
-                <input
+                <AccessibleInput
+                  srOnlyLabel={`Column ${colIdx + 1} title`}
                   type="text"
                   value={colName}
                   onChange={(e) => {
@@ -131,13 +135,13 @@ export const SwimlaneCard: React.FC<SwimlaneCardProps> = ({
                   }}
                   className="bg-transparent text-[11px] font-bold uppercase tracking-wide outline-none w-full"
                 />
-                <button
+                <IconButton
+                  label={`Add card to ${colName}`}
                   onClick={() => onAddKanbanCard(colIdx)}
                   className="p-0.5 rounded hover:bg-zinc-500/20 opacity-75 hover:opacity-100"
-                  title={`Add card to ${colName}`}
                 >
                   <Plus className="w-3.5 h-3.5" />
-                </button>
+                </IconButton>
               </div>
               <div className="flex-1 pointer-events-none" />
             </div>
@@ -158,7 +162,8 @@ export const SwimlaneCard: React.FC<SwimlaneCardProps> = ({
                       darkMode ? 'border-zinc-800 bg-zinc-900' : 'border-zinc-200 bg-zinc-100'
                     }`}
                   >
-                    <input
+                    <AccessibleInput
+                      srOnlyLabel={`Table column ${cIdx + 1} header`}
                       type="text"
                       value={colName}
                       onChange={(e) => {
@@ -175,14 +180,15 @@ export const SwimlaneCard: React.FC<SwimlaneCardProps> = ({
             <tbody>
               {rows.map((row, rIdx) => (
                 <tr key={rIdx}>
-                  {cols.map((_, cIdx) => (
+                  {cols.map((colName, cIdx) => (
                     <td
                       key={cIdx}
                       className={`border px-2 py-1 ${
                         darkMode ? 'border-zinc-800' : 'border-zinc-200'
                       }`}
                     >
-                      <input
+                      <AccessibleInput
+                        srOnlyLabel={`Row ${rIdx + 1} ${colName || `column ${cIdx + 1}`}`}
                         type="text"
                         value={row[cIdx] ?? ''}
                         onChange={(e) => updateCell(rIdx, cIdx, e.target.value)}

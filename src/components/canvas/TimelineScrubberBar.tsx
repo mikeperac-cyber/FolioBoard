@@ -6,6 +6,8 @@ import type {
   TimelineKeyframe,
 } from '../../types/whiteboard';
 import { diffCanvasBranches } from '../../services/timeTravel';
+import { IconButton } from '../ui/IconButton';
+import { AccessibleInput, AccessibleSelect } from '../ui/FormField';
 
 interface TimelineScrubberBarProps {
   open: boolean;
@@ -89,7 +91,8 @@ export const TimelineScrubberBar: React.FC<TimelineScrubberBarProps> = ({
 
       {/* Range Slider */}
       <div className="flex-1 min-w-[180px] flex items-center gap-2.5">
-        <input
+        <AccessibleInput
+          srOnlyLabel="Timeline keyframe scrubber"
           type="range"
           min={0}
           max={safeMax}
@@ -113,8 +116,9 @@ export const TimelineScrubberBar: React.FC<TimelineScrubberBarProps> = ({
 
       {/* Branch Selector */}
       <div className="flex items-center gap-1.5">
-        <GitBranch className="w-3.5 h-3.5 text-fuchsia-500" />
-        <select
+        <GitBranch className="w-3.5 h-3.5 text-fuchsia-500" aria-hidden="true" />
+        <AccessibleSelect
+          srOnlyLabel="Active canvas branch"
           value={activeBranchId}
           onChange={(e) => onSelectBranch(e.target.value)}
           className={`px-2 py-1 rounded-lg text-xs font-semibold border outline-none ${
@@ -127,11 +131,12 @@ export const TimelineScrubberBar: React.FC<TimelineScrubberBarProps> = ({
               {br.name}
             </option>
           ))}
-        </select>
+        </AccessibleSelect>
 
         {showForkInput ? (
           <div className="flex items-center gap-1">
-            <input
+            <AccessibleInput
+              srOnlyLabel="New fork branch name"
               type="text"
               value={forkName}
               onChange={(e) => setForkName(e.target.value)}
@@ -177,13 +182,13 @@ export const TimelineScrubberBar: React.FC<TimelineScrubberBarProps> = ({
         )}
       </div>
 
-      <button
+      <IconButton
+        label="Hide Time-Travel Bar"
         onClick={onClose}
         className="p-1 rounded-lg opacity-60 hover:opacity-100 hover:bg-zinc-500/15"
-        title="Hide Time-Travel Bar"
       >
         <X className="w-3.5 h-3.5" />
-      </button>
+      </IconButton>
     </div>
   );
 };

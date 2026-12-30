@@ -10,6 +10,8 @@ import {
   X,
 } from 'lucide-react';
 import type { CameraBookmark, CanvasElement } from '../../types/whiteboard';
+import { IconButton } from '../ui/IconButton';
+import { AccessibleInput } from '../ui/FormField';
 
 interface LayersOutlinePanelProps {
   open: boolean;
@@ -100,18 +102,19 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
           <Layers className="w-3.5 h-3.5 text-indigo-500" />
           <span>Outline & Views</span>
         </div>
-        <button
-          type="button"
+        <IconButton
+          label="Close Outline & Views"
           onClick={onClose}
           className="p-1 rounded-lg hover:bg-zinc-500/15 transition"
         >
           <X className="w-3.5 h-3.5" />
-        </button>
+        </IconButton>
       </div>
 
       <div className="p-2 flex items-center gap-1 border-b border-zinc-500/15">
         <button
           type="button"
+          aria-pressed={tab === 'layers'}
           onClick={() => setTab('layers')}
           className={`flex-1 py-1 rounded-lg text-[11px] font-semibold transition ${
             tab === 'layers'
@@ -123,6 +126,7 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
         </button>
         <button
           type="button"
+          aria-pressed={tab === 'bookmarks'}
           onClick={() => setTab('bookmarks')}
           className={`flex-1 py-1 rounded-lg text-[11px] font-semibold transition ${
             tab === 'bookmarks'
@@ -142,8 +146,9 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
                 darkMode ? 'bg-zinc-800 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
               }`}
             >
-              <Search className="w-3 h-3 text-zinc-400" />
-              <input
+              <Search className="w-3 h-3 text-zinc-400" aria-hidden="true" />
+              <AccessibleInput
+                srOnlyLabel="Filter canvas layers"
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -155,6 +160,7 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
           <div className="flex-1 overflow-y-auto p-2 space-y-1">
             {ordered.map((el) => {
               const selected = selectedIds.includes(el.id);
+              const layerName = getElementLabel(el);
               return (
                 <div
                   key={el.id}
@@ -172,15 +178,16 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
                       className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/40"
                       style={{ backgroundColor: el.color }}
                     />
-                    <span className="truncate font-medium">{getElementLabel(el)}</span>
+                    <span className="truncate font-medium">{layerName}</span>
                   </div>
-                  <button
-                    type="button"
+                  <IconButton
+                    label={el.locked ? `Unlock ${layerName}` : `Lock ${layerName}`}
+                    tooltip={el.locked ? 'Unlock' : 'Lock'}
+                    pressed={Boolean(el.locked)}
                     onClick={(e) => {
                       e.stopPropagation();
                       onToggleLock(el.id);
                     }}
-                    title={el.locked ? 'Unlock' : 'Lock'}
                     className="p-1 rounded hover:bg-black/15 shrink-0"
                   >
                     {el.locked ? (
@@ -188,7 +195,7 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
                     ) : (
                       <Unlock className="w-3 h-3 opacity-45" />
                     )}
-                  </button>
+                  </IconButton>
                 </div>
               );
             })}
@@ -205,7 +212,8 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
             }}
             className="flex items-center gap-1"
           >
-            <input
+            <AccessibleInput
+              srOnlyLabel="Camera bookmark name"
               type="text"
               value={bookmarkName}
               onChange={(e) => setBookmarkName(e.target.value)}
@@ -214,13 +222,13 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
                 darkMode ? 'bg-zinc-800 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
               }`}
             />
-            <button
+            <IconButton
               type="submit"
-              title="Save current camera view"
+              label="Save current camera view"
               className="p-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white"
             >
               <BookmarkPlus className="w-3.5 h-3.5" />
-            </button>
+            </IconButton>
           </form>
 
           {bookmarks.length === 0 ? (
@@ -239,11 +247,12 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
                 }`}
               >
                 <div className="flex items-center gap-2 min-w-0">
-                  <Bookmark className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                  <Bookmark className="w-3.5 h-3.5 text-indigo-500 shrink-0" aria-hidden="true" />
                   <span className="truncate font-semibold">{bm.name}</span>
                 </div>
-                <button
-                  type="button"
+                <IconButton
+                  label={`Delete bookmark ${bm.name}`}
+                  tooltip="Delete bookmark"
                   onClick={(e) => {
                     e.stopPropagation();
                     onDeleteBookmark(bm.id);
@@ -251,7 +260,7 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
                   className="p-1 rounded hover:bg-rose-500/15 text-rose-500"
                 >
                   <Trash2 className="w-3 h-3" />
-                </button>
+                </IconButton>
               </div>
             ))
           )}

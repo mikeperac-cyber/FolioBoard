@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Box, Layers, Plus, Search, Trash2, X } from 'lucide-react';
 import type { SavedStudioComponent } from '../../services/premiumStudioEngine';
+import { IconButton } from '../ui/IconButton';
+import { AccessibleInput, AccessibleSelect } from '../ui/FormField';
 
 interface ComponentLibraryDrawerProps {
   open: boolean;
@@ -72,14 +74,13 @@ export const ComponentLibraryDrawer: React.FC<ComponentLibraryDrawerProps> = ({
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
+              <IconButton
+                label="Close Component Library"
                 onClick={onClose}
-                aria-label="Close Component Library"
                 className="p-1.5 rounded-xl hover:bg-zinc-500/15 transition"
               >
                 <X className="w-4 h-4" />
-              </button>
+              </IconButton>
             </div>
 
             {/* Save Current Selection */}
@@ -96,31 +97,32 @@ export const ComponentLibraryDrawer: React.FC<ComponentLibraryDrawerProps> = ({
                 Save Selected Canvas Items ({selectedCount})
               </div>
               <div className="flex gap-1.5">
-                <input
+                <AccessibleInput
+                  srOnlyLabel="Component name"
                   type="text"
                   value={nameDraft}
                   onChange={(e) => setNameDraft(e.target.value)}
                   placeholder="Component name (e.g. Pricing Card)..."
                   className={`flex-1 px-2.5 py-1.5 rounded-xl border text-xs outline-none ${inputCls}`}
                 />
-                <select
+                <AccessibleSelect
+                  srOnlyLabel="Component category"
                   value={categoryDraft}
                   onChange={(e) => setCategoryDraft(e.target.value)}
-                  aria-label="Component category"
                   className={`px-2 py-1.5 rounded-xl border text-xs outline-none ${inputCls}`}
                 >
                   <option value="UI Kit">UI Kit</option>
                   <option value="Lesson">Lesson</option>
                   <option value="Meeting">Meeting</option>
                   <option value="Diagram">Diagram</option>
-                </select>
+                </AccessibleSelect>
               </div>
               <button
                 type="submit"
                 disabled={selectedCount === 0}
                 className="w-full py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                 Save Selection as Component
               </button>
             </form>
@@ -128,8 +130,9 @@ export const ComponentLibraryDrawer: React.FC<ComponentLibraryDrawerProps> = ({
             {/* Search */}
             <div className="px-4 pt-3 pb-2">
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                <input
+                <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
+                <AccessibleInput
+                  srOnlyLabel="Filter saved components"
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
@@ -177,14 +180,14 @@ export const ComponentLibraryDrawer: React.FC<ComponentLibraryDrawerProps> = ({
                       >
                         Drop
                       </button>
-                      <button
-                        type="button"
+                      <IconButton
+                        label={`Delete component ${comp.name}`}
+                        tooltip="Delete component"
                         onClick={() => onDeleteComponent(comp.id)}
-                        title="Delete component"
                         className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-500 hover:bg-rose-500/10"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      </IconButton>
                     </div>
                   </div>
                 ))

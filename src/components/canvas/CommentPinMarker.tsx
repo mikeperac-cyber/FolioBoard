@@ -7,6 +7,8 @@ import {
   togglePinReaction,
   togglePinResolved,
 } from '../../services/commentThreads';
+import { IconButton } from '../ui/IconButton';
+import { AccessibleInput } from '../ui/FormField';
 
 interface CommentPinMarkerProps {
   element: CommentPinElement;
@@ -125,8 +127,14 @@ export const CommentPinMarker: React.FC<CommentPinMarkerProps> = ({
   return (
     <div className="relative select-none">
       {/* Pin Marker Button */}
-      <button
-        type="button"
+      <IconButton
+        label={
+          element.resolved
+            ? 'Open resolved review thread'
+            : `Open async review thread (${element.thread.length} comment${element.thread.length === 1 ? '' : 's'})`
+        }
+        tooltip="Open Async Review Thread"
+        expanded={expanded}
         onClick={(e) => {
           e.stopPropagation();
           setExpanded((v) => !v);
@@ -135,14 +143,13 @@ export const CommentPinMarker: React.FC<CommentPinMarkerProps> = ({
           element.resolved ? 'opacity-65' : ''
         }`}
         style={{ backgroundColor: element.resolved ? '#10b981' : element.color }}
-        title="Open Async Review Thread"
       >
         {element.resolved ? (
           <Check className="w-4 h-4" />
         ) : (
           <span>{element.thread.length}</span>
         )}
-      </button>
+      </IconButton>
 
       {/* Reaction Summary Pills */}
       {reactionEntries.length > 0 && !expanded && (
@@ -247,7 +254,8 @@ export const CommentPinMarker: React.FC<CommentPinMarkerProps> = ({
 
           {/* Reply Input + Voice Note */}
           <div className="flex items-center gap-1.5">
-            <input
+            <AccessibleInput
+              srOnlyLabel="Reply to review thread"
               type="text"
               value={replyText}
               onChange={(e) => setReplyText(e.target.value)}
@@ -259,26 +267,26 @@ export const CommentPinMarker: React.FC<CommentPinMarkerProps> = ({
                 darkMode ? 'bg-zinc-900 border-zinc-800' : 'bg-zinc-50 border-zinc-200'
               }`}
             />
-            <button
-              type="button"
+            <IconButton
+              label={recording ? 'Stop recording voice note' : 'Record 15s Voice Note'}
+              tooltip="Record 15s Voice Note"
+              pressed={recording}
               onClick={toggleVoiceNote}
               className={`p-1.5 rounded-xl border transition ${
                 recording
                   ? 'bg-rose-600 text-white border-rose-500 animate-pulse'
                   : 'border-zinc-500/20 hover:bg-zinc-500/15'
               }`}
-              title="Record 15s Voice Note"
             >
               {recording ? <Square className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-            </button>
-            <button
-              type="button"
+            </IconButton>
+            <IconButton
+              label="Send Reply"
               onClick={() => handleSendReply()}
               className="p-1.5 rounded-xl bg-indigo-600 text-white hover:bg-indigo-500"
-              title="Send Reply"
             >
               <Send className="w-3.5 h-3.5" />
-            </button>
+            </IconButton>
           </div>
         </div>
       )}

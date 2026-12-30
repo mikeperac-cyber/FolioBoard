@@ -33,6 +33,8 @@ import type {
   AIProviderUserConfig,
   CanvasElement,
 } from '../../types/whiteboard';
+import { IconButton } from '../ui/IconButton';
+import { AccessibleInput, AccessibleSelect } from '../ui/FormField';
 
 interface AICopilotDrawerProps {
   open: boolean;
@@ -292,14 +294,13 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                 <span>{authSession ? 'Signed In' : hasKey ? 'Ready' : 'Keys / Sign In'}</span>
               </button>
 
-              <button
-                type="button"
+              <IconButton
+                label="Close AI Chat"
                 onClick={onClose}
                 className="p-1.5 rounded-xl hover:bg-zinc-500/15 transition"
-                title="Close AI Chat"
               >
                 <X className="w-4 h-4" />
-              </button>
+              </IconButton>
             </div>
           </div>
 
@@ -315,14 +316,14 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                 <span className="text-[9px] font-mono uppercase tracking-wider text-zinc-400 px-0.5">
                   AI Provider ({AI_PROVIDERS.length})
                 </span>
-                <select
+                <AccessibleSelect
+                  srOnlyLabel="Active AI Provider"
                   value={activeDef.id}
                   onChange={(e) => {
                     const nextId = e.target.value as AIProviderId;
                     setCustomModelMode(false);
                     onChangeActiveProvider(nextId);
                   }}
-                  aria-label="Active AI Provider"
                   className={`w-full px-2 py-1.5 rounded-xl border text-[11px] font-semibold outline-none truncate cursor-pointer ${
                     darkMode
                       ? 'bg-zinc-900 border-zinc-700 text-zinc-100'
@@ -342,7 +343,7 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                       </option>
                     );
                   })}
-                </select>
+                </AccessibleSelect>
               </div>
 
               {/* Model Picker Dropdown + Custom Model Option */}
@@ -362,14 +363,14 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                 </div>
 
                 {customModelMode || isCustomModelValue ? (
-                  <input
+                  <AccessibleInput
+                    srOnlyLabel="Custom AI Model ID"
                     type="text"
                     value={activeModel}
                     onChange={(e) =>
                       onUpdateProviderConfig(activeDef.id, { model: e.target.value })
                     }
                     placeholder={activeDef.defaultModel}
-                    aria-label="Custom AI Model ID"
                     className={`w-full px-2 py-1.5 rounded-xl border text-[11px] font-mono outline-none ${
                       darkMode
                         ? 'bg-zinc-900 border-indigo-500/60 text-zinc-100'
@@ -377,7 +378,8 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                     }`}
                   />
                 ) : (
-                  <select
+                  <AccessibleSelect
+                    srOnlyLabel="Active AI Model"
                     value={activeModel}
                     onChange={(e) => {
                       if (e.target.value === '__custom__') {
@@ -386,7 +388,6 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                       }
                       onUpdateProviderConfig(activeDef.id, { model: e.target.value });
                     }}
-                    aria-label="Active AI Model"
                     className={`w-full px-2 py-1.5 rounded-xl border text-[11px] font-mono font-medium outline-none truncate cursor-pointer ${
                       darkMode
                         ? 'bg-zinc-900 border-zinc-700 text-zinc-100'
@@ -403,7 +404,7 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                       </option>
                     ))}
                     <option value="__custom__">+ Custom model ID…</option>
-                  </select>
+                  </AccessibleSelect>
                 )}
               </div>
             </div>
@@ -693,21 +694,22 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                 darkMode ? 'bg-zinc-800/90 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
               }`}
             >
-              <input
+              <AccessibleInput
+                srOnlyLabel="AI visual prompt"
                 type="text"
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 placeholder="Describe a visual, A -> B -> C flow, SVG chart, or ask AI…"
                 className="bg-transparent text-xs outline-none flex-1"
               />
-              <button
+              <IconButton
                 type="submit"
+                label="Send AI visual prompt"
                 disabled={busy || !prompt.trim()}
-                aria-label="Send AI visual prompt"
                 className="p-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-35 text-white transition"
               >
                 <Send className="w-3.5 h-3.5" />
-              </button>
+              </IconButton>
             </form>
           </div>
         </motion.aside>

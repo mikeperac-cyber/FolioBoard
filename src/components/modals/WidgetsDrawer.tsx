@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, X } from 'lucide-react';
 import { DESIGNER_WIDGETS, type WidgetCategory } from '../../data/widgetsRegistry';
 import type { WidgetKind } from '../../types/whiteboard';
+import { IconButton } from '../ui/IconButton';
 
 interface WidgetsDrawerProps {
   open: boolean;
@@ -55,13 +56,13 @@ export const WidgetsDrawer: React.FC<WidgetsDrawerProps> = ({
                 Drop live, interactive craft, teaching, and facilitation tools straight onto the canvas
               </p>
             </div>
-            <button
-              type="button"
+            <IconButton
+              label="Close Studio Widgets"
               onClick={onClose}
               className="p-1.5 rounded-xl hover:bg-zinc-500/15 transition"
             >
               <X className="w-4 h-4" />
-            </button>
+            </IconButton>
           </div>
 
           <div className="flex items-center gap-1.5 mb-3">
@@ -69,6 +70,7 @@ export const WidgetsDrawer: React.FC<WidgetsDrawerProps> = ({
               <button
                 key={t.id}
                 type="button"
+                aria-pressed={category === t.id}
                 onClick={() => setCategory(t.id)}
                 className={`px-3 py-1 rounded-xl text-xs font-semibold transition ${
                   category === t.id

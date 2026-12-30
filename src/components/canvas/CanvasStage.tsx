@@ -63,6 +63,7 @@ import {
 import { DesignerWidgetCard } from '../widgets/DesignerWidgetCard';
 import { UIPreviewCard } from './UIPreviewCard';
 import { AgentNodeCard } from './AgentNodeCard';
+import { AccessibleInput, AccessibleTextarea } from '../ui/FormField';
 import { SwimlaneCard } from './SwimlaneCard';
 import { CommentPinMarker } from './CommentPinMarker';
 import { MindMapNodeCard } from './MindMapNodeCard';
@@ -1859,7 +1860,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                   >
                     <div className="flex items-center justify-center gap-1">
                       {editingId === conn.id ? (
-                        <input
+                        <AccessibleInput
+                          srOnlyLabel="Connector label"
                           autoFocus
                           type="text"
                           maxLength={24}
@@ -2087,7 +2089,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                     </span>
 
                     {editingId === el.id ? (
-                      <input
+                      <AccessibleInput
+                        srOnlyLabel="Frame title"
                         autoFocus
                         type="text"
                         value={el.title}
@@ -2216,7 +2219,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                     }}
                   >
                     {editingId === el.id ? (
-                      <textarea
+                      <AccessibleTextarea
+                        srOnlyLabel="Sticky note text"
                         autoFocus
                         value={el.text}
                         placeholder="Write an idea…"
@@ -2389,7 +2393,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                     {el.shape !== 'arrow' && (
                       <div className="relative z-10 w-full px-3 text-center">
                         {editingId === el.id ? (
-                          <textarea
+                          <AccessibleTextarea
+                            srOnlyLabel="Shape text"
                             autoFocus
                             rows={2}
                             value={el.text || ''}
@@ -3134,7 +3139,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
               style={{ backgroundColor: profile.color }}
             >
               {isTypingCursorChat ? (
-                <input
+                <AccessibleInput
+                  srOnlyLabel="Live cursor chat message"
                   autoFocus
                   type="text"
                   maxLength={90}

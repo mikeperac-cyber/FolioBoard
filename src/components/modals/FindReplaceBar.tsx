@@ -6,6 +6,8 @@ import {
   searchCanvasElements,
   type CanvasSearchMatch,
 } from '../../services/commandAndSearch';
+import { IconButton } from '../ui/IconButton';
+import { AccessibleInput } from '../ui/FormField';
 
 interface FindReplaceBarProps {
   open: boolean;
@@ -58,8 +60,9 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
       }`}
     >
       <div className="flex items-center gap-1.5">
-        <Search className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-        <input
+        <Search className="w-3.5 h-3.5 text-indigo-500 shrink-0" aria-hidden="true" />
+        <AccessibleInput
+          srOnlyLabel="Find text on canvas"
           autoFocus
           type="text"
           value={query}
@@ -81,34 +84,33 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
         <span className="text-[10px] font-mono opacity-65 whitespace-nowrap px-1">
           {matches.length === 0 ? '0/0' : `${safeIdx + 1}/${matches.length}`}
         </span>
-        <button
-          type="button"
+        <IconButton
+          label="Previous match"
           onClick={() => stepMatch(-1)}
-          title="Previous match"
           className="p-1.5 rounded-lg hover:bg-zinc-500/15"
         >
           <ChevronUp className="w-3.5 h-3.5" />
-        </button>
-        <button
-          type="button"
+        </IconButton>
+        <IconButton
+          label="Next match"
           onClick={() => stepMatch(1)}
-          title="Next match"
           className="p-1.5 rounded-lg hover:bg-zinc-500/15"
         >
           <ChevronDown className="w-3.5 h-3.5" />
-        </button>
-        <button
-          type="button"
+        </IconButton>
+        <IconButton
+          label="Close Find and Replace"
           onClick={onClose}
           className="p-1.5 rounded-lg hover:bg-zinc-500/15"
         >
           <X className="w-3.5 h-3.5" />
-        </button>
+        </IconButton>
       </div>
 
       <div className="flex items-center gap-1.5">
-        <Replace className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-        <input
+        <Replace className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
+        <AccessibleInput
+          srOnlyLabel="Replacement text"
           type="text"
           value={replacement}
           onChange={(e) => setReplacement(e.target.value)}

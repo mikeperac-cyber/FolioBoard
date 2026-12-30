@@ -14,6 +14,8 @@ import {
   DEFAULT_CUSTOMIZATION_CONFIG,
   STUDIO_THEMES,
 } from '../../services/studioCustomization';
+import { IconButton } from '../ui/IconButton';
+import { AccessibleInput } from '../ui/FormField';
 
 interface CustomizationStudioModalProps {
   open: boolean;
@@ -105,26 +107,27 @@ export const CustomizationStudioModal: React.FC<CustomizationStudioModalProps> =
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
+              <IconButton
+                label="Close Customize Studio"
                 onClick={onClose}
                 className="p-1.5 rounded-xl hover:bg-zinc-500/15 transition"
               >
                 <X className="w-4 h-4" />
-              </button>
+              </IconButton>
             </div>
 
             {/* Tabs */}
             <div className="px-5 py-2.5 border-b border-zinc-500/15 flex items-center gap-1.5 overflow-x-auto">
               {[
-                { id: 'themes' as const, label: 'Surface Themes', icon: <Palette className="w-3.5 h-3.5" /> },
-                { id: 'grid' as const, label: 'Grid & Rulers', icon: <Grid className="w-3.5 h-3.5" /> },
-                { id: 'dock' as const, label: 'Dock & Tools', icon: <Layout className="w-3.5 h-3.5" /> },
-                { id: 'palettes' as const, label: 'Brand Palettes', icon: <Sparkles className="w-3.5 h-3.5" /> },
+                { id: 'themes' as const, label: 'Surface Themes', icon: <Palette className="w-3.5 h-3.5" aria-hidden="true" /> },
+                { id: 'grid' as const, label: 'Grid & Rulers', icon: <Grid className="w-3.5 h-3.5" aria-hidden="true" /> },
+                { id: 'dock' as const, label: 'Dock & Tools', icon: <Layout className="w-3.5 h-3.5" aria-hidden="true" /> },
+                { id: 'palettes' as const, label: 'Brand Palettes', icon: <Sparkles className="w-3.5 h-3.5" aria-hidden="true" /> },
               ].map((item) => (
                 <button
                   key={item.id}
                   type="button"
+                  aria-pressed={tab === item.id}
                   onClick={() => setTab(item.id)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 shrink-0 transition ${
                     tab === item.id
@@ -194,7 +197,8 @@ export const CustomizationStudioModal: React.FC<CustomizationStudioModalProps> =
                         Customizes highlights, active tools, and glow shadows
                       </div>
                     </div>
-                    <input
+                    <AccessibleInput
+                      srOnlyLabel="Studio accent color"
                       type="color"
                       value={config.accentColor}
                       onChange={(e) =>
@@ -392,7 +396,8 @@ export const CustomizationStudioModal: React.FC<CustomizationStudioModalProps> =
                   >
                     <div className="text-xs font-semibold">Add Custom Brand Palette</div>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      <input
+                      <AccessibleInput
+                        srOnlyLabel="Custom brand palette name"
                         type="text"
                         value={newPalName}
                         onChange={(e) => setNewPalName(e.target.value)}
@@ -401,7 +406,8 @@ export const CustomizationStudioModal: React.FC<CustomizationStudioModalProps> =
                           darkMode ? 'bg-zinc-800 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
                         }`}
                       />
-                      <input
+                      <AccessibleInput
+                        srOnlyLabel="Custom brand palette hex colors"
                         type="text"
                         value={newPalColors}
                         onChange={(e) => setNewPalColors(e.target.value)}
@@ -438,8 +444,9 @@ export const CustomizationStudioModal: React.FC<CustomizationStudioModalProps> =
                             ))}
                           </div>
                         </div>
-                        <button
-                          type="button"
+                        <IconButton
+                          label={`Delete ${pal.name} palette`}
+                          tooltip="Delete palette"
                           onClick={() =>
                             onChangeConfig({
                               ...config,
@@ -449,7 +456,7 @@ export const CustomizationStudioModal: React.FC<CustomizationStudioModalProps> =
                           className="p-1.5 rounded-xl text-rose-500 hover:bg-rose-500/12"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        </IconButton>
                       </div>
                     ))}
                   </div>

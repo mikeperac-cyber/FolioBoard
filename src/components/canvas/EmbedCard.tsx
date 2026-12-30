@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ExternalLink, Eye, EyeOff, Globe, ShieldAlert } from 'lucide-react';
 import type { EmbedCardElement } from '../../types/whiteboard';
 import { sanitizeEmbedUrl } from '../../services/embedAndCodeEngine';
+import { AccessibleInput, AccessibleTextarea } from '../ui/FormField';
 
 interface EmbedCardProps {
   element: EmbedCardElement;
@@ -37,14 +38,14 @@ export const EmbedCard: React.FC<EmbedCardProps> = ({
       {/* Top Bar (draggable handle area) */}
       <div className="px-3 py-2 border-b border-zinc-500/15 flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing">
         <div className="flex items-center gap-1.5 min-w-0 flex-1">
-          <Globe className="w-3.5 h-3.5 shrink-0" style={{ color: element.color }} />
-          <input
+          <Globe className="w-3.5 h-3.5 shrink-0" style={{ color: element.color }} aria-hidden="true" />
+          <AccessibleInput
+            srOnlyLabel="Embed title"
             type="text"
             disabled={Boolean(element.locked)}
             value={element.title}
             onPointerDown={(e) => e.stopPropagation()}
             onChange={(e) => onChange({ title: e.target.value })}
-            aria-label="Embed title"
             className="bg-transparent text-xs font-semibold outline-none truncate w-full"
           />
         </div>
@@ -81,7 +82,8 @@ export const EmbedCard: React.FC<EmbedCardProps> = ({
 
       {/* URL Input */}
       <div className="px-3 py-1.5 border-b border-zinc-500/10 flex items-center gap-1.5">
-        <input
+        <AccessibleInput
+          srOnlyLabel="Embed URL"
           type="url"
           disabled={Boolean(element.locked)}
           value={urlDraft}
@@ -151,7 +153,8 @@ export const EmbedCard: React.FC<EmbedCardProps> = ({
                 {sanitized.domain}
               </span>
             </div>
-            <textarea
+            <AccessibleTextarea
+              srOnlyLabel="Embed research notes"
               disabled={Boolean(element.locked)}
               value={element.notes || ''}
               onPointerDown={(e) => e.stopPropagation()}

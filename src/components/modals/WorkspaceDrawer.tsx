@@ -17,6 +17,8 @@ import type {
   WorkspaceBoardMeta,
   WorkspaceFolder,
 } from '../../types/whiteboard';
+import { IconButton } from '../ui/IconButton';
+import { AccessibleInput } from '../ui/FormField';
 
 interface WorkspaceDrawerProps {
   open: boolean;
@@ -114,20 +116,21 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
                   </p>
                 </div>
               </div>
-              <button
+              <IconButton
+                label="Close Workspace"
                 onClick={onClose}
                 className="p-1.5 rounded-lg hover:bg-zinc-500/15 transition"
-                title="Close Workspace"
               >
                 <X className="w-4 h-4" />
-              </button>
+              </IconButton>
             </div>
 
             {/* Search + New Board */}
             <div className="px-5 pt-4 pb-3 space-y-2.5 border-b border-zinc-500/10">
               <div className="relative">
-                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 opacity-45" />
-                <input
+                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 opacity-45" aria-hidden="true" />
+                <AccessibleInput
+                  srOnlyLabel="Search boards, rooms, or checkpoints"
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
@@ -141,7 +144,8 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
               </div>
 
               <div className="flex items-center gap-2">
-                <input
+                <AccessibleInput
+                  srOnlyLabel="New board title"
                   type="text"
                   value={newBoardTitle}
                   onChange={(e) => setNewBoardTitle(e.target.value)}
@@ -226,7 +230,8 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
 
               {addingFolder && (
                 <div className="flex items-center gap-2 pt-1">
-                  <input
+                  <AccessibleInput
+                    srOnlyLabel="New folder name"
                     type="text"
                     value={newFolderName}
                     onChange={(e) => setNewFolderName(e.target.value)}
@@ -299,16 +304,17 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
                       </div>
                     </div>
                     {boards.length > 1 && (
-                      <button
+                      <IconButton
+                        label={`Delete board ${board.title}`}
+                        tooltip="Delete Board"
                         onClick={(e) => {
                           e.stopPropagation();
                           onDeleteBoard(board.id);
                         }}
                         className="opacity-0 group-hover:opacity-100 p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10 transition"
-                        title="Delete Board"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      </IconButton>
                     )}
                   </div>
                 );
@@ -328,7 +334,8 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
               </div>
 
               <div className="flex items-center gap-2">
-                <input
+                <AccessibleInput
+                  srOnlyLabel="Checkpoint label"
                   type="text"
                   value={snapshotLabel}
                   onChange={(e) => setSnapshotLabel(e.target.value)}

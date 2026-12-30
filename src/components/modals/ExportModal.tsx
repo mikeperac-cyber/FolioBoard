@@ -36,6 +36,8 @@ import {
   validatePublicImportUrl,
 } from '../../services/documentDeckEngine';
 import { csvToSwimlane } from '../../services/autoLayoutEngine';
+import { IconButton } from '../ui/IconButton';
+import { AccessibleInput } from '../ui/FormField';
 
 interface ExportModalProps {
   open: boolean;
@@ -332,13 +334,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
+              <IconButton
+                label="Close Export & Project File Studio"
                 onClick={onClose}
                 className="p-1.5 rounded-xl hover:bg-zinc-500/15 transition"
               >
                 <X className="w-4 h-4" />
-              </button>
+              </IconButton>
             </div>
 
             <div className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
@@ -447,7 +449,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   >
                     <FolderOpen className="w-3.5 h-3.5" /> Open…
                   </button>
-                  <input
+                  <AccessibleInput
+                    srOnlyLabel="Open .folio or .atelier project file"
                     ref={fileInputRef}
                     type="file"
                     accept=".folio,.atelier,.json,application/json"
@@ -511,7 +514,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                       <Table2 className="w-3.5 h-3.5" />
                       Import .csv
                     </button>
-                    <input
+                    <AccessibleInput
+                      srOnlyLabel="Import PDF slide deck file"
                       ref={pdfInputRef}
                       type="file"
                       accept=".pdf,application/pdf"
@@ -522,7 +526,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                         e.target.value = '';
                       }}
                     />
-                    <input
+                    <AccessibleInput
+                      srOnlyLabel="Import CSV swimlane file"
                       ref={csvInputRef}
                       type="file"
                       accept=".csv,text/csv"
@@ -538,8 +543,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
                 <div className="flex items-center gap-2">
                   <div className="relative flex-1">
-                    <Globe className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
+                    <Globe className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+                    <AccessibleInput
+                      srOnlyLabel="Public URL to import headings and CTAs"
                       type="url"
                       value={importUrl}
                       onChange={(e) => setImportUrl(e.target.value)}
@@ -601,7 +607,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                       <Upload className="w-3.5 h-3.5" />
                       Import .tsx/.jsx
                     </button>
-                    <input
+                    <AccessibleInput
+                      srOnlyLabel="Import React TSX or JSX files"
                       ref={jsxInputRef}
                       type="file"
                       multiple

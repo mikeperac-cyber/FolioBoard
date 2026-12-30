@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Bot,
@@ -11,6 +11,8 @@ import {
   X,
 } from 'lucide-react';
 import type { RemotePeer, UserProfile } from '../../types/whiteboard';
+import { IconButton } from '../ui/IconButton';
+import { AccessibleInput, FieldLabel } from '../ui/FormField';
 
 interface ShareModalProps {
   open: boolean;
@@ -41,6 +43,10 @@ export const ShareModal: React.FC<ShareModalProps> = ({
 }) => {
   const [copied, setCopied] = useState(false);
   const [customRoom, setCustomRoom] = useState(roomId);
+  const inviteLinkId = useId();
+  const inviteLabelId = useId();
+  const roomCodeId = useId();
+  const roomLabelId = useId();
 
   const shareUrl = (() => {
     if (typeof window === 'undefined') return `http://localhost:5173/?room=${roomId}`;
@@ -90,20 +96,24 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
+              <IconButton
+                label="Close Live Multiplayer Session Link"
                 onClick={onClose}
                 className="p-1.5 rounded-xl hover:bg-zinc-500/15 transition"
               >
                 <X className="w-4 h-4" />
-              </button>
+              </IconButton>
             </div>
 
             {/* Shareable Session Link */}
             <div className="space-y-2">
-              <label className="text-xs font-semibold">Session Invite Link</label>
+              <FieldLabel id={inviteLabelId} htmlFor={inviteLinkId} className="text-xs font-semibold block">
+                Session Invite Link
+              </FieldLabel>
               <div className="flex items-center gap-2">
-                <input
+                <AccessibleInput
+                  id={inviteLinkId}
+                  labelledBy={inviteLabelId}
                   type="text"
                   readOnly
                   value={shareUrl}
@@ -146,9 +156,13 @@ export const ShareModal: React.FC<ShareModalProps> = ({
 
             {/* Switch or Generate Room Code */}
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold">Switch or Create Room Code</label>
+              <FieldLabel id={roomLabelId} htmlFor={roomCodeId} className="text-xs font-semibold block">
+                Switch or Create Room Code
+              </FieldLabel>
               <div className="flex items-center gap-2">
-                <input
+                <AccessibleInput
+                  id={roomCodeId}
+                  labelledBy={roomLabelId}
                   type="text"
                   value={customRoom}
                   onChange={(e) =>
@@ -168,9 +182,8 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                 >
                   Join Room
                 </button>
-                <button
-                  type="button"
-                  title="Generate new random room"
+                <IconButton
+                  label="Generate new random room"
                   onClick={() => {
                     const fresh = `studio-${Math.random().toString(36).slice(2, 7)}`;
                     setCustomRoom(fresh);
@@ -179,7 +192,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                   className="p-2 rounded-xl border border-zinc-500/25 hover:bg-zinc-500/10"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
-                </button>
+                </IconButton>
               </div>
             </div>
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   CheckCircle2,
@@ -32,6 +32,8 @@ import type {
   AIProvidersVault,
   AIProviderUserConfig,
 } from '../../types/whiteboard';
+import { IconButton } from '../ui/IconButton';
+import { AccessibleInput, AccessibleSelect, FieldLabel } from '../ui/FormField';
 
 interface AIProvidersModalProps {
   open: boolean;
@@ -74,6 +76,12 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
   const [signInName, setSignInName] = useState(defaultUserName || 'Studio Designer');
   const [signInEmail, setSignInEmail] = useState('designer@atelier.studio');
   const [signingInProvider, setSigningInProvider] = useState<string | null>(null);
+  const apiKeyId = useId();
+  const apiKeyLabelId = useId();
+  const modelSelectId = useId();
+  const modelLabelId = useId();
+  const endpointId = useId();
+  const endpointLabelId = useId();
 
   const filteredProviders = AI_PROVIDERS.filter((p) => {
     const q = search.trim().toLowerCase();
@@ -160,6 +168,7 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                 >
                   <button
                     type="button"
+                    aria-pressed={tab === 'signin'}
                     onClick={() => setTab('signin')}
                     className={`px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition ${
                       tab === 'signin'
@@ -167,11 +176,12 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                         : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white'
                     }`}
                   >
-                    <LogIn className="w-3.5 h-3.5" />
+                    <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
                     Quick Sign-In (No Key)
                   </button>
                   <button
                     type="button"
+                    aria-pressed={tab === 'vault'}
                     onClick={() => setTab('vault')}
                     className={`px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition ${
                       tab === 'vault'
@@ -179,18 +189,18 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                         : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white'
                     }`}
                   >
-                    <KeyRound className="w-3.5 h-3.5" />
+                    <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
                     API Key Vault ({AI_PROVIDERS.length})
                   </button>
                 </div>
 
-                <button
-                  type="button"
+                <IconButton
+                  label="Close AI Studio Access"
                   onClick={onClose}
                   className="p-1.5 rounded-xl hover:bg-zinc-500/15 transition"
                 >
                   <X className="w-4 h-4" />
-                </button>
+                </IconButton>
               </div>
             </div>
 
@@ -265,24 +275,24 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                       ) : (
                         <div className="space-y-2.5 pt-1">
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            <input
+                            <AccessibleInput
+                              srOnlyLabel="Sign-in display name"
                               type="text"
                               value={signInName}
                               onChange={(e) => setSignInName(e.target.value)}
                               placeholder="Your display name"
-                              aria-label="Sign-in display name"
                               className={`px-3 py-2 rounded-xl border text-xs outline-none ${
                                 darkMode
                                   ? 'bg-zinc-900 border-zinc-700'
                                   : 'bg-white border-zinc-200'
                               }`}
                             />
-                            <input
+                            <AccessibleInput
+                              srOnlyLabel="Sign-in email"
                               type="email"
                               value={signInEmail}
                               onChange={(e) => setSignInEmail(e.target.value)}
                               placeholder="work@studio.design"
-                              aria-label="Sign-in email"
                               className={`px-3 py-2 rounded-xl border text-xs outline-none ${
                                 darkMode
                                   ? 'bg-zinc-900 border-zinc-700'
@@ -401,7 +411,8 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <input
+                    <AccessibleInput
+                      srOnlyLabel="AI brainstorm topic"
                       type="text"
                       value={quickPrompt}
                       onChange={(e) => setQuickPrompt(e.target.value)}
@@ -442,8 +453,9 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                         darkMode ? 'bg-zinc-800 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
                       }`}
                     >
-                      <Search className="w-3.5 h-3.5 text-zinc-400" />
-                      <input
+                      <Search className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
+                      <AccessibleInput
+                        srOnlyLabel="Search AI providers"
                         type="text"
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
@@ -563,17 +575,23 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="text-xs font-semibold flex items-center gap-1.5">
-                        <KeyRound className="w-3.5 h-3.5 text-indigo-500" />
+                      <FieldLabel
+                        id={apiKeyLabelId}
+                        htmlFor={apiKeyId}
+                        className="text-xs font-semibold flex items-center gap-1.5"
+                      >
+                        <KeyRound className="w-3.5 h-3.5 text-indigo-500" aria-hidden="true" />
                         API Key ({currentDef.name})
-                      </label>
+                      </FieldLabel>
                       <div className="flex items-center gap-2">
                         <div
                           className={`flex-1 flex items-center gap-2 px-3 py-2 rounded-xl border ${
                             darkMode ? 'bg-zinc-800 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
                           }`}
                         >
-                          <input
+                          <AccessibleInput
+                            id={apiKeyId}
+                            labelledBy={apiKeyLabelId}
                             type={showKey ? 'text' : 'password'}
                             value={currentCfg.apiKey}
                             onChange={(e) =>
@@ -585,8 +603,9 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                             placeholder={currentDef.keyPlaceholder}
                             className="bg-transparent text-xs font-mono outline-none w-full"
                           />
-                          <button
-                            type="button"
+                          <IconButton
+                            label={showKey ? 'Hide API key' : 'Show API key'}
+                            pressed={showKey}
                             onClick={() => setShowKey((s) => !s)}
                             className="text-zinc-400 hover:text-zinc-600"
                           >
@@ -595,7 +614,7 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                             ) : (
                               <Eye className="w-4 h-4" />
                             )}
-                          </button>
+                          </IconButton>
                         </div>
 
                         <button
@@ -618,9 +637,8 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                         </button>
 
                         {currentCfg.apiKey && (
-                          <button
-                            type="button"
-                            title="Clear saved key"
+                          <IconButton
+                            label="Clear saved API key"
                             onClick={() => {
                               onUpdateProviderConfig(currentDef.id, {
                                 apiKey: '',
@@ -631,21 +649,25 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                             className="p-2 rounded-xl text-rose-500 hover:bg-rose-500/10"
                           >
                             <Trash2 className="w-4 h-4" />
-                          </button>
+                          </IconButton>
                         )}
                       </div>
                       {statusNote && (
                         <div className="text-[11px] text-emerald-500 flex items-center gap-1 pt-0.5">
-                          <CheckCircle2 className="w-3.5 h-3.5" /> {statusNote}
+                          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" /> {statusNote}
                         </div>
                       )}
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="space-y-1">
-                        <label className="text-xs font-semibold">Selected Model (or Custom ID)</label>
+                        <FieldLabel id={modelLabelId} htmlFor={modelSelectId} className="text-xs font-semibold block">
+                          Selected Model (or Custom ID)
+                        </FieldLabel>
                         <div className="flex items-center gap-1.5">
-                          <select
+                          <AccessibleSelect
+                            id={modelSelectId}
+                            labelledBy={modelLabelId}
                             value={
                               currentDef.models.includes(currentCfg.model || currentDef.defaultModel)
                                 ? currentCfg.model || currentDef.defaultModel
@@ -665,8 +687,9 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                               </option>
                             ))}
                             <option value="__custom__">Custom…</option>
-                          </select>
-                          <input
+                          </AccessibleSelect>
+                          <AccessibleInput
+                            srOnlyLabel="Custom model ID"
                             type="text"
                             value={currentCfg.model || currentDef.defaultModel}
                             onChange={(e) =>
@@ -681,8 +704,12 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                       </div>
 
                       <div className="space-y-1">
-                        <label className="text-xs font-semibold">Endpoint Base URL</label>
-                        <input
+                        <FieldLabel id={endpointLabelId} htmlFor={endpointId} className="text-xs font-semibold block">
+                          Endpoint Base URL
+                        </FieldLabel>
+                        <AccessibleInput
+                          id={endpointId}
+                          labelledBy={endpointLabelId}
                           type="text"
                           value={currentCfg.customEndpoint || currentDef.baseUrl}
                           onChange={(e) =>
@@ -707,12 +734,13 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-semibold flex items-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
+                        <Sparkles className="w-3.5 h-3.5 text-indigo-500" aria-hidden="true" />
                         Test {currentDef.name} — Generate Stickies onto Canvas
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <input
+                      <AccessibleInput
+                        srOnlyLabel={`Test brainstorm topic for ${currentDef.name}`}
                         type="text"
                         value={quickPrompt}
                         onChange={(e) => setQuickPrompt(e.target.value)}
