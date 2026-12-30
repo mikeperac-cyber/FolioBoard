@@ -17,6 +17,8 @@ import {
 import { triggerBrowserDownload } from '../../utils/exportBoard';
 import { IconButton } from '../ui/IconButton';
 import { AccessibleInput } from '../ui/FormField';
+import { FormFieldError } from '../common/FormFieldError';
+import { useTwoStepConfirm } from '../../hooks/useTwoStepConfirm';
 
 interface StoreComplianceModalProps {
   open: boolean;
@@ -34,17 +36,18 @@ export const StoreComplianceModal: React.FC<StoreComplianceModalProps> = ({
   onAfterRestore,
 }) => {
   const [storageInfo, setStorageInfo] = useState({ totalBytes: 0, keyCount: 0 });
-  const [confirmClear, setConfirmClear] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const clearConfirm = useTwoStepConfirm();
+  const errorId = 'store-compliance-error';
 
   useEffect(() => {
     if (open) {
       setStorageInfo(computeLocalStorageFootprintBytes());
-      setConfirmClear(false);
+      clearConfirm.reset();
       setErrorMsg(null);
     }
-  }, [open]);
+  }, [open, clearConfirm.reset]);
 
   const handleDownloadBackup = () => {
     const archive = exportFullWorkspaceBackup();
@@ -71,11 +74,7 @@ export const StoreComplianceModal: React.FC<StoreComplianceModalProps> = ({
     }
   };
 
-  const handleClearLocalData = () => {
-    if (!confirmClear) {
-      setConfirmClear(true);
-      return;
-    }
+  const executeClearLocalData = () => {
     try {
       const keysToRemove: string[] = [];
       for (let i = 0; i < localStorage.length; i++) {
@@ -84,13 +83,19 @@ export const StoreComplianceModal: React.FC<StoreComplianceModalProps> = ({
       }
       keysToRemove.forEach((k) => localStorage.removeItem(k));
       setStorageInfo(computeLocalStorageFootprintBytes());
-      setConfirmClear(false);
       onNotify(`Cleared ${keysToRemove.length} local FolioBoard data entries`);
       onAfterRestore();
     } catch {
       setErrorMsg('Could not clear local storage in this environment.');
     }
   };
+
+  const confirmClear = clearConfirm.isArmed('clear-local-data');
+  const clearBtnProps = clearConfirm.getButtonProps('clear-local-data', {
+    idleLabel: 'Reset & Wipe All Local Studio Data',
+    armedLabel: 'Click Again to Permanently Wipe Local Data',
+    onConfirm: executeClearLocalData,
+  });
 
   const surfaceCls = darkMode
     ? 'bg-zinc-900 border-zinc-700 text-zinc-100'
@@ -139,11 +144,7 @@ export const StoreComplianceModal: React.FC<StoreComplianceModalProps> = ({
             </div>
 
             <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto text-xs">
-              {errorMsg && (
-                <div className="p-2.5 rounded-xl bg-rose-500/12 border border-rose-500/30 text-rose-500 text-xs font-medium">
-                  {errorMsg}
-                </div>
-              )}
+              <FormFieldError id={errorId} variant="banner" message={errorMsg} />
 
               {/* Full Workspace Backup & Restore */}
               <div className={`p-3.5 rounded-2xl border space-y-2.5 ${cardCls}`}>
@@ -170,16 +171,24 @@ export const StoreComplianceModal: React.FC<StoreComplianceModalProps> = ({
                   </button>
                   <button
                     type="button"
+                    aria-invalid={errorMsg ? true : undefined}
+                    aria-describedby={errorMsg ? errorId : undefined}
                     onClick={() => fileInputRef.current?.click()}
-                    className="flex-1 py-2 px-3 rounded-xl border border-zinc-500/25 hover:bg-zinc-500/10 font-semibold flex items-center justify-center gap-1.5 transition"
+                    className={`flex-1 py-2 px-3 rounded-xl border font-semibold flex items-center justify-center gap-1.5 transition ${
+                      errorMsg
+                        ? 'border-rose-500 text-rose-500 hover:bg-rose-500/10'
+                        : 'border-zinc-500/25 hover:bg-zinc-500/10'
+                    }`}
                   >
                     <Upload className="w-3.5 h-3.5" />
                     Restore Backup
                   </button>
                   <AccessibleInput
-                    srOnlyLabel="Restore FolioBoard workspace backup file"
+                    srOnlyLabel="Restore backup archive"
                     ref={fileInputRef}
                     type="file"
+                    aria-invalid={errorMsg ? true : undefined}
+                    aria-describedby={errorMsg ? errorId : undefined}
                     accept=".json,.folio-backup.json,.atelier-backup.json"
                     className="hidden"
                     onChange={(e) => {
@@ -211,14 +220,14 @@ export const StoreComplianceModal: React.FC<StoreComplianceModalProps> = ({
                 <div className="pt-1">
                   <button
                     type="button"
-                    onClick={handleClearLocalData}
+                    {...clearBtnProps}
                     className={`px-3 py-1.5 rounded-xl text-[11px] font-semibold flex items-center gap-1.5 transition ${
                       confirmClear
                         ? 'bg-rose-600 text-white hover:bg-rose-500'
                         : 'bg-rose-500/10 text-rose-500 hover:bg-rose-500/20'
                     }`}
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                     {confirmClear
                       ? 'Click Again to Permanently Wipe Local Data'
                       : 'Reset & Wipe All Local Studio Data'}

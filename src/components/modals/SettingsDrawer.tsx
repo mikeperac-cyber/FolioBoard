@@ -1,6 +1,7 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { RotateCcw, Search, SlidersHorizontal, X } from 'lucide-react';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 import {
   DEFAULT_FEATURE_SETTINGS,
   FEATURE_TOGGLES,
@@ -33,6 +34,13 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const [query, setQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<SettingCategory | 'All'>('All');
   const baseId = useId();
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) {
+      setConfirmResetOpen(false);
+    }
+  }, [open]);
 
   const darkMode = settings.darkMode;
   const reducedMotion = settings.reducedMotion;
@@ -108,7 +116,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder={`Filter ${FEATURE_TOGGLES.length} performance, style & control flags...`}
-                  className="bg-transparent text-xs outline-none w-full"
+                  className="bg-transparent text-xs focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] w-full"
                 />
               </div>
 
@@ -230,13 +238,28 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => onApplyPreset(DEFAULT_FEATURE_SETTINGS)}
+                onClick={() => setConfirmResetOpen(true)}
                 className="px-2.5 py-1.5 rounded-xl text-indigo-500 hover:bg-indigo-500/10 font-medium flex items-center gap-1 text-[11px]"
               >
                 <RotateCcw className="w-3.5 h-3.5" /> Reset All
               </button>
             </div>
           </motion.aside>
+
+          <ConfirmDialog
+            open={confirmResetOpen}
+            darkMode={darkMode}
+            variant="warning"
+            title="Reset all feature toggles?"
+            description="Restore all 20 performance, style, control, and collaboration toggles to their default studio values."
+            confirmLabel="Reset All"
+            cancelLabel="Cancel"
+            onCancel={() => setConfirmResetOpen(false)}
+            onConfirm={() => {
+              setConfirmResetOpen(false);
+              onApplyPreset(DEFAULT_FEATURE_SETTINGS);
+            }}
+          />
         </>
       )}
     </AnimatePresence>

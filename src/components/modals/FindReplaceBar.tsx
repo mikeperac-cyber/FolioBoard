@@ -47,7 +47,7 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
     onFocusMatch(matches[nextIdx]);
   };
 
-  const inputCls = `px-2.5 py-1.5 rounded-xl border text-xs outline-none w-full ${
+  const inputCls = `px-2.5 py-1.5 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] w-full ${
     darkMode ? 'bg-zinc-800 border-zinc-700 text-zinc-100' : 'bg-zinc-50 border-zinc-200 text-zinc-900'
   }`;
 

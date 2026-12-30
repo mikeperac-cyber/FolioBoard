@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Box, Layers, Plus, Search, Trash2, X } from 'lucide-react';
+import { useTwoStepConfirm } from '../../hooks/useTwoStepConfirm';
 import type { SavedStudioComponent } from '../../services/premiumStudioEngine';
 import { IconButton } from '../ui/IconButton';
 import { AccessibleInput, AccessibleSelect } from '../ui/FormField';
@@ -29,6 +30,13 @@ export const ComponentLibraryDrawer: React.FC<ComponentLibraryDrawerProps> = ({
   const [nameDraft, setNameDraft] = useState('');
   const [categoryDraft, setCategoryDraft] = useState('UI Kit');
   const [query, setQuery] = useState('');
+  const deleteConfirm = useTwoStepConfirm();
+
+  useEffect(() => {
+    if (!open) {
+      deleteConfirm.reset();
+    }
+  }, [open, deleteConfirm.reset]);
 
   const filtered = components.filter((c) => {
     const q = query.trim().toLowerCase();
@@ -103,13 +111,13 @@ export const ComponentLibraryDrawer: React.FC<ComponentLibraryDrawerProps> = ({
                   value={nameDraft}
                   onChange={(e) => setNameDraft(e.target.value)}
                   placeholder="Component name (e.g. Pricing Card)..."
-                  className={`flex-1 px-2.5 py-1.5 rounded-xl border text-xs outline-none ${inputCls}`}
+                  className={`flex-1 px-2.5 py-1.5 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${inputCls}`}
                 />
                 <AccessibleSelect
                   srOnlyLabel="Component category"
                   value={categoryDraft}
                   onChange={(e) => setCategoryDraft(e.target.value)}
-                  className={`px-2 py-1.5 rounded-xl border text-xs outline-none ${inputCls}`}
+                  className={`px-2 py-1.5 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${inputCls}`}
                 >
                   <option value="UI Kit">UI Kit</option>
                   <option value="Lesson">Lesson</option>
@@ -137,7 +145,7 @@ export const ComponentLibraryDrawer: React.FC<ComponentLibraryDrawerProps> = ({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Filter saved components..."
-                  className={`w-full pl-8 pr-2.5 py-1.5 rounded-xl border text-xs outline-none ${inputCls}`}
+                  className={`w-full pl-8 pr-2.5 py-1.5 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${inputCls}`}
                 />
               </div>
             </div>
@@ -154,43 +162,55 @@ export const ComponentLibraryDrawer: React.FC<ComponentLibraryDrawerProps> = ({
                   </p>
                 </div>
               ) : (
-                filtered.map((comp) => (
-                  <div
-                    key={comp.id}
-                    className={`p-3 rounded-2xl border flex items-center justify-between gap-2 ${
-                      darkMode
-                        ? 'bg-zinc-800/65 border-zinc-700/80'
-                        : 'bg-zinc-50 border-zinc-200'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold truncate">{comp.name}</div>
-                      <div className="text-[10px] font-mono text-zinc-500">
-                        {comp.category} · {comp.elements.length} item(s) · {comp.width}×{comp.height}
+                filtered.map((comp) => {
+                  const armed = deleteConfirm.isArmed(comp.id);
+                  const deleteBtnProps = deleteConfirm.getButtonProps(comp.id, {
+                    idleLabel: `Delete component ${comp.name}`,
+                    armedLabel: `Confirm delete component ${comp.name}`,
+                    onConfirm: () => onDeleteComponent(comp.id),
+                  });
+                  return (
+                    <div
+                      key={comp.id}
+                      className={`p-3 rounded-2xl border flex items-center justify-between gap-2 ${
+                        darkMode
+                          ? 'bg-zinc-800/65 border-zinc-700/80'
+                          : 'bg-zinc-50 border-zinc-200'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold truncate">{comp.name}</div>
+                        <div className="text-[10px] font-mono text-zinc-500">
+                          {comp.category} · {comp.elements.length} item(s) · {comp.width}×{comp.height}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onInsertComponent(comp);
+                            onClose();
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold"
+                        >
+                          Drop
+                        </button>
+                        <button
+                          type="button"
+                          {...deleteBtnProps}
+                          className={`rounded-lg text-[11px] font-semibold flex items-center gap-1 transition ${
+                            armed
+                              ? 'px-2 py-1 bg-rose-600 text-white hover:bg-rose-500'
+                              : 'p-1.5 text-zinc-400 hover:text-rose-500 hover:bg-rose-500/10'
+                          }`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          {armed && <span>Confirm?</span>}
+                        </button>
                       </div>
                     </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onInsertComponent(comp);
-                          onClose();
-                        }}
-                        className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold"
-                      >
-                        Drop
-                      </button>
-                      <IconButton
-                        label={`Delete component ${comp.name}`}
-                        tooltip="Delete component"
-                        onClick={() => onDeleteComponent(comp.id)}
-                        className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-500 hover:bg-rose-500/10"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </IconButton>
-                    </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </motion.aside>

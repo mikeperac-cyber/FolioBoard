@@ -154,7 +154,7 @@ export const VoiceHuddleBar: React.FC<VoiceHuddleBarProps> = ({
                   setShowPromptPopover(false);
                 }
               }}
-              className={`flex-1 px-2.5 py-1.5 rounded-xl text-xs border outline-none ${
+              className={`flex-1 px-2.5 py-1.5 rounded-xl text-xs border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                 darkMode ? 'bg-zinc-900 border-zinc-800' : 'bg-zinc-50 border-zinc-200'
               }`}
             />

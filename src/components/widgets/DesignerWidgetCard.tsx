@@ -304,7 +304,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   srOnlyLabel="Color harmony mode"
                   value={mode}
                   onChange={(e) => onUpdateData(id, { mode: e.target.value })}
-                  className={`flex-1 px-2 py-1 rounded-lg border text-[11px] font-medium outline-none ${subSurfaceCls}`}
+                  className={`flex-1 px-2 py-1 rounded-lg border text-[11px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${subSurfaceCls}`}
                 >
                   <option value="analogous">Analogous</option>
                   <option value="complementary">Complementary</option>
@@ -375,7 +375,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                     max={24}
                     value={base}
                     onChange={(e) => onUpdateData(id, { basePx: Number(e.target.value) || 16 })}
-                    className="w-10 font-mono text-right bg-transparent outline-none"
+                    className="w-10 font-mono text-right bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)]"
                   />
                   <span className={mutedCls}>px</span>
                 </label>
@@ -383,7 +383,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   srOnlyLabel="Type scale ratio"
                   value={String(ratio)}
                   onChange={(e) => onUpdateData(id, { ratio: Number(e.target.value) })}
-                  className={`flex-1 px-2 py-1 rounded-lg border text-[11px] outline-none ${subSurfaceCls}`}
+                  className={`flex-1 px-2 py-1 rounded-lg border text-[11px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${subSurfaceCls}`}
                 >
                   <option value="1.125">1.125 · Major 2nd</option>
                   <option value="1.2">1.200 · Minor 3rd</option>
@@ -585,7 +585,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                 value={data.question || ''}
                 onChange={(e) => onUpdateData(id, { question: e.target.value })}
                 placeholder="Poll question..."
-                className="font-semibold text-xs bg-transparent border-b border-transparent focus:border-indigo-500 outline-none pb-0.5"
+                className="font-semibold text-xs bg-transparent border-b border-transparent focus:border-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] pb-0.5"
               />
               <div className="space-y-1.5 max-h-[125px] overflow-y-auto pr-0.5">
                 {options.map((opt) => {
@@ -640,7 +640,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                     }
                   }}
                   placeholder="Add option..."
-                  className={`flex-1 px-2 py-1 rounded-lg border text-[11px] outline-none ${subSurfaceCls}`}
+                  className={`flex-1 px-2 py-1 rounded-lg border text-[11px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${subSurfaceCls}`}
                 />
                 <IconButton
                   label="Add poll option"
@@ -707,7 +707,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                       const nw = Math.max(64, Number(e.target.value) || 320);
                       onUpdateData(id, { w: nw, h: Math.round(nw / r) });
                     }}
-                    className="w-16 font-mono text-right bg-transparent outline-none"
+                    className="w-16 font-mono text-right bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)]"
                   />
                 </label>
                 <span className={mutedCls}>×</span>
@@ -721,7 +721,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                       const nh = Math.max(64, Number(e.target.value) || 320);
                       onUpdateData(id, { h: nh, w: Math.round(nh * r) });
                     }}
-                    className="w-16 font-mono text-right bg-transparent outline-none"
+                    className="w-16 font-mono text-right bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)]"
                   />
                 </label>
               </div>
@@ -892,7 +892,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   srOnlyLabel="Widget AI Provider"
                   value={activeDef.id}
                   onChange={(e) => onChangeActiveProvider(e.target.value as AIProviderId)}
-                  className={`flex-1 min-w-0 px-1.5 py-1 rounded-lg border text-[10px] font-medium outline-none ${subSurfaceCls}`}
+                  className={`flex-1 min-w-0 px-1.5 py-1 rounded-lg border text-[10px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${subSurfaceCls}`}
                 >
                   {AI_PROVIDERS.map((p, idx) => {
                     const configured = isProviderReady(p.id, aiVault) || Boolean(authSession);
@@ -914,7 +914,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   onChange={(e) =>
                     onUpdateProviderConfig?.(activeDef.id, { model: e.target.value })
                   }
-                  className={`w-28 px-1.5 py-1 rounded-lg border text-[10px] font-mono outline-none truncate ${subSurfaceCls}`}
+                  className={`w-28 px-1.5 py-1 rounded-lg border text-[10px] font-mono focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] truncate ${subSurfaceCls}`}
                 >
                   {activeDef.models.map((m) => (
                     <option key={m} value={m}>
@@ -941,7 +941,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                 value={prompt}
                 onChange={(e) => onUpdateData(id, { prompt: e.target.value })}
                 placeholder="Describe UX challenge, flow, or brainstorm prompt..."
-                className={`w-full rounded-xl border p-2 text-[11px] resize-none outline-none focus:ring-1 focus:ring-indigo-500 ${subSurfaceCls}`}
+                className={`w-full rounded-xl border p-2 text-[11px] resize-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] focus:ring-1 focus:ring-indigo-500 ${subSurfaceCls}`}
               />
 
               <div className="flex items-center justify-between gap-2">
@@ -1202,7 +1202,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   value={newOptionText}
                   onChange={(e) => setNewOptionText(e.target.value)}
                   placeholder="Question..."
-                  className={`flex-1 min-w-0 px-2 py-1 rounded-lg border text-[10px] outline-none ${subSurfaceCls}`}
+                  className={`flex-1 min-w-0 px-2 py-1 rounded-lg border text-[10px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${subSurfaceCls}`}
                 />
                 <AccessibleInput
                   srOnlyLabel="Flashcard answer"
@@ -1210,7 +1210,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   value={newCardAnswer}
                   onChange={(e) => setNewCardAnswer(e.target.value)}
                   placeholder="Answer..."
-                  className={`flex-1 min-w-0 px-2 py-1 rounded-lg border text-[10px] outline-none ${subSurfaceCls}`}
+                  className={`flex-1 min-w-0 px-2 py-1 rounded-lg border text-[10px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${subSurfaceCls}`}
                 />
                 <IconButton
                   type="submit"
@@ -1240,7 +1240,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                     type="text"
                     value={data.lessonTitle ?? 'Lesson Objectives'}
                     onChange={(e) => onUpdateData(id, { lessonTitle: e.target.value })}
-                    className="bg-transparent font-semibold text-xs outline-none flex-1 min-w-0"
+                    className="bg-transparent font-semibold text-xs focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] flex-1 min-w-0"
                   />
                   <span className="text-[10px] font-mono font-bold text-emerald-500 shrink-0">
                     {pct}%
@@ -1295,7 +1295,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   value={newOptionText}
                   onChange={(e) => setNewOptionText(e.target.value)}
                   placeholder="Add learning goal..."
-                  className={`flex-1 px-2 py-1 rounded-lg border text-[11px] outline-none ${subSurfaceCls}`}
+                  className={`flex-1 px-2 py-1 rounded-lg border text-[11px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${subSurfaceCls}`}
                 />
                 <IconButton
                   type="submit"
@@ -1401,7 +1401,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   value={newOptionText}
                   onChange={(e) => setNewOptionText(e.target.value)}
                   placeholder="Add agenda topic (5m)..."
-                  className={`flex-1 px-2 py-1 rounded-lg border text-[11px] outline-none ${subSurfaceCls}`}
+                  className={`flex-1 px-2 py-1 rounded-lg border text-[11px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${subSurfaceCls}`}
                 />
                 <IconButton
                   type="submit"
@@ -1509,7 +1509,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   value={newOptionText}
                   onChange={(e) => setNewOptionText(e.target.value)}
                   placeholder="Action item..."
-                  className={`flex-1 min-w-0 px-2 py-1 rounded-lg border text-[10px] outline-none ${subSurfaceCls}`}
+                  className={`flex-1 min-w-0 px-2 py-1 rounded-lg border text-[10px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${subSurfaceCls}`}
                 />
                 <AccessibleInput
                   srOnlyLabel="Action item owner"
@@ -1517,7 +1517,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   value={newOwnerText}
                   onChange={(e) => setNewOwnerText(e.target.value)}
                   placeholder="@owner"
-                  className={`w-20 px-2 py-1 rounded-lg border text-[10px] outline-none ${subSurfaceCls}`}
+                  className={`w-20 px-2 py-1 rounded-lg border text-[10px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${subSurfaceCls}`}
                 />
                 <IconButton
                   type="submit"
@@ -1551,7 +1551,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   type="text"
                   value={data.prompt ?? 'How confident are we?'}
                   onChange={(e) => onUpdateData(id, { prompt: e.target.value })}
-                  className="bg-transparent font-semibold text-xs outline-none flex-1 min-w-0"
+                  className="bg-transparent font-semibold text-xs focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] flex-1 min-w-0"
                 />
                 <span className="px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-violet-500/15 text-violet-500 shrink-0">
                   {avg} ★ ({total})
@@ -1625,7 +1625,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   type="text"
                   value={data.title ?? 'Formula'}
                   onChange={(e) => onUpdateData(id, { title: e.target.value })}
-                  className="bg-transparent font-semibold text-xs outline-none flex-1 min-w-0"
+                  className="bg-transparent font-semibold text-xs focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] flex-1 min-w-0"
                 />
                 <button
                   type="button"
@@ -1649,7 +1649,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                 value={expr}
                 onChange={(e) => onUpdateData(id, { expression: e.target.value })}
                 placeholder="Type e.g. \sqrt{x^2 + y^2} or \sum_{i=1}^{n} x_i"
-                className={`w-full px-2 py-1 rounded-lg border text-[10px] font-mono outline-none ${subSurfaceCls}`}
+                className={`w-full px-2 py-1 rounded-lg border text-[10px] font-mono focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${subSurfaceCls}`}
               />
 
               <div className="flex items-center gap-1 flex-wrap">

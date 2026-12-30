@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   CheckCircle2,
@@ -6,6 +6,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  Info,
   KeyRound,
   LogIn,
   LogOut,
@@ -16,6 +17,8 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
+import { FormFieldError } from '../common/FormFieldError';
+import { useTwoStepConfirm } from '../../hooks/useTwoStepConfirm';
 import {
   AI_PROVIDERS,
   generateDesignStickies,
@@ -68,15 +71,24 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
   const [selectedId, setSelectedId] = useState<AIProviderId>(activeProviderId);
   const [search, setSearch] = useState('');
   const [showKey, setShowKey] = useState(false);
-  const [statusNote, setStatusNote] = useState<string | null>(null);
+  const [statusNote, setStatusNote] = useState<{
+    kind: 'error' | 'success' | 'info';
+    message: string;
+  } | null>(null);
   const [quickPrompt, setQuickPrompt] = useState('Mobile design system token naming strategy');
   const [generating, setGenerating] = useState(false);
+  const clearKeyConfirm = useTwoStepConfirm();
+
+  useEffect(() => {
+    clearKeyConfirm.reset();
+    setStatusNote(null);
+  }, [selectedId, open, clearKeyConfirm.reset]);
 
   // Quick Sign-In Identity fields
   const [signInName, setSignInName] = useState(defaultUserName || 'Studio Designer');
   const [signInEmail, setSignInEmail] = useState('designer@atelier.studio');
   const [signingInProvider, setSigningInProvider] = useState<string | null>(null);
-  const apiKeyId = useId();
+  const apiKeyId = 'ai-provider-api-key-input';
   const apiKeyLabelId = useId();
   const modelSelectId = useId();
   const modelLabelId = useId();
@@ -281,7 +293,7 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                               value={signInName}
                               onChange={(e) => setSignInName(e.target.value)}
                               placeholder="Your display name"
-                              className={`px-3 py-2 rounded-xl border text-xs outline-none ${
+                              className={`px-3 py-2 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                                 darkMode
                                   ? 'bg-zinc-900 border-zinc-700'
                                   : 'bg-white border-zinc-200'
@@ -293,7 +305,7 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                               value={signInEmail}
                               onChange={(e) => setSignInEmail(e.target.value)}
                               placeholder="work@studio.design"
-                              className={`px-3 py-2 rounded-xl border text-xs outline-none ${
+                              className={`px-3 py-2 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                                 darkMode
                                   ? 'bg-zinc-900 border-zinc-700'
                                   : 'bg-white border-zinc-200'
@@ -417,7 +429,7 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                       value={quickPrompt}
                       onChange={(e) => setQuickPrompt(e.target.value)}
                       placeholder="Enter brainstorm topic..."
-                      className={`flex-1 px-3 py-2 rounded-xl border text-xs outline-none ${
+                      className={`flex-1 px-3 py-2 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                         darkMode ? 'bg-zinc-900 border-zinc-700' : 'bg-white border-zinc-200'
                       }`}
                     />
@@ -460,7 +472,7 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                         placeholder={`Search ${AI_PROVIDERS.length} AI providers...`}
-                        className="bg-transparent text-xs outline-none w-full"
+                        className="bg-transparent text-xs focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] w-full"
                       />
                     </div>
                   </div>
@@ -586,7 +598,11 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                       <div className="flex items-center gap-2">
                         <div
                           className={`flex-1 flex items-center gap-2 px-3 py-2 rounded-xl border ${
-                            darkMode ? 'bg-zinc-800 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
+                            statusNote?.kind === 'error'
+                              ? 'border-rose-500 bg-rose-500/5'
+                              : darkMode
+                              ? 'bg-zinc-800 border-zinc-700'
+                              : 'bg-zinc-50 border-zinc-200'
                           }`}
                         >
                           <AccessibleInput
@@ -594,14 +610,23 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                             labelledBy={apiKeyLabelId}
                             type={showKey ? 'text' : 'password'}
                             value={currentCfg.apiKey}
-                            onChange={(e) =>
+                            aria-invalid={statusNote?.kind === 'error' ? true : undefined}
+                            aria-describedby={
+                              statusNote?.kind === 'error'
+                                ? 'ai-provider-api-key-error'
+                                : undefined
+                            }
+                            onChange={(e) => {
+                              if (statusNote?.kind === 'error') {
+                                setStatusNote(null);
+                              }
                               onUpdateProviderConfig(currentDef.id, {
                                 apiKey: e.target.value,
                                 enabled: true,
-                              })
-                            }
+                              });
+                            }}
                             placeholder={currentDef.keyPlaceholder}
-                            className="bg-transparent text-xs font-mono outline-none w-full"
+                            className="bg-transparent text-xs font-mono focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] w-full"
                           />
                           <IconButton
                             label={showKey ? 'Hide API key' : 'Show API key'}
@@ -628,33 +653,64 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                               onUpdateProviderConfig(currentDef.id, {
                                 verifiedAt: Date.now(),
                               });
+                              setStatusNote({ kind: 'success', message: check.reason });
+                            } else {
+                              setStatusNote({ kind: 'error', message: check.reason });
                             }
-                            setStatusNote(check.reason);
                           }}
                           className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold"
                         >
                           Verify & Save
                         </button>
 
-                        {currentCfg.apiKey && (
-                          <IconButton
-                            label="Clear saved API key"
-                            onClick={() => {
+                        {currentCfg.apiKey && (() => {
+                          const armed = clearKeyConfirm.isArmed(currentDef.id);
+                          const clearBtnProps = clearKeyConfirm.getButtonProps(currentDef.id, {
+                            idleLabel: `Clear saved API key for ${currentDef.name}`,
+                            armedLabel: `Confirm clear saved API key for ${currentDef.name}`,
+                            onConfirm: () => {
                               onUpdateProviderConfig(currentDef.id, {
                                 apiKey: '',
                                 verifiedAt: undefined,
                               });
-                              setStatusNote('Cleared API key from local vault.');
-                            }}
-                            className="p-2 rounded-xl text-rose-500 hover:bg-rose-500/10"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </IconButton>
-                        )}
+                              setStatusNote({
+                                kind: 'info',
+                                message: 'Cleared API key from local vault.',
+                              });
+                            },
+                          });
+                          return (
+                            <button
+                              type="button"
+                              {...clearBtnProps}
+                              className={`rounded-xl text-xs font-semibold flex items-center gap-1.5 transition shrink-0 ${
+                                armed
+                                  ? 'px-2.5 py-2 bg-rose-600 text-white hover:bg-rose-500'
+                                  : 'p-2 text-rose-500 hover:bg-rose-500/10'
+                              }`}
+                            >
+                              <Trash2 className="w-4 h-4" aria-hidden="true" />
+                              {armed && <span>Confirm?</span>}
+                            </button>
+                          );
+                        })()}
                       </div>
-                      {statusNote && (
+                      {statusNote?.kind === 'error' && (
+                        <FormFieldError
+                          id="ai-provider-api-key-error"
+                          message={statusNote.message}
+                        />
+                      )}
+                      {statusNote?.kind === 'success' && (
                         <div className="text-[11px] text-emerald-500 flex items-center gap-1 pt-0.5">
-                          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" /> {statusNote}
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />{' '}
+                          <span>{statusNote.message}</span>
+                        </div>
+                      )}
+                      {statusNote?.kind === 'info' && (
+                        <div className="text-[11px] text-zinc-500 flex items-center gap-1 pt-0.5">
+                          <Info className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />{' '}
+                          <span>{statusNote.message}</span>
                         </div>
                       )}
                     </div>
@@ -677,7 +733,7 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                               if (e.target.value === '__custom__') return;
                               onUpdateProviderConfig(currentDef.id, { model: e.target.value });
                             }}
-                            className={`w-1/2 px-2.5 py-2 rounded-xl border text-xs outline-none ${
+                            className={`w-1/2 px-2.5 py-2 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                               darkMode ? 'bg-zinc-800 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
                             }`}
                           >
@@ -696,7 +752,7 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                               onUpdateProviderConfig(currentDef.id, { model: e.target.value })
                             }
                             placeholder="Model ID..."
-                            className={`w-1/2 px-2.5 py-2 rounded-xl border text-xs font-mono outline-none ${
+                            className={`w-1/2 px-2.5 py-2 rounded-xl border text-xs font-mono focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                               darkMode ? 'bg-zinc-800 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
                             }`}
                           />
@@ -717,7 +773,7 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                               customEndpoint: e.target.value,
                             })
                           }
-                          className={`w-full px-3 py-2 rounded-xl border text-xs font-mono outline-none ${
+                          className={`w-full px-3 py-2 rounded-xl border text-xs font-mono focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                             darkMode ? 'bg-zinc-800 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
                           }`}
                         />
@@ -745,7 +801,7 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                         value={quickPrompt}
                         onChange={(e) => setQuickPrompt(e.target.value)}
                         placeholder="Enter brainstorm topic..."
-                        className={`flex-1 px-3 py-2 rounded-xl border text-xs outline-none ${
+                        className={`flex-1 px-3 py-2 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                           darkMode ? 'bg-zinc-900 border-zinc-700' : 'bg-white border-zinc-200'
                         }`}
                       />
