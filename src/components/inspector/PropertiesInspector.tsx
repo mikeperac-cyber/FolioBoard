@@ -37,6 +37,7 @@ interface PropertiesInspectorProps {
   darkMode: boolean;
   copiedStyle: CopiedElementStyle | null;
   onPatchElements: (ids: string[], patch: Partial<CanvasElement>, actionLabel?: string) => void;
+  onPreviewPatchElements?: (ids: string[], patch: Partial<CanvasElement>, actionLabel?: string) => void;
   onAlign: (mode: AlignMode) => void;
   onDistribute: (axis: DistributeAxis) => void;
   onMatchSize: (dim: MatchSizeMode) => void;
@@ -57,6 +58,7 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
   darkMode,
   copiedStyle,
   onPatchElements,
+  onPreviewPatchElements,
   onAlign,
   onDistribute,
   onMatchSize,
@@ -75,6 +77,11 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
   const [geomDraft, setGeomDraft] = useState({ x: '', y: '', w: '', h: '' });
   const [copiedToken, setCopiedToken] = useState<'css' | 'tw' | null>(null);
   const copyTimerRef = useRef<number | null>(null);
+  const activeSliderRef = useRef<{
+    ids: string[];
+    patch: Partial<CanvasElement>;
+    actionLabel: string;
+  } | null>(null);
 
   useEffect(() => {
     setCopiedToken(null);
@@ -106,6 +113,26 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
   const hasGroup = selectedElements.some((e) => Boolean(e.groupId));
   const hasConnector = connectorIds.length > 0;
   const hasSticky = stickyIds.length > 0;
+
+  const handleSliderChange = (
+    targetIds: string[],
+    patch: Partial<CanvasElement>,
+    actionLabel: string
+  ) => {
+    if (onPreviewPatchElements) {
+      activeSliderRef.current = { ids: targetIds, patch, actionLabel };
+      onPreviewPatchElements(targetIds, patch, actionLabel);
+    } else {
+      onPatchElements(targetIds, patch, actionLabel);
+    }
+  };
+
+  const handleSliderCommit = () => {
+    const active = activeSliderRef.current;
+    if (!active) return;
+    activeSliderRef.current = null;
+    onPatchElements(active.ids, active.patch, active.actionLabel);
+  };
 
   const commitGeom = (field: 'x' | 'y' | 'w' | 'h', raw: string) => {
     const trimmed = raw.trim();
@@ -260,8 +287,12 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
               max={180}
               value={first.rotation ?? 0}
               onChange={(e) =>
-                onPatchElements(ids, { rotation: Number(e.target.value) }, 'Inspector rotation')
+                handleSliderChange(ids, { rotation: Number(e.target.value) }, 'Inspector rotation')
               }
+              onPointerUp={handleSliderCommit}
+              onPointerCancel={handleSliderCommit}
+              onKeyUp={handleSliderCommit}
+              onBlur={handleSliderCommit}
               className="w-full accent-indigo-600"
             />
           </label>
@@ -282,8 +313,12 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
             step={0.05}
             value={first.opacity ?? 1}
             onChange={(e) =>
-              onPatchElements(ids, { opacity: Number(e.target.value) }, 'Inspector opacity')
+              handleSliderChange(ids, { opacity: Number(e.target.value) }, 'Inspector opacity')
             }
+            onPointerUp={handleSliderCommit}
+            onPointerCancel={handleSliderCommit}
+            onKeyUp={handleSliderCommit}
+            onBlur={handleSliderCommit}
             className="w-full accent-indigo-600"
           />
         </label>
@@ -298,8 +333,12 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
               step={2}
               value={first.cornerRadius ?? 16}
               onChange={(e) =>
-                onPatchElements(cornerIds, { cornerRadius: Number(e.target.value) }, 'Inspector radius')
+                handleSliderChange(cornerIds, { cornerRadius: Number(e.target.value) }, 'Inspector radius')
               }
+              onPointerUp={handleSliderCommit}
+              onPointerCancel={handleSliderCommit}
+              onKeyUp={handleSliderCommit}
+              onBlur={handleSliderCommit}
               className="w-full accent-indigo-600"
             />
           </label>
@@ -315,12 +354,16 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
               step={1}
               value={first.fontSize ?? 14}
               onChange={(e) =>
-                onPatchElements(
+                handleSliderChange(
                   stickyIds,
                   { fontSize: Number(e.target.value) } as Partial<CanvasElement>,
                   'Inspector font size'
                 )
               }
+              onPointerUp={handleSliderCommit}
+              onPointerCancel={handleSliderCommit}
+              onKeyUp={handleSliderCommit}
+              onBlur={handleSliderCommit}
               className="w-full accent-indigo-600"
             />
           </label>
