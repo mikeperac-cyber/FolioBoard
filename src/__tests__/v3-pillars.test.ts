@@ -296,23 +296,66 @@ describe('Atelier v3 Ten-Pillar Suite', () => {
     expect(parseVoiceCanvasCommand('Draw a funnel chart for signup conversion').intent).toBe('chart-svg');
     expect(parseVoiceCanvasCommand('Map out our checkout risks as a hierarchy tree').intent).toBe('create-visual');
 
-    const server = http.createServer();
+    const server = http.createServer(async (req, res) => {
+      if (!(await handleAtelierApiRequest(req, res))) {
+        res.writeHead(404);
+        res.end();
+      }
+    });
     attachMultiplayerWss(server);
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
     const port = (server.address() as any).port;
+    const baseUrl = `http://127.0.0.1:${port}`;
 
+    const issueTicket = async (displayName: string, roomId: string) => {
+      const sessRes = await fetch(`${baseUrl}/api/auth/session`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ displayName }),
+      });
+      const sess = await sessRes.json();
+      const tktRes = await fetch(`${baseUrl}/api/ws/ticket`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${sess.accessToken}`,
+        },
+        body: JSON.stringify({ roomId }),
+      });
+      return (await tktRes.json()).ticket as string;
+    };
+
+    const ticketA = await issueTicket('A', 'huddle-1');
+    const ticketB = await issueTicket('B', 'huddle-1');
+
+    const msgsA: any[] = [];
     const msgsB: any[] = [];
-    const wsA = new WebSocket(`ws://127.0.0.1:${port}/ws-whiteboard?room=huddle-1&peerId=pA&name=A&color=%236366f1`);
-    const wsB = new WebSocket(`ws://127.0.0.1:${port}/ws-whiteboard?room=huddle-1&peerId=pB&name=B&color=%2310b981`);
+    const wsA = new WebSocket(
+      `ws://127.0.0.1:${port}/ws-whiteboard?room=huddle-1&name=A&color=%236366f1`,
+      ['atelier-ws-v1', `ws-ticket.${ticketA}`],
+      { headers: { Origin: baseUrl } }
+    );
+    const wsB = new WebSocket(
+      `ws://127.0.0.1:${port}/ws-whiteboard?room=huddle-1&name=B&color=%2310b981`,
+      ['atelier-ws-v1', `ws-ticket.${ticketB}`],
+      { headers: { Origin: baseUrl } }
+    );
+    wsA.on('message', (d) => msgsA.push(JSON.parse(d.toString())));
     wsB.on('message', (d) => msgsB.push(JSON.parse(d.toString())));
     await Promise.all([
       new Promise<void>((r) => wsA.once('open', () => r())),
       new Promise<void>((r) => wsB.once('open', () => r())),
     ]);
+    await new Promise((r) => setTimeout(r, 40));
 
-    wsA.send(JSON.stringify({ type: 'rtc-signal', peerId: 'pA', targetPeerId: 'pB', signal: { type: 'offer', sdp: 'v=0' } }));
+    const peerIdA = msgsA.find((m) => m.type === 'room-init')?.peerId;
+    const peerIdB = msgsB.find((m) => m.type === 'room-init')?.peerId;
+    expect(peerIdA).toBeTruthy();
+    expect(peerIdB).toBeTruthy();
+
+    wsA.send(JSON.stringify({ type: 'rtc-signal', targetPeerId: peerIdB, signal: { type: 'offer', sdp: 'v=0' } }));
     await new Promise((r) => setTimeout(r, 60));
-    expect(msgsB.some((m) => m.type === 'rtc-signal' && m.peerId === 'pA')).toBe(true);
+    expect(msgsB.some((m) => m.type === 'rtc-signal' && m.peerId === peerIdA)).toBe(true);
 
     wsA.close(); wsB.close();
     await new Promise<void>((r) => server.close(() => r()));

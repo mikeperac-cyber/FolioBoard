@@ -1,7 +1,19 @@
-import type { CanvasElement, RemotePeer, UserProfile, Viewport } from '../types/whiteboard';
+import type { AIAuthSession, CanvasElement, RemotePeer, UserProfile, Viewport } from '../types/whiteboard';
+import { loadSavedAuthSession, saveAuthSession } from './aiAuth';
+
+const WS_SUBPROTOCOL = 'atelier-ws-v1';
+const WS_TICKET_SUBPROTOCOL_PREFIX = 'ws-ticket.';
 
 export type SyncMessage =
-  | { type: 'room-init'; roomId: string; elements: CanvasElement[]; peers: RemotePeer[] }
+  | {
+      type: 'room-init';
+      roomId: string;
+      peerId?: string;
+      userId?: string;
+      role?: 'owner' | 'member';
+      elements: CanvasElement[];
+      peers: RemotePeer[];
+    }
   | { type: 'peer-join'; peer: RemotePeer }
   | { type: 'peer-leave'; peerId: string }
   | {
@@ -30,6 +42,7 @@ export interface MultiplayerCallbacks {
   onElementsBatch: (elements: CanvasElement[], replaceAll: boolean) => void;
   onElementDelete: (ids: string[]) => void;
   onConnectionChange: (status: 'connected' | 'local-tab-sync' | 'connecting') => void;
+  onPeerIdAssigned?: (peerId: string) => void;
   onRtcSignal?: (fromPeerId: string, signal: any) => void;
   onHuddleState?: (peerId: string, inHuddle: boolean, muted: boolean) => void;
 }
@@ -44,6 +57,8 @@ export class MultiplayerSessionClient {
   private reconnectAttempts = 0;
   private lastCursorSentAt = 0;
   private destroyed = false;
+  private wsSessionToken: string | null = null;
+  private connectGeneration = 0;
 
   constructor(roomId: string, profile: UserProfile, callbacks: MultiplayerCallbacks) {
     this.roomId = roomId;
@@ -77,7 +92,81 @@ export class MultiplayerSessionClient {
     this.connectWebSocket();
   }
 
-  private connectWebSocket() {
+  private async fetchWsTicketWithToken(accessToken: string): Promise<{ status: number; ticket: string | null }> {
+    const res = await fetch('/api/ws/ticket', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ roomId: this.roomId }),
+    });
+    if (!res.ok) {
+      return { status: res.status, ticket: null };
+    }
+    const data = await res.json();
+    return {
+      status: res.status,
+      ticket: typeof data?.ticket === 'string' && data.ticket.length > 0 ? data.ticket : null,
+    };
+  }
+
+  private async establishManagedSessionToken(): Promise<string | null> {
+    const res = await fetch('/api/auth/session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        displayName: this.profile.name || 'Studio Designer',
+        email: 'designer@atelier.studio',
+        providerBadge: 'Google',
+      }),
+    });
+    if (!res.ok) return null;
+    const session = (await res.json()) as AIAuthSession;
+    if (!session || typeof session.accessToken !== 'string' || !session.accessToken.startsWith('atl_sess_')) {
+      return null;
+    }
+    this.wsSessionToken = session.accessToken;
+    const existing = loadSavedAuthSession();
+    if (!existing || existing.method === 'managed-session') {
+      saveAuthSession(session);
+    }
+    return session.accessToken;
+  }
+
+  private async requestWsTicket(): Promise<string | null> {
+    if (typeof fetch === 'undefined') return null;
+    try {
+      const saved = loadSavedAuthSession();
+      let token =
+        this.wsSessionToken ||
+        (saved?.method === 'managed-session' && saved.accessToken.startsWith('atl_sess_')
+          ? saved.accessToken
+          : null);
+
+      if (token) {
+        const attempt = await this.fetchWsTicketWithToken(token);
+        if (attempt.ticket) {
+          this.wsSessionToken = token;
+          return attempt.ticket;
+        }
+        if (attempt.status !== 401) {
+          return null;
+        }
+        this.wsSessionToken = null;
+      }
+
+      token = await this.establishManagedSessionToken();
+      if (!token) return null;
+
+      const retry = await this.fetchWsTicketWithToken(token);
+      return retry.ticket;
+    } catch {
+      return null;
+    }
+  }
+
+  private async connectWebSocket() {
     if (
       this.destroyed ||
       typeof window === 'undefined' ||
@@ -89,16 +178,28 @@ export class MultiplayerSessionClient {
       return;
     }
 
+    const generation = ++this.connectGeneration;
+
     try {
+      const ticket = await this.requestWsTicket();
+      if (this.destroyed || generation !== this.connectGeneration) return;
+
+      if (!ticket) {
+        this.callbacks.onConnectionChange('local-tab-sync');
+        return;
+      }
+
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const params = new URLSearchParams({
         room: this.roomId,
-        peerId: this.profile.peerId,
         name: this.profile.name,
         color: this.profile.color,
       });
       const wsUrl = `${proto}//${window.location.host}/ws-whiteboard?${params.toString()}`;
-      const ws = new WebSocket(wsUrl);
+      const ws = new WebSocket(wsUrl, [
+        WS_SUBPROTOCOL,
+        `${WS_TICKET_SUBPROTOCOL_PREFIX}${ticket}`,
+      ]);
       this.ws = ws;
 
       ws.onopen = () => {
@@ -128,7 +229,9 @@ export class MultiplayerSessionClient {
             const delay = 3000 * Math.pow(2, this.reconnectAttempts);
             this.reconnectAttempts += 1;
             if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
-            this.reconnectTimer = window.setTimeout(() => this.connectWebSocket(), delay);
+            this.reconnectTimer = window.setTimeout(() => {
+              void this.connectWebSocket();
+            }, delay);
           }
         }
       };
@@ -140,6 +243,10 @@ export class MultiplayerSessionClient {
   private handleMessage(msg: SyncMessage) {
     switch (msg.type) {
       case 'room-init':
+        if (typeof msg.peerId === 'string' && msg.peerId.trim()) {
+          this.profile = { ...this.profile, peerId: msg.peerId };
+          this.callbacks.onPeerIdAssigned?.(msg.peerId);
+        }
         this.callbacks.onInitRoom(
           msg.elements || [],
           (msg.peers || []).map((p) => ({ ...p, lastSeen: Date.now() }))

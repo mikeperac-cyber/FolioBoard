@@ -263,30 +263,63 @@ describe('Atelier Collaborative Whiteboard Core Specs', () => {
   });
 
   it('syncs cursors and canvas elements across real WebSocket multiplayer room links', async () => {
-    const server = http.createServer();
+    const server = http.createServer(async (req, res) => {
+      if (!(await handleAtelierApiRequest(req, res))) {
+        res.writeHead(404);
+        res.end();
+      }
+    });
     attachMultiplayerWss(server);
 
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
     const address = server.address();
     const port = typeof address === 'object' && address ? address.port : 0;
+    const baseUrl = `http://127.0.0.1:${port}`;
+
+    const issueTicket = async (displayName: string, roomId: string) => {
+      const sessRes = await fetch(`${baseUrl}/api/auth/session`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ displayName, email: `${displayName.toLowerCase()}@atelier.studio` }),
+      });
+      const sess = await sessRes.json();
+      const tktRes = await fetch(`${baseUrl}/api/ws/ticket`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${sess.accessToken}`,
+        },
+        body: JSON.stringify({ roomId }),
+      });
+      return (await tktRes.json()).ticket as string;
+    };
+
+    const ticketA = await issueTicket('Alice', 'sprint-room');
+    const ticketB = await issueTicket('Bob', 'sprint-room');
 
     const receivedByA: any[] = [];
     const receivedByB: any[] = [];
 
     const clientA = new WebSocket(
-      `ws://127.0.0.1:${port}/ws-whiteboard?room=sprint-room&peerId=alice&name=Alice&color=%236366f1`
+      `ws://127.0.0.1:${port}/ws-whiteboard?room=sprint-room&name=Alice&color=%236366f1`,
+      ['atelier-ws-v1', `ws-ticket.${ticketA}`],
+      { headers: { Origin: baseUrl } }
     );
     clientA.on('message', (d) => receivedByA.push(JSON.parse(d.toString())));
     await new Promise<void>((r) => clientA.once('open', () => r()));
 
     const clientB = new WebSocket(
-      `ws://127.0.0.1:${port}/ws-whiteboard?room=sprint-room&peerId=bob&name=Bob&color=%2310b981`
+      `ws://127.0.0.1:${port}/ws-whiteboard?room=sprint-room&name=Bob&color=%2310b981`,
+      ['atelier-ws-v1', `ws-ticket.${ticketB}`],
+      { headers: { Origin: baseUrl } }
     );
     clientB.on('message', (d) => receivedByB.push(JSON.parse(d.toString())));
     await new Promise<void>((r) => clientB.once('open', () => r()));
 
     await new Promise((r) => setTimeout(r, 60));
 
+    const initA = receivedByA.find((m) => m.type === 'room-init');
+    expect(initA?.peerId).toBeTruthy();
     expect(receivedByA.some((m) => m.type === 'peer-join' && m.peer.name === 'Bob')).toBe(true);
     expect(receivedByB.some((m) => m.type === 'room-init')).toBe(true);
 
@@ -312,7 +345,7 @@ describe('Atelier Collaborative Whiteboard Core Specs', () => {
     await new Promise((r) => setTimeout(r, 60));
 
     expect(
-      receivedByB.some((m) => m.type === 'cursor' && m.peerId === 'alice' && m.chatText === 'Hey Bob!')
+      receivedByB.some((m) => m.type === 'cursor' && m.peerId === initA.peerId && m.chatText === 'Hey Bob!')
     ).toBe(true);
     expect(
       receivedByB.some(
