@@ -78,7 +78,7 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
           placeholder="Find text on canvas..."
           className={inputCls}
         />
-        <span className="text-[10px] font-mono opacity-65 whitespace-nowrap px-1">
+        <span className="text-[10px] font-mono text-[var(--studio-text-muted)] whitespace-nowrap px-1">
           {matches.length === 0 ? '0/0' : `${safeIdx + 1}/${matches.length}`}
         </span>
         <button

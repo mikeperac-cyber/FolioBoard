@@ -40,6 +40,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { ThemePill } from '../ui/ContrastBadges';
 import type {
   CopiedElementStyle,
   CustomColorPalette,
@@ -739,13 +740,14 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
           />
           {!isLeftDock && <span className="hidden sm:inline">Widgets</span>}
           {!isLeftDock && (
-            <span
-              className={`text-[10px] font-mono px-1.5 rounded-full ${
-                isWidgetsOpen ? 'bg-white/20 text-white' : 'bg-indigo-500/12 text-indigo-500'
-              }`}
+            <ThemePill
+              active={isWidgetsOpen}
+              tone="indigo"
+              darkMode={darkMode}
+              className="text-[10px] font-mono px-1.5 rounded-full"
             >
               10
-            </span>
+            </ThemePill>
           )}
         </button>
 

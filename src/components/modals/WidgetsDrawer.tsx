@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, X } from 'lucide-react';
 import { DESIGNER_WIDGETS, type WidgetCategory } from '../../data/widgetsRegistry';
 import type { WidgetKind } from '../../types/whiteboard';
+import { StatusBadge } from '../ui/ContrastBadges';
 
 interface WidgetsDrawerProps {
   open: boolean;
@@ -51,7 +52,7 @@ export const WidgetsDrawer: React.FC<WidgetsDrawerProps> = ({
               <h2 className="text-sm font-semibold tracking-tight">
                 Studio Widgets — Design, Lessons & Meetings
               </h2>
-              <p className="text-xs text-zinc-500">
+              <p className="text-xs text-[var(--studio-text-muted)]">
                 Drop live, interactive craft, teaching, and facilitation tools straight onto the canvas
               </p>
             </div>
@@ -99,18 +100,22 @@ export const WidgetsDrawer: React.FC<WidgetsDrawerProps> = ({
                 }`}
               >
                 <div className="flex items-start gap-2.5 min-w-0">
-                  <span
-                    className="w-6 h-6 rounded-lg flex items-center justify-center text-[11px] font-mono font-bold text-white shrink-0 mt-0.5"
-                    style={{ backgroundColor: w.accent }}
+                  <StatusBadge
+                    customColor={w.accent}
+                    className="w-6 h-6 rounded-lg flex items-center justify-center text-[11px] font-mono font-bold shrink-0 mt-0.5"
                   >
                     {String(idx + 1).padStart(2, '0')}
-                  </span>
+                  </StatusBadge>
                   <div className="min-w-0">
                     <div className="text-xs font-semibold truncate">{w.title}</div>
-                    <div className="text-[11px] text-zinc-500 leading-snug">{w.subtitle}</div>
+                    <div className="text-[11px] text-[var(--studio-text-muted)] leading-snug">{w.subtitle}</div>
                   </div>
                 </div>
-                <span className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-500 opacity-70 group-hover:opacity-100 shrink-0">
+                <span
+                  className={`p-1.5 rounded-lg opacity-85 group-hover:opacity-100 shrink-0 ${
+                    darkMode ? 'bg-indigo-950 text-indigo-200' : 'bg-indigo-100 text-indigo-800'
+                  }`}
+                >
                   <Plus className="w-3.5 h-3.5" />
                 </span>
               </button>

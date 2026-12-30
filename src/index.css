@@ -2,6 +2,11 @@
 
 :root {
   --atelier-accent: #6366f1;
+  --studio-text-muted: #52525b;
+  --studio-badge-bg: #e4e4e7;
+  --studio-badge-fg: #27272a;
+  --studio-accent-bg: #4f46e5;
+  --studio-accent-fg: #ffffff;
 }
 
 @layer base {

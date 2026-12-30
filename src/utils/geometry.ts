@@ -708,6 +708,68 @@ export function getContrastRatio(fgHex: string, bgHex: string): number {
   return Number(((bright + 0.05) / (dark + 0.05)).toFixed(2));
 }
 
+export function getAccessibleTextColor(bgHex: string, minRatio = 4.5): string {
+  const whiteRatio = getContrastRatio('#ffffff', bgHex);
+  const darkRatio = getContrastRatio('#18181b', bgHex);
+
+  if (whiteRatio >= minRatio && whiteRatio >= darkRatio) {
+    return '#ffffff';
+  }
+  if (darkRatio >= minRatio) {
+    return '#18181b';
+  }
+  if (whiteRatio >= minRatio) {
+    return '#ffffff';
+  }
+
+  const pureBlackRatio = getContrastRatio('#000000', bgHex);
+  if (pureBlackRatio >= minRatio) {
+    return '#000000';
+  }
+
+  return whiteRatio >= pureBlackRatio ? '#ffffff' : '#000000';
+}
+
+export interface AccessibleColorPair {
+  backgroundColor: string;
+  color: string;
+  contrastRatio: number;
+}
+
+export function getAccessibleAccentPair(
+  bgHex: string,
+  minRatio = 4.5
+): AccessibleColorPair {
+  const whiteRatio = getContrastRatio('#ffffff', bgHex);
+  const darkRatio = getContrastRatio('#18181b', bgHex);
+
+  if (whiteRatio >= minRatio && whiteRatio >= darkRatio) {
+    return { backgroundColor: bgHex, color: '#ffffff', contrastRatio: whiteRatio };
+  }
+  if (darkRatio >= minRatio) {
+    return { backgroundColor: bgHex, color: '#18181b', contrastRatio: darkRatio };
+  }
+  if (whiteRatio >= minRatio) {
+    return { backgroundColor: bgHex, color: '#ffffff', contrastRatio: whiteRatio };
+  }
+
+  // Darken mid-luminance fills in HSL until #ffffff meets minRatio (WCAG G18)
+  const { h, s, l } = hexToHsl(bgHex);
+  let nextL = l;
+  let candidate = bgHex;
+  let ratio = whiteRatio;
+  while (nextL > 5 && ratio < minRatio) {
+    nextL = Math.max(5, nextL - 2);
+    candidate = hslToHex(h, s, nextL);
+    ratio = getContrastRatio('#ffffff', candidate);
+  }
+  return {
+    backgroundColor: candidate,
+    color: '#ffffff',
+    contrastRatio: ratio,
+  };
+}
+
 export function hslToHex(h: number, s: number, l: number): string {
   const normH = ((h % 360) + 360) % 360;
   const normS = Math.max(0, Math.min(100, s)) / 100;

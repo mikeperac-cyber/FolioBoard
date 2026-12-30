@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { BOARD_TEMPLATES, TEMPLATE_CATEGORIES } from '../../data/templates';
 import type { BoardTemplate, CanvasElement } from '../../types/whiteboard';
+import { StatusBadge, ThemePill } from '../ui/ContrastBadges';
 
 interface TemplatesModalProps {
   open: boolean;
@@ -252,11 +253,15 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({
                         {BOARD_TEMPLATES.length} Studio Templates Across{' '}
                         {TEMPLATE_CATEGORIES.length} Disciplines
                       </h2>
-                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 flex items-center gap-1">
+                      <StatusBadge
+                        tone="emerald"
+                        darkMode={darkMode}
+                        className="text-[10px] font-semibold px-2 py-0.5 rounded-full flex items-center gap-1"
+                      >
                         <Presentation className="w-3 h-3" /> Slide-Walkthrough Ready
-                      </span>
+                      </StatusBadge>
                     </div>
-                    <p className="text-xs text-zinc-500">
+                    <p className="text-xs text-[var(--studio-text-muted)]">
                       Every template includes numbered Section Frames, magnetic connectors, and domain-tailored studio tools
                     </p>
                   </div>
@@ -321,15 +326,14 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({
                       }`}
                     >
                       <span>{cat}</span>
-                      <span
-                        className={`text-[10px] font-mono px-1.5 rounded-full ${
-                          active
-                            ? 'bg-white/20 text-white'
-                            : 'bg-zinc-500/15 text-zinc-500'
-                        }`}
+                      <ThemePill
+                        active={active}
+                        tone="indigo"
+                        darkMode={darkMode}
+                        className="text-[10px] font-mono px-1.5 rounded-full"
                       >
                         {categoryCounts[cat] || 0}
-                      </span>
+                      </ThemePill>
                     </button>
                   );
                 })}
@@ -340,7 +344,7 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({
             <div className="p-5 overflow-y-auto flex-1">
               {filteredSummaries.length === 0 ? (
                 <div className="py-16 text-center space-y-2">
-                  <p className="text-sm font-medium text-zinc-400">
+                  <p className="text-sm font-medium text-[var(--studio-text-muted)]">
                     No templates matched "{searchQuery}" in {selectedCategory}.
                   </p>
                   <button
@@ -373,14 +377,14 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({
                         />
 
                         <div className="flex items-center justify-between gap-2 pt-0.5">
-                          <span
-                            className="text-[9px] font-mono font-semibold uppercase px-2 py-0.5 rounded-full text-white truncate max-w-[195px]"
-                            style={{ backgroundColor: tpl.accent }}
+                          <StatusBadge
+                            customColor={tpl.accent}
+                            className="text-[9px] font-mono font-semibold uppercase px-2 py-0.5 rounded-full truncate max-w-[195px]"
                             title={tpl.category}
                           >
                             {tpl.category}
-                          </span>
-                          <span className="text-[10px] font-mono text-zinc-500 flex items-center gap-1 shrink-0">
+                          </StatusBadge>
+                          <span className="text-[10px] font-mono text-[var(--studio-text-muted)] flex items-center gap-1 shrink-0">
                             <Frame className="w-3 h-3 text-indigo-500" />
                             {frames}F · {total} el
                           </span>
@@ -389,18 +393,20 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({
                         <h3 className="text-xs sm:text-sm font-bold tracking-tight leading-snug">
                           {tpl.name}
                         </h3>
-                        <p className="text-[11px] text-zinc-500 leading-relaxed line-clamp-2">
+                        <p className="text-[11px] text-[var(--studio-text-muted)] leading-relaxed line-clamp-2">
                           {tpl.description}
                         </p>
 
                         <div className="flex items-center gap-1 flex-wrap pt-0.5">
                           {tpl.previewBadges.map((b) => (
-                            <span
+                            <StatusBadge
                               key={b}
-                              className="text-[9px] font-mono px-1.5 py-0.5 rounded-md bg-zinc-500/10 text-zinc-500"
+                              tone="neutral"
+                              darkMode={darkMode}
+                              className="text-[9px] font-mono px-1.5 py-0.5 rounded-md"
                             >
                               {b}
-                            </span>
+                            </StatusBadge>
                           ))}
                         </div>
                       </div>

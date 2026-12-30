@@ -5,6 +5,7 @@ import {
   fuzzyFilterCommands,
   type CommandPaletteItem,
 } from '../../services/commandAndSearch';
+import { ThemePill } from '../ui/ContrastBadges';
 
 interface CommandPaletteModalProps {
   open: boolean;
@@ -89,14 +90,19 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                 placeholder="Jump to tool, theme, grid, bookmark, or element..."
                 className="w-full bg-transparent text-sm outline-none"
               />
-              <kbd className="px-1.5 py-0.5 rounded bg-zinc-500/15 text-[10px] font-mono">
+              <ThemePill
+                as="kbd"
+                tone="neutral"
+                darkMode={darkMode}
+                className="px-1.5 py-0.5 rounded text-[10px] font-mono"
+              >
                 ESC
-              </kbd>
+              </ThemePill>
             </div>
 
             <div className="max-h-80 overflow-y-auto p-2 space-y-0.5">
               {filtered.length === 0 ? (
-                <div className="py-10 text-center text-xs text-zinc-500">
+                <div className="py-10 text-center text-xs text-[var(--studio-text-muted)]">
                   No matching studio command found.
                 </div>
               ) : (
@@ -122,23 +128,26 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                       <div className="flex items-center gap-2.5 min-w-0">
                         <Command className="w-3.5 h-3.5 opacity-65 shrink-0" />
                         <span className="truncate font-medium">{cmd.label}</span>
-                        <span
-                          className={`text-[9px] font-mono uppercase px-1.5 py-0.5 rounded ${
-                            active ? 'bg-white/20 text-white' : 'bg-zinc-500/12 text-zinc-500'
-                          }`}
+                        <ThemePill
+                          active={active}
+                          tone={active ? 'indigo' : 'neutral'}
+                          darkMode={darkMode}
+                          className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded"
                         >
                           {cmd.category}
-                        </span>
+                        </ThemePill>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                         {cmd.shortcut && (
-                          <kbd
-                            className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
-                              active ? 'bg-white/20 text-white' : 'bg-zinc-500/12 text-zinc-500'
-                            }`}
+                          <ThemePill
+                            as="kbd"
+                            active={active}
+                            tone={active ? 'indigo' : 'neutral'}
+                            darkMode={darkMode}
+                            className="text-[10px] font-mono px-1.5 py-0.5 rounded"
                           >
                             {cmd.shortcut}
-                          </kbd>
+                          </ThemePill>
                         )}
                         {active && <CornerDownLeft className="w-3 h-3" />}
                       </div>

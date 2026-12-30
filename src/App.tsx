@@ -49,6 +49,7 @@ import { DESIGNER_WIDGETS } from './data/widgetsRegistry';
 import {
   computeConnectorCurve,
   fitBoundsToViewport,
+  getAccessibleAccentPair,
   isConnectableElement,
 } from './utils/geometry';
 import { parseAtelierDocument } from './utils/exportBoard';
@@ -595,9 +596,29 @@ export function App() {
   useEffect(() => {
     saveCustomizationConfig(customization);
     if (typeof document !== 'undefined') {
-      document.documentElement.style.setProperty('--atelier-accent', customization.accentColor);
+      const themeRaw = STUDIO_THEMES[customization.themeId] || STUDIO_THEMES.alabaster;
+      const resolvedTheme = settings.darkMode
+        ? themeRaw.isDark
+          ? themeRaw
+          : STUDIO_THEMES.obsidian
+        : !themeRaw.isDark
+        ? themeRaw
+        : STUDIO_THEMES.alabaster;
+      const usesDefaultAccent =
+        customization.accentColor.toLowerCase() === resolvedTheme.defaultAccent.toLowerCase();
+      const accentPair = usesDefaultAccent
+        ? { backgroundColor: resolvedTheme.accentBg, color: resolvedTheme.accentFg }
+        : getAccessibleAccentPair(customization.accentColor);
+
+      const rootStyle = document.documentElement.style;
+      rootStyle.setProperty('--atelier-accent', customization.accentColor);
+      rootStyle.setProperty('--studio-text-muted', resolvedTheme.textMuted);
+      rootStyle.setProperty('--studio-badge-bg', resolvedTheme.badgeBg);
+      rootStyle.setProperty('--studio-badge-fg', resolvedTheme.badgeFg);
+      rootStyle.setProperty('--studio-accent-bg', accentPair.backgroundColor);
+      rootStyle.setProperty('--studio-accent-fg', accentPair.color);
     }
-  }, [customization]);
+  }, [customization, settings.darkMode]);
 
   useEffect(() => {
     if (!focusRunning) return;

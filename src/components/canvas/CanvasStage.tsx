@@ -70,6 +70,7 @@ import { CodeBlockCard } from './CodeBlockCard';
 import { EmbedCard } from './EmbedCard';
 import { StampBadgeCard } from './StampBadgeCard';
 import { CanvasRulers } from './CanvasRulers';
+import { StatusBadge } from '../ui/ContrastBadges';
 import { createCommentPin } from '../../services/commentThreads';
 import { reflowCardsIntoSwimlane, swimlaneToCsv } from '../../services/autoLayoutEngine';
 import { triggerBrowserDownload } from '../../utils/exportBoard';
@@ -2079,12 +2080,12 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                         : 'bg-white/95 border-zinc-200 text-zinc-800'
                     }`}
                   >
-                    <span
-                      className="px-1.5 py-0.2 rounded-md text-[10px] font-mono font-bold text-white"
-                      style={{ backgroundColor: el.color }}
+                    <StatusBadge
+                      customColor={el.color}
+                      className="px-1.5 py-0.2 rounded-md text-[10px] font-mono font-bold"
                     >
                       #{el.slideOrder}
-                    </span>
+                    </StatusBadge>
 
                     {editingId === el.id ? (
                       <input
