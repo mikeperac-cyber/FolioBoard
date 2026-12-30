@@ -59,7 +59,7 @@ import {
   saveAuthSession,
 } from './services/aiAuth';
 import { runAIDesignAssistant } from './services/aiAssistant';
-import { MultiplayerSessionClient } from './services/multiplayer';
+import { MultiplayerSessionClient, shouldSyncBoardOnPeerJoin } from './services/multiplayer';
 import { CanvasStage } from './components/canvas/CanvasStage';
 import { MinimapAndHud } from './components/canvas/MinimapAndHud';
 import { CanvasContextMenu } from './components/canvas/CanvasContextMenu';
@@ -721,9 +721,11 @@ export function App() {
         for (const p of serverPeers) map[p.peerId] = p;
         setPeersMap((prev) => ({ ...prev, ...map }));
       },
-      onPeerJoin: (peer) => {
+      onPeerJoin: (peer, transport) => {
         setPeersMap((prev) => ({ ...prev, [peer.peerId]: peer }));
-        client.sendElementsBatch(elementsRef.current, false);
+        if (shouldSyncBoardOnPeerJoin(transport, client.isWebSocketConnected())) {
+          client.sendElementsBatch(elementsRef.current, false);
+        }
       },
       onPeerLeave: (peerId) => {
         setFollowingPeerId((cur) => (cur === peerId ? null : cur));
