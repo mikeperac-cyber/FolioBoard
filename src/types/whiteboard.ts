@@ -382,6 +382,7 @@ export interface AIAuthSession {
   accessToken: string;
   creditsRemaining?: number;
   signedInAt: number;
+  expiresAt?: number;
 }
 
 export interface BoardTemplate {

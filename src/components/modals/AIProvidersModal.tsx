@@ -85,6 +85,8 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
   // Quick Sign-In Identity fields
   const [signInName, setSignInName] = useState(defaultUserName || 'Studio Designer');
   const [signInEmail, setSignInEmail] = useState('designer@atelier.studio');
+  const [signInCredential, setSignInCredential] = useState('');
+  const [signInError, setSignInError] = useState<string | null>(null);
   const [signingInProvider, setSigningInProvider] = useState<string | null>(null);
 
   const filteredProviders = AI_PROVIDERS.filter((p) => {
@@ -109,13 +111,29 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
 
   const handleQuickBrowserSignIn = async (badge: 'Google' | 'GitHub' | 'Microsoft') => {
     setSigningInProvider(badge);
-    const session = await signInWithManagedAccount({
-      displayName: signInName.trim() || defaultUserName || 'Studio Designer',
-      email: signInEmail.trim() || 'designer@atelier.studio',
-      providerBadge: badge,
-    });
-    onChangeAuthSession(session);
-    setSigningInProvider(null);
+    setSignInError(null);
+    const trimmedCredential = signInCredential.trim();
+    const isJwt = trimmedCredential.split('.').length === 3;
+    try {
+      const session = await signInWithManagedAccount({
+        displayName: signInName.trim() || defaultUserName || 'Studio Designer',
+        email: signInEmail.trim() || 'designer@atelier.studio',
+        providerBadge: badge,
+        ...(trimmedCredential
+          ? isJwt
+            ? { idToken: trimmedCredential }
+            : { authSecret: trimmedCredential }
+          : {}),
+      });
+      onChangeAuthSession(session);
+      setSignInCredential('');
+    } catch (err) {
+      setSignInError(
+        err instanceof Error ? err.message : 'Unable to complete managed sign-in.'
+      );
+    } finally {
+      setSigningInProvider(null);
+    }
   };
 
   const handleOpenRouterPkce = async () => {
@@ -302,6 +320,29 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                               }`}
                             />
                           </div>
+
+                          <input
+                            type="password"
+                            value={signInCredential}
+                            onChange={(e) => setSignInCredential(e.target.value)}
+                            placeholder="Host sign-in secret or verified ID token"
+                            aria-label="Host sign-in credential"
+                            autoComplete="off"
+                            className={`w-full px-3 py-2 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
+                              darkMode
+                                ? 'bg-zinc-900 border-zinc-700'
+                                : 'bg-white border-zinc-200'
+                            }`}
+                          />
+
+                          {signInError && (
+                            <div
+                              role="alert"
+                              className="px-3 py-2 rounded-xl border border-rose-500/40 bg-rose-500/10 text-rose-500 text-[11px] font-medium"
+                            >
+                              {signInError}
+                            </div>
+                          )}
 
                           <div className="space-y-2 pt-1">
                             {(['Google', 'GitHub', 'Microsoft'] as const).map((provider) => (
