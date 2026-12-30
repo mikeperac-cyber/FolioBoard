@@ -229,7 +229,7 @@ export const PersonalNotesDrawer: React.FC<PersonalNotesDrawerProps> = React.mem
                 setData((prev) => ({ ...prev, scratchpad: e.target.value }))
               }
               placeholder="Jot down private thoughts, outline steps, or paste rough notes..."
-              className="w-full bg-transparent resize-none outline-none text-xs leading-relaxed"
+              className="w-full bg-transparent resize-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] text-xs leading-relaxed"
             />
           </div>
 
@@ -261,7 +261,7 @@ export const PersonalNotesDrawer: React.FC<PersonalNotesDrawerProps> = React.mem
                 value={taskDraft}
                 onChange={(e) => setTaskDraft(e.target.value)}
                 placeholder="Add task..."
-                className={`flex-1 px-2 py-1 rounded-lg border text-[11px] outline-none ${
+                className={`flex-1 px-2 py-1 rounded-lg border text-[11px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                   darkMode ? 'bg-zinc-900 border-zinc-700' : 'bg-white border-zinc-200'
                 }`}
               />

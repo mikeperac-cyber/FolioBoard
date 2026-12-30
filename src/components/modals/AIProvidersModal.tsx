@@ -283,7 +283,7 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                               onChange={(e) => setSignInName(e.target.value)}
                               placeholder="Your display name"
                               aria-label="Sign-in display name"
-                              className={`px-3 py-2 rounded-xl border text-xs outline-none ${
+                              className={`px-3 py-2 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                                 darkMode
                                   ? 'bg-zinc-900 border-zinc-700'
                                   : 'bg-white border-zinc-200'
@@ -295,7 +295,7 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                               onChange={(e) => setSignInEmail(e.target.value)}
                               placeholder="work@studio.design"
                               aria-label="Sign-in email"
-                              className={`px-3 py-2 rounded-xl border text-xs outline-none ${
+                              className={`px-3 py-2 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                                 darkMode
                                   ? 'bg-zinc-900 border-zinc-700'
                                   : 'bg-white border-zinc-200'
@@ -418,7 +418,7 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                       value={quickPrompt}
                       onChange={(e) => setQuickPrompt(e.target.value)}
                       placeholder="Enter brainstorm topic..."
-                      className={`flex-1 px-3 py-2 rounded-xl border text-xs outline-none ${
+                      className={`flex-1 px-3 py-2 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                         darkMode ? 'bg-zinc-900 border-zinc-700' : 'bg-white border-zinc-200'
                       }`}
                     />
@@ -460,7 +460,7 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                         placeholder={`Search ${AI_PROVIDERS.length} AI providers...`}
-                        className="bg-transparent text-xs outline-none w-full"
+                        className="bg-transparent text-xs focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] w-full"
                       />
                     </div>
                   </div>
@@ -612,7 +612,7 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                               });
                             }}
                             placeholder={currentDef.keyPlaceholder}
-                            className="bg-transparent text-xs font-mono outline-none w-full"
+                            className="bg-transparent text-xs font-mono focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] w-full"
                           />
                           <button
                             type="button"
@@ -715,7 +715,7 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                               if (e.target.value === '__custom__') return;
                               onUpdateProviderConfig(currentDef.id, { model: e.target.value });
                             }}
-                            className={`w-1/2 px-2.5 py-2 rounded-xl border text-xs outline-none ${
+                            className={`w-1/2 px-2.5 py-2 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                               darkMode ? 'bg-zinc-800 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
                             }`}
                           >
@@ -733,7 +733,7 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                               onUpdateProviderConfig(currentDef.id, { model: e.target.value })
                             }
                             placeholder="Model ID..."
-                            className={`w-1/2 px-2.5 py-2 rounded-xl border text-xs font-mono outline-none ${
+                            className={`w-1/2 px-2.5 py-2 rounded-xl border text-xs font-mono focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                               darkMode ? 'bg-zinc-800 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
                             }`}
                           />
@@ -750,7 +750,7 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                               customEndpoint: e.target.value,
                             })
                           }
-                          className={`w-full px-3 py-2 rounded-xl border text-xs font-mono outline-none ${
+                          className={`w-full px-3 py-2 rounded-xl border text-xs font-mono focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                             darkMode ? 'bg-zinc-800 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
                           }`}
                         />
@@ -777,7 +777,7 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                         value={quickPrompt}
                         onChange={(e) => setQuickPrompt(e.target.value)}
                         placeholder="Enter brainstorm topic..."
-                        className={`flex-1 px-3 py-2 rounded-xl border text-xs outline-none ${
+                        className={`flex-1 px-3 py-2 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                           darkMode ? 'bg-zinc-900 border-zinc-700' : 'bg-white border-zinc-200'
                         }`}
                       />

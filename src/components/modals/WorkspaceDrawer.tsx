@@ -140,7 +140,7 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search boards, rooms, or checkpoints…"
-                  className={`w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border outline-none ${
+                  className={`w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                     darkMode
                       ? 'bg-zinc-900 border-zinc-800 focus:border-indigo-500'
                       : 'bg-zinc-50 border-zinc-200 focus:border-indigo-500'
@@ -154,7 +154,7 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
                   value={newBoardTitle}
                   onChange={(e) => setNewBoardTitle(e.target.value)}
                   placeholder="New board title…"
-                  className={`flex-1 px-3 py-1.5 text-xs rounded-xl border outline-none ${
+                  className={`flex-1 px-3 py-1.5 text-xs rounded-xl border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                     darkMode
                       ? 'bg-zinc-900 border-zinc-800 focus:border-indigo-500'
                       : 'bg-zinc-50 border-zinc-200 focus:border-indigo-500'
@@ -239,7 +239,7 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
                     value={newFolderName}
                     onChange={(e) => setNewFolderName(e.target.value)}
                     placeholder="Folder name (e.g. Q4 Product)"
-                    className={`flex-1 px-2.5 py-1 text-xs rounded-lg border outline-none ${
+                    className={`flex-1 px-2.5 py-1 text-xs rounded-lg border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                       darkMode ? 'bg-zinc-900 border-zinc-800' : 'bg-zinc-50 border-zinc-200'
                     }`}
                   />
@@ -343,7 +343,7 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
                   value={snapshotLabel}
                   onChange={(e) => setSnapshotLabel(e.target.value)}
                   placeholder="e.g. Before Design Critique"
-                  className={`flex-1 px-2.5 py-1.5 text-xs rounded-xl border outline-none ${
+                  className={`flex-1 px-2.5 py-1.5 text-xs rounded-xl border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                     darkMode ? 'bg-zinc-900 border-zinc-800' : 'bg-zinc-50 border-zinc-200'
                   }`}
                 />
