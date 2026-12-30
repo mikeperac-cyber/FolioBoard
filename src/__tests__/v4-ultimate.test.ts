@@ -53,7 +53,11 @@ import {
   searchCanvasElements,
 } from '../services/commandAndSearch';
 import { exportCanvasToSvg } from '../utils/exportBoard';
-import { MultiplayerSessionClient } from '../services/multiplayer';
+import {
+  MultiplayerSessionClient,
+  shouldSyncBoardOnPeerJoin,
+  type SyncTransport,
+} from '../services/multiplayer';
 import { loadWorkspaceIndex, saveBoardToWorkspace } from '../services/workspaceStore';
 
 function createMemoryStorage(): Storage {
@@ -508,5 +512,235 @@ describe('Atelier Studio v4 Ultimate 20-Feature Suite', () => {
     // Explicit chatText bypasses cursor throttle
     client.sendCursor(15, 15, 'Hello');
     expect(sentCount).toBe(2);
+  });
+
+  it('updates peersMap on WebSocket peer-join without calling sendElementsBatch', () => {
+    const origWebSocket = globalThis.WebSocket;
+    const origBroadcastChannel = globalThis.BroadcastChannel;
+
+    const wsSent: string[] = [];
+    const bcPosted: unknown[] = [];
+    let activeWs: {
+      readyState: number;
+      onopen: (() => void) | null;
+      onmessage: ((ev: { data: string }) => void) | null;
+      onerror: (() => void) | null;
+      onclose: (() => void) | null;
+      send: (data: string) => void;
+      close: () => void;
+    } | null = null;
+    let activeBc: {
+      onmessage: ((ev: { data: unknown }) => void) | null;
+      postMessage: (data: unknown) => void;
+      close: () => void;
+    } | null = null;
+
+    class MockWebSocket {
+      static OPEN = 1;
+      static CLOSED = 3;
+      readyState = MockWebSocket.OPEN;
+      onopen: (() => void) | null = null;
+      onmessage: ((ev: { data: string }) => void) | null = null;
+      onerror: (() => void) | null = null;
+      onclose: (() => void) | null = null;
+      constructor() {
+        activeWs = this;
+      }
+      send(data: string) {
+        wsSent.push(data);
+      }
+      close() {
+        this.readyState = MockWebSocket.CLOSED;
+      }
+    }
+
+    class MockBroadcastChannel {
+      onmessage: ((ev: { data: unknown }) => void) | null = null;
+      constructor() {
+        activeBc = this;
+      }
+      postMessage(data: unknown) {
+        bcPosted.push(data);
+      }
+      close() {}
+    }
+
+    globalThis.WebSocket = MockWebSocket as unknown as typeof WebSocket;
+    globalThis.BroadcastChannel = MockBroadcastChannel as unknown as typeof BroadcastChannel;
+
+    try {
+      const boardElements: CanvasElement[] = [makeSticky('s-ws', 100, 100, 200, 150, 'Shared board')];
+      const peersMap: Record<string, { peerId: string; name: string }> = {};
+      const observedTransports: SyncTransport[] = [];
+      let sendBatchCalls = 0;
+
+      const client = new MultiplayerSessionClient(
+        'room-ws-peer-join',
+        { peerId: 'p-existing', name: 'Existing', color: '#6366f1' },
+        {
+          onConnectionChange: () => {},
+          onInitRoom: () => {},
+          onPeerJoin: (peer, transport) => {
+            observedTransports.push(transport);
+            peersMap[peer.peerId] = { peerId: peer.peerId, name: peer.name };
+            if (shouldSyncBoardOnPeerJoin(transport, client.isWebSocketConnected())) {
+              sendBatchCalls += 1;
+              client.sendElementsBatch(boardElements, false);
+            }
+          },
+          onPeerLeave: () => {},
+          onRemoteCursor: () => {},
+          onElementUpsert: () => {},
+          onElementsBatch: () => {},
+          onElementDelete: () => {},
+        }
+      );
+
+      client.connect();
+      activeWs!.onopen?.();
+      expect(client.isWebSocketConnected()).toBe(true);
+
+      // Incoming WebSocket peer-join updates peersMap without sending elements-batch
+      activeWs!.onmessage?.({
+        data: JSON.stringify({
+          type: 'peer-join',
+          peer: { peerId: 'p-new', name: 'Newcomer', color: '#10b981', x: 0, y: 0 },
+        }),
+      });
+
+      expect(peersMap['p-new']).toEqual({ peerId: 'p-new', name: 'Newcomer' });
+      expect(observedTransports).toEqual(['websocket']);
+      expect(sendBatchCalls).toBe(0);
+      expect(wsSent).toHaveLength(0);
+
+      // Even a BroadcastChannel peer-join while WebSocket is open must not push elements-batch
+      activeBc!.onmessage?.({
+        data: {
+          type: 'peer-join',
+          peer: { peerId: 'p-tab', name: 'Second Tab', color: '#f59e0b', x: 10, y: 20 },
+        },
+      });
+
+      expect(peersMap['p-tab']).toEqual({ peerId: 'p-tab', name: 'Second Tab' });
+      expect(observedTransports).toEqual(['websocket', 'broadcast-channel']);
+      expect(sendBatchCalls).toBe(0);
+      expect(wsSent).toHaveLength(0);
+      expect(bcPosted.filter((m: any) => m?.type === 'elements-batch')).toHaveLength(0);
+
+      client.disconnect();
+    } finally {
+      globalThis.WebSocket = origWebSocket;
+      globalThis.BroadcastChannel = origBroadcastChannel;
+    }
+  });
+
+  it('triggers sendElementsBatch on BroadcastChannel peer-join when WebSocket is disconnected', () => {
+    const origWebSocket = globalThis.WebSocket;
+    const origBroadcastChannel = globalThis.BroadcastChannel;
+
+    const bcPosted: any[] = [];
+    let activeWs: {
+      readyState: number;
+      onopen: (() => void) | null;
+      onmessage: ((ev: { data: string }) => void) | null;
+      onerror: (() => void) | null;
+      onclose: (() => void) | null;
+      send: (data: string) => void;
+      close: () => void;
+    } | null = null;
+    let activeBc: {
+      onmessage: ((ev: { data: unknown }) => void) | null;
+      postMessage: (data: unknown) => void;
+      close: () => void;
+    } | null = null;
+
+    class MockWebSocket {
+      static OPEN = 1;
+      static CLOSED = 3;
+      readyState = MockWebSocket.CLOSED;
+      onopen: (() => void) | null = null;
+      onmessage: ((ev: { data: string }) => void) | null = null;
+      onerror: (() => void) | null = null;
+      onclose: (() => void) | null = null;
+      constructor() {
+        activeWs = this;
+      }
+      send() {}
+      close() {
+        this.readyState = MockWebSocket.CLOSED;
+      }
+    }
+
+    class MockBroadcastChannel {
+      onmessage: ((ev: { data: unknown }) => void) | null = null;
+      constructor() {
+        activeBc = this;
+      }
+      postMessage(data: unknown) {
+        bcPosted.push(data);
+      }
+      close() {}
+    }
+
+    globalThis.WebSocket = MockWebSocket as unknown as typeof WebSocket;
+    globalThis.BroadcastChannel = MockBroadcastChannel as unknown as typeof BroadcastChannel;
+
+    try {
+      const boardElements: CanvasElement[] = [makeSticky('s-local', 120, 140, 200, 150, 'Offline note')];
+      const peersMap: Record<string, { peerId: string; name: string }> = {};
+      const observedTransports: SyncTransport[] = [];
+      let sendBatchCalls = 0;
+
+      const client = new MultiplayerSessionClient(
+        'room-bc-peer-join',
+        { peerId: 'p-tab-1', name: 'Tab 1', color: '#6366f1' },
+        {
+          onConnectionChange: () => {},
+          onInitRoom: () => {},
+          onPeerJoin: (peer, transport) => {
+            observedTransports.push(transport);
+            peersMap[peer.peerId] = { peerId: peer.peerId, name: peer.name };
+            if (shouldSyncBoardOnPeerJoin(transport, client.isWebSocketConnected())) {
+              sendBatchCalls += 1;
+              client.sendElementsBatch(boardElements, false);
+            }
+          },
+          onPeerLeave: () => {},
+          onRemoteCursor: () => {},
+          onElementUpsert: () => {},
+          onElementsBatch: () => {},
+          onElementDelete: () => {},
+        }
+      );
+
+      client.connect();
+      activeWs!.onclose?.();
+      expect(client.isWebSocketConnected()).toBe(false);
+
+      activeBc!.onmessage?.({
+        data: {
+          type: 'peer-join',
+          peer: { peerId: 'p-tab-2', name: 'Tab 2', color: '#ec4899', x: 240, y: 220 },
+        },
+      });
+
+      expect(peersMap['p-tab-2']).toEqual({ peerId: 'p-tab-2', name: 'Tab 2' });
+      expect(observedTransports).toEqual(['broadcast-channel']);
+      expect(sendBatchCalls).toBe(1);
+
+      const batchMessages = bcPosted.filter((m) => m?.type === 'elements-batch');
+      expect(batchMessages).toHaveLength(1);
+      expect(batchMessages[0]).toMatchObject({
+        type: 'elements-batch',
+        peerId: 'p-tab-1',
+        elements: boardElements,
+        replaceAll: false,
+      });
+
+      client.disconnect();
+    } finally {
+      globalThis.WebSocket = origWebSocket;
+      globalThis.BroadcastChannel = origBroadcastChannel;
+    }
   });
 });

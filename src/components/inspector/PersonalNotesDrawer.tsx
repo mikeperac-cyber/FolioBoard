@@ -12,6 +12,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { useTwoStepConfirm } from '../../hooks/useTwoStepConfirm';
 
 interface PersonalTask {
   id: string;
@@ -84,6 +85,13 @@ export const PersonalNotesDrawer: React.FC<PersonalNotesDrawerProps> = React.mem
     const [taskDraft, setTaskDraft] = useState('');
     const dataRef = useRef(data);
     dataRef.current = data;
+    const taskConfirm = useTwoStepConfirm();
+
+    useEffect(() => {
+      if (!open) {
+        taskConfirm.reset();
+      }
+    }, [open, taskConfirm.reset]);
 
     useEffect(() => {
       const timer = window.setTimeout(() => {
@@ -221,7 +229,7 @@ export const PersonalNotesDrawer: React.FC<PersonalNotesDrawerProps> = React.mem
                 setData((prev) => ({ ...prev, scratchpad: e.target.value }))
               }
               placeholder="Jot down private thoughts, outline steps, or paste rough notes..."
-              className="w-full bg-transparent resize-none outline-none text-xs leading-relaxed"
+              className="w-full bg-transparent resize-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] text-xs leading-relaxed"
             />
           </div>
 
@@ -253,7 +261,7 @@ export const PersonalNotesDrawer: React.FC<PersonalNotesDrawerProps> = React.mem
                 value={taskDraft}
                 onChange={(e) => setTaskDraft(e.target.value)}
                 placeholder="Add task..."
-                className={`flex-1 px-2 py-1 rounded-lg border text-[11px] outline-none ${
+                className={`flex-1 px-2 py-1 rounded-lg border text-[11px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                   darkMode ? 'bg-zinc-900 border-zinc-700' : 'bg-white border-zinc-200'
                 }`}
               />
@@ -267,45 +275,57 @@ export const PersonalNotesDrawer: React.FC<PersonalNotesDrawerProps> = React.mem
             </form>
 
             <div className="space-y-1 max-h-36 overflow-y-auto">
-              {data.tasks.map((task) => (
-                <div
-                  key={task.id}
-                  className="flex items-center justify-between gap-1.5 text-[11px] py-0.5"
-                >
-                  <label className="flex items-center gap-2 min-w-0 cursor-pointer flex-1">
-                    <input
-                      type="checkbox"
-                      checked={task.done}
-                      onChange={() =>
-                        setData((prev) => ({
-                          ...prev,
-                          tasks: prev.tasks.map((t) =>
-                            t.id === task.id ? { ...t, done: !t.done } : t
-                          ),
-                        }))
-                      }
-                      className="accent-indigo-600 shrink-0"
-                    />
-                    <span
-                      className={`truncate ${task.done ? 'line-through opacity-50' : ''}`}
-                    >
-                      {task.text}
-                    </span>
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setData((prev) => ({
-                        ...prev,
-                        tasks: prev.tasks.filter((t) => t.id !== task.id),
-                      }))
-                    }
-                    className="p-0.5 rounded text-zinc-400 hover:text-rose-500"
+              {data.tasks.map((task) => {
+                const armed = taskConfirm.isArmed(task.id);
+                const deleteBtnProps = taskConfirm.getButtonProps(task.id, {
+                  idleLabel: `Delete task ${task.text}`,
+                  armedLabel: `Confirm delete task ${task.text}`,
+                  onConfirm: () =>
+                    setData((prev) => ({
+                      ...prev,
+                      tasks: prev.tasks.filter((t) => t.id !== task.id),
+                    })),
+                });
+                return (
+                  <div
+                    key={task.id}
+                    className="flex items-center justify-between gap-1.5 text-[11px] py-0.5"
                   >
-                    <Trash2 className="w-3 h-3" />
-                  </button>
-                </div>
-              ))}
+                    <label className="flex items-center gap-2 min-w-0 cursor-pointer flex-1">
+                      <input
+                        type="checkbox"
+                        checked={task.done}
+                        onChange={() =>
+                          setData((prev) => ({
+                            ...prev,
+                            tasks: prev.tasks.map((t) =>
+                              t.id === task.id ? { ...t, done: !t.done } : t
+                            ),
+                          }))
+                        }
+                        className="accent-indigo-600 shrink-0"
+                      />
+                      <span
+                        className={`truncate ${task.done ? 'line-through opacity-50' : ''}`}
+                      >
+                        {task.text}
+                      </span>
+                    </label>
+                    <button
+                      type="button"
+                      {...deleteBtnProps}
+                      className={`rounded text-[10px] font-semibold flex items-center gap-1 shrink-0 transition ${
+                        armed
+                          ? 'px-1.5 py-0.5 bg-rose-600 text-white hover:bg-rose-500'
+                          : 'p-0.5 text-zinc-400 hover:text-rose-500'
+                      }`}
+                    >
+                      <Trash2 className="w-3 h-3" aria-hidden="true" />
+                      {armed && <span>Confirm?</span>}
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>

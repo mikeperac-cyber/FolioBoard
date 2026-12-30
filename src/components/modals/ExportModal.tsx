@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Check,
@@ -16,6 +16,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { FormFieldError } from '../common/FormFieldError';
 import type { CanvasElement } from '../../types/whiteboard';
 import { StatusBadge } from '../ui/ContrastBadges';
 import {
@@ -65,7 +66,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 }) => {
   const [busyPng, setBusyPng] = useState(false);
   const [copiedSvg, setCopiedSvg] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<{
+    source: 'project-file' | 'pdf-file' | 'csv-file' | 'url' | 'jsx-file' | 'general';
+    message: string;
+  } | null>(null);
   const [selectedCodeFile, setSelectedCodeFile] = useState<string>('src/App.tsx');
   const [importUrl, setImportUrl] = useState('');
   const [busyUrl, setBusyUrl] = useState(false);
@@ -73,6 +77,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const jsxInputRef = useRef<HTMLInputElement | null>(null);
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
   const csvInputRef = useRef<HTMLInputElement | null>(null);
+
+  const exportErrorId = 'export-modal-error';
+
+  useEffect(() => {
+    if (open) {
+      setErrorState(null);
+    }
+  }, [open]);
 
   const safeSlug =
     boardTitle
@@ -120,7 +132,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   };
 
   const handleImportJsxFiles = async (fileList: FileList) => {
-    setErrorMsg(null);
+    setErrorState(null);
     try {
       const fileMap: Record<string, string> = {};
       for (const file of Array.from(fileList)) {
@@ -137,10 +149,16 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         onNotify(`Imported ${imported.length} React JSX component(s) onto canvas`);
         onClose();
       } else {
-        setErrorMsg('No parseable JSX components found in selected file(s).');
+        setErrorState({
+          source: 'jsx-file',
+          message: 'No parseable JSX components found in selected file(s).',
+        });
       }
     } catch {
-      setErrorMsg('Could not read or parse selected JSX file(s).');
+      setErrorState({
+        source: 'jsx-file',
+        message: 'Could not read or parse selected JSX file(s).',
+      });
     }
   };
 
@@ -158,7 +176,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const handleCopySvg = () => {
     const svg = exportCanvasToSvg(boardTitle, elements, darkMode, canvasBg);
     if (!navigator.clipboard?.writeText) {
-      setErrorMsg('Clipboard API unavailable in this browser context.');
+      setErrorState({
+        source: 'general',
+        message: 'Clipboard API unavailable in this browser context.',
+      });
       return;
     }
     navigator.clipboard
@@ -169,19 +190,25 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         onNotify('Copied SVG markup to clipboard');
       })
       .catch(() => {
-        setErrorMsg('Could not copy SVG to clipboard.');
+        setErrorState({
+          source: 'general',
+          message: 'Could not copy SVG to clipboard.',
+        });
       });
   };
 
   const handleDownloadPng = async () => {
     setBusyPng(true);
-    setErrorMsg(null);
+    setErrorState(null);
     try {
       const dataUrl = await exportCanvasToPngDataUrl(boardTitle, elements, darkMode, 2, canvasBg);
       triggerBrowserDownload(`${safeSlug}@2x.png`, dataUrl);
       onNotify('Exported 2x Retina PNG');
     } catch {
-      setErrorMsg('Could not rasterize PNG in this environment — try Vector SVG.');
+      setErrorState({
+        source: 'general',
+        message: 'Could not rasterize PNG in this environment — try Vector SVG.',
+      });
     } finally {
       setBusyPng(false);
     }
@@ -207,7 +234,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   };
 
   const handleImportPdfDeck = async (file: File) => {
-    setErrorMsg(null);
+    setErrorState(null);
     try {
       const buf = new Uint8Array(await file.arrayBuffer());
       const maxZ = elements.reduce((m, e) => Math.max(m, e.zIndex), 0) + 1;
@@ -219,12 +246,15 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       );
       onClose();
     } catch {
-      setErrorMsg(`Could not import PDF "${file.name}".`);
+      setErrorState({
+        source: 'pdf-file',
+        message: `Could not import PDF "${file.name}".`,
+      });
     }
   };
 
   const handleImportCsvSwimlane = async (file: File) => {
-    setErrorMsg(null);
+    setErrorState(null);
     try {
       const csvText = await file.text();
       const maxZ = elements.reduce((m, e) => Math.max(m, e.zIndex), 0) + 1;
@@ -235,15 +265,21 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       onNotify(`Imported CSV Swimlane (${lane.columns.length} cols, ${cards.length} cards)`);
       onClose();
     } catch {
-      setErrorMsg(`Could not import CSV "${file.name}".`);
+      setErrorState({
+        source: 'csv-file',
+        message: `Could not import CSV "${file.name}".`,
+      });
     }
   };
 
   const handleImportPublicUrl = async () => {
-    setErrorMsg(null);
+    setErrorState(null);
     const check = validatePublicImportUrl(importUrl);
     if (!check.valid) {
-      setErrorMsg(check.reason || 'Blocked URL');
+      setErrorState({
+        source: 'url',
+        message: check.reason || 'Blocked URL',
+      });
       return;
     }
     setBusyUrl(true);
@@ -266,7 +302,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         } else {
           const errJson = await resp.json().catch(() => ({}));
           if (resp.status === 400 && errJson?.error) {
-            setErrorMsg(errJson.error);
+            setErrorState({ source: 'url', message: errJson.error });
             return;
           }
         }
@@ -287,14 +323,17 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   };
 
   const handleOpenProjectFile = async (file: File) => {
-    setErrorMsg(null);
+    setErrorState(null);
     try {
       const text = await file.text();
       const doc = parseAtelierDocument(text);
       onImportAtelierBoard(doc.title, doc.elements);
       onClose();
     } catch {
-      setErrorMsg('Invalid .folio / .atelier project file. Please choose a valid FolioBoard JSON file.');
+      setErrorState({
+        source: 'project-file',
+        message: 'Invalid .folio / .atelier project file. Please choose a valid FolioBoard JSON file.',
+      });
     }
   };
 
@@ -451,14 +490,27 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   </button>
                   <button
                     type="button"
+                    aria-invalid={errorState?.source === 'project-file' ? true : undefined}
+                    aria-describedby={
+                      errorState?.source === 'project-file' ? exportErrorId : undefined
+                    }
                     onClick={() => fileInputRef.current?.click()}
-                    className="flex-1 sm:flex-initial px-3 py-2 rounded-xl border border-zinc-500/30 hover:bg-zinc-500/10 text-xs font-semibold flex items-center justify-center gap-1.5"
+                    className={`flex-1 sm:flex-initial px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 ${
+                      errorState?.source === 'project-file'
+                        ? 'border-rose-500 text-rose-500 hover:bg-rose-500/10'
+                        : 'border-zinc-500/30 hover:bg-zinc-500/10'
+                    }`}
                   >
                     <FolderOpen className="w-3.5 h-3.5" /> Open…
                   </button>
                   <input
                     ref={fileInputRef}
                     type="file"
+                    aria-label="Open .folio project file"
+                    aria-invalid={errorState?.source === 'project-file' ? true : undefined}
+                    aria-describedby={
+                      errorState?.source === 'project-file' ? exportErrorId : undefined
+                    }
                     accept=".folio,.atelier,.json,application/json"
                     className="hidden"
                     onChange={(e) => {
@@ -470,15 +522,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 </div>
               </div>
 
-              {errorMsg && (
-                <div
-                  className={`text-xs font-medium px-1 ${
-                    darkMode ? 'text-rose-300' : 'text-rose-700'
-                  }`}
-                >
-                  {errorMsg}
-                </div>
-              )}
+              <FormFieldError
+                id={exportErrorId}
+                variant="banner"
+                message={errorState?.message}
+              />
 
               {/* Multi-Page PDF Deck Export + PDF / CSV / Live Public URL Importer */}
               <div
@@ -512,16 +560,32 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     </button>
                     <button
                       type="button"
+                      aria-invalid={errorState?.source === 'pdf-file' ? true : undefined}
+                      aria-describedby={
+                        errorState?.source === 'pdf-file' ? exportErrorId : undefined
+                      }
                       onClick={() => pdfInputRef.current?.click()}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-zinc-500/30 hover:bg-zinc-500/10 text-xs font-semibold"
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-semibold ${
+                        errorState?.source === 'pdf-file'
+                          ? 'border-rose-500 text-rose-500 hover:bg-rose-500/10'
+                          : 'border-zinc-500/30 hover:bg-zinc-500/10'
+                      }`}
                     >
                       <Upload className="w-3.5 h-3.5" />
                       Import .pdf
                     </button>
                     <button
                       type="button"
+                      aria-invalid={errorState?.source === 'csv-file' ? true : undefined}
+                      aria-describedby={
+                        errorState?.source === 'csv-file' ? exportErrorId : undefined
+                      }
                       onClick={() => csvInputRef.current?.click()}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-zinc-500/30 hover:bg-zinc-500/10 text-xs font-semibold"
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-semibold ${
+                        errorState?.source === 'csv-file'
+                          ? 'border-rose-500 text-rose-500 hover:bg-rose-500/10'
+                          : 'border-zinc-500/30 hover:bg-zinc-500/10'
+                      }`}
                     >
                       <Table2 className="w-3.5 h-3.5" />
                       Import .csv
@@ -529,6 +593,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     <input
                       ref={pdfInputRef}
                       type="file"
+                      aria-label="Import PDF file"
+                      aria-invalid={errorState?.source === 'pdf-file' ? true : undefined}
+                      aria-describedby={
+                        errorState?.source === 'pdf-file' ? exportErrorId : undefined
+                      }
                       accept=".pdf,application/pdf"
                       className="hidden"
                       onChange={(e) => {
@@ -540,6 +609,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     <input
                       ref={csvInputRef}
                       type="file"
+                      aria-label="Import CSV file"
+                      aria-invalid={errorState?.source === 'csv-file' ? true : undefined}
+                      aria-describedby={
+                        errorState?.source === 'csv-file' ? exportErrorId : undefined
+                      }
                       accept=".csv,text/csv"
                       className="hidden"
                       onChange={(e) => {
@@ -556,14 +630,26 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     <Globe className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="url"
+                      aria-label="Import public URL"
+                      aria-invalid={errorState?.source === 'url' ? true : undefined}
+                      aria-describedby={
+                        errorState?.source === 'url' ? exportErrorId : undefined
+                      }
                       value={importUrl}
-                      onChange={(e) => setImportUrl(e.target.value)}
+                      onChange={(e) => {
+                        if (errorState?.source === 'url') {
+                          setErrorState(null);
+                        }
+                        setImportUrl(e.target.value);
+                      }}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') handleImportPublicUrl();
                       }}
                       placeholder="https://stripe.com/docs — import live page headings & CTAs…"
-                      className={`w-full pl-8 pr-3 py-1.5 rounded-xl border text-xs outline-none ${
-                        darkMode
+                      className={`w-full pl-8 pr-3 py-1.5 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
+                        errorState?.source === 'url'
+                          ? 'border-rose-500 bg-rose-500/5 text-rose-500'
+                          : darkMode
                           ? 'bg-zinc-900 border-zinc-700 text-zinc-100'
                           : 'bg-white border-zinc-200 text-zinc-900'
                       }`}

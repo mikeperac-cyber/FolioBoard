@@ -283,7 +283,7 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="Search SWOT, Kanban, Org, UX, KWL..."
                       aria-label="Search templates"
-                      className="bg-transparent text-xs outline-none w-full placeholder:text-zinc-400"
+                      className="bg-transparent text-xs focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] w-full placeholder:text-zinc-400"
                     />
                     {searchQuery && (
                       <button

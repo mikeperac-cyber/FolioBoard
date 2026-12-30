@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   BookmarkPlus,
@@ -11,12 +11,14 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 import type {
   BoardSnapshot,
   CanvasElement,
   WorkspaceBoardMeta,
   WorkspaceFolder,
 } from '../../types/whiteboard';
+import { loadBoardPreviewFromWorkspace } from '../../services/workspaceStore';
 
 interface WorkspaceDrawerProps {
   open: boolean;
@@ -59,6 +61,13 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
   const [newFolderName, setNewFolderName] = useState('');
   const [addingFolder, setAddingFolder] = useState(false);
   const [snapshotLabel, setSnapshotLabel] = useState('');
+  const [pendingDeleteBoard, setPendingDeleteBoard] = useState<WorkspaceBoardMeta | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setPendingDeleteBoard(null);
+    }
+  }, [open]);
 
   const filteredBoards = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -77,6 +86,18 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
     () => boards.find((b) => b.id === activeBoardId) || null,
     [boards, activeBoardId]
   );
+
+  const boardPreviewUris = useMemo(() => {
+    const map = new Map<string, string>();
+    if (!open) return map;
+    for (const board of filteredBoards) {
+      const svg = board.previewSvg ?? loadBoardPreviewFromWorkspace(board.id);
+      if (svg) {
+        map.set(board.id, `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`);
+      }
+    }
+    return map;
+  }, [open, filteredBoards]);
 
   return (
     <AnimatePresence>
@@ -132,7 +153,7 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search boards, rooms, or checkpoints…"
-                  className={`w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border outline-none ${
+                  className={`w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                     darkMode
                       ? 'bg-zinc-900 border-zinc-800 focus:border-indigo-500'
                       : 'bg-zinc-50 border-zinc-200 focus:border-indigo-500'
@@ -146,7 +167,7 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
                   value={newBoardTitle}
                   onChange={(e) => setNewBoardTitle(e.target.value)}
                   placeholder="New board title…"
-                  className={`flex-1 px-3 py-1.5 text-xs rounded-xl border outline-none ${
+                  className={`flex-1 px-3 py-1.5 text-xs rounded-xl border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                     darkMode
                       ? 'bg-zinc-900 border-zinc-800 focus:border-indigo-500'
                       : 'bg-zinc-50 border-zinc-200 focus:border-indigo-500'
@@ -231,7 +252,7 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
                     value={newFolderName}
                     onChange={(e) => setNewFolderName(e.target.value)}
                     placeholder="Folder name (e.g. Q4 Product)"
-                    className={`flex-1 px-2.5 py-1 text-xs rounded-lg border outline-none ${
+                    className={`flex-1 px-2.5 py-1 text-xs rounded-lg border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                       darkMode ? 'bg-zinc-900 border-zinc-800' : 'bg-zinc-50 border-zinc-200'
                     }`}
                   />
@@ -258,9 +279,7 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
               </div>
               {filteredBoards.map((board) => {
                 const isActive = board.id === activeBoardId;
-                const svgDataUri = board.previewSvg
-                  ? `data:image/svg+xml;utf8,${encodeURIComponent(board.previewSvg)}`
-                  : null;
+                const svgDataUri = boardPreviewUris.get(board.id) ?? null;
                 return (
                   <div
                     key={board.id}
@@ -300,14 +319,16 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
                     </div>
                     {boards.length > 1 && (
                       <button
+                        type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          onDeleteBoard(board.id);
+                          setPendingDeleteBoard(board);
                         }}
-                        className="opacity-0 group-hover:opacity-100 p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10 transition"
+                        aria-label={`Delete board ${board.title}`}
+                        className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 focus:opacity-100 p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 transition"
                         title="Delete Board"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                     )}
                   </div>
@@ -333,7 +354,7 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
                   value={snapshotLabel}
                   onChange={(e) => setSnapshotLabel(e.target.value)}
                   placeholder="e.g. Before Design Critique"
-                  className={`flex-1 px-2.5 py-1.5 text-xs rounded-xl border outline-none ${
+                  className={`flex-1 px-2.5 py-1.5 text-xs rounded-xl border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
                     darkMode ? 'bg-zinc-900 border-zinc-800' : 'bg-zinc-50 border-zinc-200'
                   }`}
                 />
@@ -361,7 +382,7 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
                       <div className="min-w-0">
                         <div className="font-semibold truncate">{snap.label}</div>
                         <div className="text-[10px] opacity-55">
-                          {snap.author} · {snap.elements.length} items
+                          {snap.author} · {snap.elementCount ?? snap.elements?.length ?? 0} items
                         </div>
                       </div>
                       <button
@@ -377,6 +398,27 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
               )}
             </div>
           </motion.aside>
+
+          <ConfirmDialog
+            open={pendingDeleteBoard !== null}
+            darkMode={darkMode}
+            variant="danger"
+            title={
+              pendingDeleteBoard
+                ? `Delete board "${pendingDeleteBoard.title}"?`
+                : 'Delete board?'
+            }
+            description="This permanently removes the board, its elements, and its saved checkpoints from local storage. This action cannot be undone."
+            confirmLabel="Delete Board"
+            cancelLabel="Cancel"
+            onCancel={() => setPendingDeleteBoard(null)}
+            onConfirm={() => {
+              if (!pendingDeleteBoard) return;
+              const targetId = pendingDeleteBoard.id;
+              setPendingDeleteBoard(null);
+              onDeleteBoard(targetId);
+            }}
+          />
         </div>
       )}
     </AnimatePresence>
