@@ -270,6 +270,15 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
     <AnimatePresence>
       {open && (
         <motion.aside
+          aria-label="AI Visual Co-Creator Chat"
+          data-chrome-occluder="left"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              onClose();
+            }
+          }}
           initial={reducedMotion ? { opacity: 1 } : { x: -410, opacity: 0 }}
           animate={{ x: 0, opacity: 1 }}
           exit={reducedMotion ? { opacity: 0 } : { x: -410, opacity: 0 }}
@@ -599,7 +608,7 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
             role="log"
             aria-live="polite"
             aria-label="AI Copilot conversation"
-            className="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs"
+            className="flex-1 overflow-y-auto drawer-scroll-region p-3.5 space-y-3 text-xs"
           >
             {messages.map((m) => (
               <div

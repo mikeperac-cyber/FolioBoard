@@ -119,6 +119,14 @@ export const PersonalNotesDrawer: React.FC<PersonalNotesDrawerProps> = React.mem
     return (
       <aside
         aria-label="Personal Solo Studio"
+        data-chrome-occluder="right"
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            onClose();
+          }
+        }}
         className={`fixed top-20 right-4 z-30 w-72 max-h-[calc(100vh-140px)] flex flex-col rounded-2xl border backdrop-blur-md shadow-xl overflow-hidden ${
           darkMode
             ? 'bg-zinc-900/94 border-zinc-800 text-zinc-100'
@@ -140,7 +148,7 @@ export const PersonalNotesDrawer: React.FC<PersonalNotesDrawerProps> = React.mem
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3 space-y-3">
+        <div className="flex-1 overflow-y-auto drawer-scroll-region p-3 space-y-3">
           {/* Quick Blank Board */}
           <button
             type="button"
