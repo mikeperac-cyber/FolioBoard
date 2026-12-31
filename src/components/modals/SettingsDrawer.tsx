@@ -67,6 +67,15 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px]"
           />
           <motion.aside
+            aria-label="Studio Feature Toggles"
+            data-chrome-occluder="right"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                onClose();
+              }
+            }}
             initial={reducedMotion ? { opacity: 1 } : { x: 420, opacity: 0.6 }}
             animate={{ x: 0, opacity: 1 }}
             exit={reducedMotion ? { opacity: 0 } : { x: 420, opacity: 0 }}
@@ -138,7 +147,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             </div>
 
             {/* 20 Toggle Items */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-2">
+            <div className="flex-1 overflow-y-auto drawer-scroll-region p-4 space-y-2">
               {filtered.map((item) => {
                 const active = settings[item.key];
                 return (
