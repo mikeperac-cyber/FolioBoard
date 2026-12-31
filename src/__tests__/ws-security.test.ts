@@ -234,7 +234,18 @@ describe('WebSocket whiteboard security hardening', () => {
       ownerWs.send(
         JSON.stringify({
           type: 'element-upsert',
-          element: { id: 'legit-note-1', type: 'sticky', text: 'Keep me' },
+          element: {
+            id: 'legit-note-1',
+            type: 'sticky',
+            x: 10,
+            y: 20,
+            width: 180,
+            height: 120,
+            zIndex: 1,
+            color: '#fef08a',
+            text: 'Keep me',
+            updatedAt: Date.now(),
+          },
         })
       );
       await new Promise((r) => setTimeout(r, 30));
@@ -283,7 +294,20 @@ describe('WebSocket whiteboard security hardening', () => {
       ownerWs.send(
         JSON.stringify({
           type: 'elements-batch',
-          elements: [{ id: 'owner-reset-1', type: 'sticky', text: 'Owner reset' }],
+          elements: [
+            {
+              id: 'owner-reset-1',
+              type: 'sticky',
+              x: 40,
+              y: 50,
+              width: 180,
+              height: 120,
+              zIndex: 1,
+              color: '#fef08a',
+              text: 'Owner reset',
+              updatedAt: Date.now(),
+            },
+          ],
           replaceAll: true,
         })
       );

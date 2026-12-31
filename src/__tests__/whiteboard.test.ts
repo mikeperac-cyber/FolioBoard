@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
 import http from 'node:http';
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { WebSocket } from 'ws';
+import App from '../App';
 import { FEATURE_TOGGLES, DEFAULT_FEATURE_SETTINGS } from '../data/settingsRegistry';
 import {
   AI_PROVIDERS,
@@ -552,5 +557,133 @@ describe('Atelier Collaborative Whiteboard Core Specs', () => {
       authorName: 'Maya',
     });
     expect(coEditRes.updatedElements).toHaveLength(4);
+  });
+
+  it('unlocks viewport zoom in index.html and defines prefers-reduced-motion overrides in src/index.css', () => {
+    const indexHtml = fs.readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf8');
+    expect(indexHtml).toContain('content="width=device-width, initial-scale=1.0"');
+    expect(indexHtml).not.toContain('maximum-scale=1.0');
+    expect(indexHtml).not.toContain('user-scalable=no');
+
+    const indexCss = fs.readFileSync(path.resolve(process.cwd(), 'src/index.css'), 'utf8');
+    const reducedMotionMatch = indexCss.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\n\}/);
+    expect(reducedMotionMatch).not.toBeNull();
+    const reducedMotionBlock = reducedMotionMatch![0];
+    expect(reducedMotionBlock).toContain('.atelier-flow-dash');
+    expect(reducedMotionBlock).toContain('.animate-pulse');
+    expect(reducedMotionBlock).toContain('atelierSlide');
+    expect(reducedMotionBlock).toContain('animation: none');
+  });
+
+  it('renders top-level sibling landmarks, one h1, a #canvas-stage skip link, and honors MotionConfig & reduced-motion preference', async () => {
+    const appSource = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    expect(appSource).toContain("import { AnimatePresence, MotionConfig, motion } from 'framer-motion'");
+    expect(appSource).toContain("<MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>");
+
+    const originalMatchMedia = window.matchMedia;
+    const originalResizeObserver = globalThis.ResizeObserver;
+    (globalThis as unknown as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+
+    if (typeof globalThis.ResizeObserver === 'undefined') {
+      globalThis.ResizeObserver = class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      };
+    }
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    let root: ReturnType<typeof createRoot> | null = null;
+
+    try {
+      // 1. OS prefers-reduced-motion: reduce with empty localStorage
+      localStorage.clear();
+      Object.defineProperty(window, 'matchMedia', {
+        writable: true,
+        configurable: true,
+        value: (query: string) => ({
+          matches: query === '(prefers-reduced-motion: reduce)',
+          media: query,
+          onchange: null,
+          addListener: () => {},
+          removeListener: () => {},
+          addEventListener: () => {},
+          removeEventListener: () => {},
+          dispatchEvent: () => false,
+        }),
+      });
+
+      root = createRoot(container);
+      await act(async () => {
+        root!.render(React.createElement(App));
+      });
+
+      const shell = container.firstElementChild as HTMLElement | null;
+      expect(shell).not.toBeNull();
+      expect(shell!.tagName).toBe('DIV');
+      expect(shell!.getAttribute('data-reduced-motion')).toBe('true');
+
+      // Skip link is the first element in the shell and targets #canvas-stage
+      const skipLink = shell!.firstElementChild as HTMLAnchorElement | null;
+      expect(skipLink?.tagName).toBe('A');
+      expect(skipLink?.getAttribute('href')).toBe('#canvas-stage');
+      expect(skipLink?.className).toContain('sr-only');
+      expect(skipLink?.className).toContain('focus:not-sr-only');
+
+      // Single <main id="canvas-stage" tabIndex={-1}> containing a single <h1>
+      const mains = container.querySelectorAll('main');
+      expect(mains).toHaveLength(1);
+      const mainEl = mains[0] as HTMLElement;
+      expect(mainEl.id).toBe('canvas-stage');
+      expect(mainEl.getAttribute('tabindex')).toBe('-1');
+
+      const headings = container.querySelectorAll('h1');
+      expect(headings).toHaveLength(1);
+      expect(mainEl.contains(headings[0])).toBe(true);
+      expect(headings[0].textContent?.trim()).toBe('FolioBoard Workspace');
+
+      // Top-level sibling landmarks are NOT nested inside <main>
+      const headerEl = container.querySelector('header');
+      const navEl = container.querySelector('nav');
+      expect(headerEl).not.toBeNull();
+      expect(navEl).not.toBeNull();
+      expect(mainEl.contains(headerEl)).toBe(false);
+      expect(mainEl.contains(navEl)).toBe(false);
+      expect(mainEl.querySelectorAll('header, nav, aside')).toHaveLength(0);
+
+      await act(async () => {
+        root!.unmount();
+      });
+
+      // 2. Fallback safely when window.matchMedia is undefined
+      localStorage.clear();
+      Object.defineProperty(window, 'matchMedia', {
+        writable: true,
+        configurable: true,
+        value: undefined,
+      });
+
+      root = createRoot(container);
+      await act(async () => {
+        root!.render(React.createElement(App));
+      });
+
+      const fallbackShell = container.firstElementChild as HTMLElement | null;
+      expect(fallbackShell?.getAttribute('data-reduced-motion')).toBeNull();
+    } finally {
+      if (root) {
+        await act(async () => {
+          root!.unmount();
+        });
+      }
+      container.remove();
+      Object.defineProperty(window, 'matchMedia', {
+        writable: true,
+        configurable: true,
+        value: originalMatchMedia,
+      });
+      globalThis.ResizeObserver = originalResizeObserver;
+    }
   });
 });

@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Box, Layers, Plus, Search, Trash2, X } from 'lucide-react';
+import { useTwoStepConfirm } from '../../hooks/useTwoStepConfirm';
 import type { SavedStudioComponent } from '../../services/premiumStudioEngine';
 
 interface ComponentLibraryDrawerProps {
@@ -27,6 +28,13 @@ export const ComponentLibraryDrawer: React.FC<ComponentLibraryDrawerProps> = ({
   const [nameDraft, setNameDraft] = useState('');
   const [categoryDraft, setCategoryDraft] = useState('UI Kit');
   const [query, setQuery] = useState('');
+  const deleteConfirm = useTwoStepConfirm();
+
+  useEffect(() => {
+    if (!open) {
+      deleteConfirm.reset();
+    }
+  }, [open, deleteConfirm.reset]);
 
   const filtered = components.filter((c) => {
     const q = query.trim().toLowerCase();
@@ -151,43 +159,55 @@ export const ComponentLibraryDrawer: React.FC<ComponentLibraryDrawerProps> = ({
                   </p>
                 </div>
               ) : (
-                filtered.map((comp) => (
-                  <div
-                    key={comp.id}
-                    className={`p-3 rounded-2xl border flex items-center justify-between gap-2 ${
-                      darkMode
-                        ? 'bg-zinc-800/65 border-zinc-700/80'
-                        : 'bg-zinc-50 border-zinc-200'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold truncate">{comp.name}</div>
-                      <div className="text-[10px] font-mono text-zinc-500">
-                        {comp.category} · {comp.elements.length} item(s) · {comp.width}×{comp.height}
+                filtered.map((comp) => {
+                  const armed = deleteConfirm.isArmed(comp.id);
+                  const deleteBtnProps = deleteConfirm.getButtonProps(comp.id, {
+                    idleLabel: `Delete component ${comp.name}`,
+                    armedLabel: `Confirm delete component ${comp.name}`,
+                    onConfirm: () => onDeleteComponent(comp.id),
+                  });
+                  return (
+                    <div
+                      key={comp.id}
+                      className={`p-3 rounded-2xl border flex items-center justify-between gap-2 ${
+                        darkMode
+                          ? 'bg-zinc-800/65 border-zinc-700/80'
+                          : 'bg-zinc-50 border-zinc-200'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold truncate">{comp.name}</div>
+                        <div className="text-[10px] font-mono text-zinc-500">
+                          {comp.category} · {comp.elements.length} item(s) · {comp.width}×{comp.height}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onInsertComponent(comp);
+                            onClose();
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold"
+                        >
+                          Drop
+                        </button>
+                        <button
+                          type="button"
+                          {...deleteBtnProps}
+                          className={`rounded-lg text-[11px] font-semibold flex items-center gap-1 transition ${
+                            armed
+                              ? 'px-2 py-1 bg-rose-600 text-white hover:bg-rose-500'
+                              : 'p-1.5 text-zinc-400 hover:text-rose-500 hover:bg-rose-500/10'
+                          }`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          {armed && <span>Confirm?</span>}
+                        </button>
                       </div>
                     </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onInsertComponent(comp);
-                          onClose();
-                        }}
-                        className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold"
-                      >
-                        Drop
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteComponent(comp.id)}
-                        title="Delete component"
-                        className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-500 hover:bg-rose-500/10"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </motion.aside>

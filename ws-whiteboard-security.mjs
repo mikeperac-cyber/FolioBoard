@@ -1,5 +1,12 @@
 import crypto from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
+import {
+  UNSAFE_KEYS,
+  filterSafeIds,
+  filterValidElements,
+  isValidCanvasElement,
+  sanitizeCursorPayload,
+} from './shared/wsPayloadValidation.mjs';
 
 export const WS_SUBPROTOCOL = 'atelier-ws-v1';
 export const WS_TICKET_SUBPROTOCOL_PREFIX = 'ws-ticket.';
@@ -7,7 +14,6 @@ const MAX_MANAGED_SESSIONS = 2000;
 const MAX_WS_TICKETS = 5000;
 const MAX_ROOMS = 500;
 const DEFAULT_TICKET_TTL_MS = 30_000;
-const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 /**
  * Normalize an origin string (scheme + host + optional non-default port).
@@ -475,19 +481,14 @@ export function attachSecureWhiteboardWss(server, authStore, options = {}) {
 
           switch (msg.type) {
             case 'cursor': {
-              peer.x = Number(msg.x) || 0;
-              peer.y = Number(msg.y) || 0;
-              if (typeof msg.name === 'string') peer.name = msg.name.slice(0, 32);
-              if (typeof msg.color === 'string') peer.color = msg.color.slice(0, 16);
-              if (typeof msg.chatText === 'string' || msg.chatText === undefined) {
-                peer.chatText = msg.chatText;
-              }
-              if (msg.viewport && typeof msg.viewport === 'object') {
-                peer.viewport = {
-                  x: Number(msg.viewport.x) || 0,
-                  y: Number(msg.viewport.y) || 0,
-                  zoom: Number(msg.viewport.zoom) || 1,
-                };
+              const sanitized = sanitizeCursorPayload(msg, peer);
+              peer.x = sanitized.x;
+              peer.y = sanitized.y;
+              peer.name = sanitized.name;
+              peer.color = sanitized.color;
+              peer.chatText = sanitized.chatText;
+              if (sanitized.viewport) {
+                peer.viewport = sanitized.viewport;
               }
               broadcast(room, peerId, {
                 type: 'cursor',
@@ -497,17 +498,13 @@ export function attachSecureWhiteboardWss(server, authStore, options = {}) {
                 x: peer.x,
                 y: peer.y,
                 chatText: peer.chatText,
-                selectedIds: msg.selectedIds,
+                selectedIds: sanitized.selectedIds,
                 viewport: peer.viewport,
               });
               break;
             }
             case 'element-upsert': {
-              if (
-                msg.element &&
-                typeof msg.element.id === 'string' &&
-                !UNSAFE_KEYS.has(msg.element.id)
-              ) {
+              if (isValidCanvasElement(msg.element)) {
                 room.elements[msg.element.id] = msg.element;
                 broadcast(room, peerId, {
                   type: 'element-upsert',
@@ -530,35 +527,36 @@ export function attachSecureWhiteboardWss(server, authStore, options = {}) {
                   );
                   break;
                 }
-                if (wantsReplaceAll) {
+                const validElements = filterValidElements(msg.elements);
+                if (wantsReplaceAll && (msg.elements.length === 0 || validElements.length > 0)) {
                   room.elements = Object.create(null);
                 }
-                for (const el of msg.elements) {
-                  if (el && typeof el.id === 'string' && !UNSAFE_KEYS.has(el.id)) {
-                    room.elements[el.id] = el;
-                  }
+                for (const el of validElements) {
+                  room.elements[el.id] = el;
                 }
-                broadcast(room, peerId, {
-                  type: 'elements-batch',
-                  peerId,
-                  elements: msg.elements,
-                  replaceAll: wantsReplaceAll,
-                });
+                if (validElements.length > 0 || (wantsReplaceAll && msg.elements.length === 0)) {
+                  broadcast(room, peerId, {
+                    type: 'elements-batch',
+                    peerId,
+                    elements: validElements,
+                    replaceAll: wantsReplaceAll,
+                  });
+                }
               }
               break;
             }
             case 'element-delete': {
-              const ids = Array.isArray(msg.ids) ? msg.ids : [];
-              for (const id of ids) {
-                if (typeof id === 'string' && !UNSAFE_KEYS.has(id)) {
-                  delete room.elements[id];
-                }
+              const safeIds = filterSafeIds(msg.ids);
+              for (const id of safeIds) {
+                delete room.elements[id];
               }
-              broadcast(room, peerId, {
-                type: 'element-delete',
-                peerId,
-                ids,
-              });
+              if (safeIds.length > 0) {
+                broadcast(room, peerId, {
+                  type: 'element-delete',
+                  peerId,
+                  ids: safeIds,
+                });
+              }
               break;
             }
             case 'rtc-signal': {

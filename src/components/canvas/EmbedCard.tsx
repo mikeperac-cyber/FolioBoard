@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ExternalLink, Eye, EyeOff, Globe, ShieldAlert } from 'lucide-react';
+import { ExternalLink, Eye, EyeOff, Globe } from 'lucide-react';
+import { FormFieldError } from '../common/FormFieldError';
 import type { EmbedCardElement } from '../../types/whiteboard';
 import { sanitizeEmbedUrl } from '../../services/embedAndCodeEngine';
 
@@ -19,6 +20,8 @@ export const EmbedCard: React.FC<EmbedCardProps> = ({
     setUrlDraft(element.url);
   }, [element.url]);
   const sanitized = useMemo(() => sanitizeEmbedUrl(element.url), [element.url]);
+  const isInvalidUrl = sanitized.provider === 'invalid';
+  const urlErrorId = `embed-url-error-${element.id}`;
 
   return (
     <div
@@ -85,6 +88,9 @@ export const EmbedCard: React.FC<EmbedCardProps> = ({
           type="url"
           disabled={Boolean(element.locked)}
           value={urlDraft}
+          aria-label="Embed URL"
+          aria-invalid={isInvalidUrl ? true : undefined}
+          aria-describedby={isInvalidUrl ? urlErrorId : undefined}
           onPointerDown={(e) => e.stopPropagation()}
           onChange={(e) => setUrlDraft(e.target.value)}
           onBlur={() => {
@@ -116,7 +122,9 @@ export const EmbedCard: React.FC<EmbedCardProps> = ({
           }}
           placeholder="https://figma.com/... or https://youtube.com/..."
           className={`w-full text-[10px] font-mono px-2 py-1 rounded-lg border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
-            darkMode
+            isInvalidUrl
+              ? 'border-rose-500 bg-rose-500/5 text-rose-500'
+              : darkMode
               ? 'bg-zinc-800 border-zinc-700 text-zinc-200'
               : 'bg-zinc-50 border-zinc-200 text-zinc-700'
           }`}
@@ -125,11 +133,13 @@ export const EmbedCard: React.FC<EmbedCardProps> = ({
 
       {/* Body */}
       <div className="flex-1 overflow-hidden p-2.5 flex flex-col justify-between">
-        {sanitized.provider === 'invalid' ? (
-          <div className="flex items-center gap-2 text-[11px] text-rose-500 bg-rose-500/10 p-2 rounded-xl">
-            <ShieldAlert className="w-4 h-4 shrink-0" />
-            <span>Enter a valid public HTTPS URL (YouTube, Figma, Loom, CodePen, or web link).</span>
-          </div>
+        {isInvalidUrl ? (
+          <FormFieldError
+            id={urlErrorId}
+            variant="banner"
+            className="text-[11px] p-2"
+            message="Enter a valid public HTTPS URL (YouTube, Figma, Loom, CodePen, or web link)."
+          />
         ) : element.showIframe && sanitized.embedUrl ? (
           <iframe
             src={sanitized.embedUrl}
