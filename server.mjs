@@ -3,18 +3,11 @@ import https from 'node:https';
 import net from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import dns from 'node:dns';
 import zlib from 'node:zlib';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { WebSocketServer, WebSocket } from 'ws';
-import {
-  filterSafeIds,
-  filterValidElements,
-  isValidCanvasElement,
-  sanitizeCursorPayload,
-} from './shared/wsPayloadValidation.mjs';
+import { createWhiteboardAuthStore, attachSecureWhiteboardWss } from './ws-whiteboard-security.mjs';
 
 const gzipAsync = promisify(zlib.gzip);
 const brotliCompressAsync = promisify(zlib.brotliCompress);
@@ -161,16 +154,7 @@ async function getStaticAssetBuffer(filePath, stat, encoding) {
   return encoded;
 }
 
-const managedSessions = new Map();
-const MAX_MANAGED_SESSIONS = 2000;
-
-function putManagedSession(token, record) {
-  if (managedSessions.size >= MAX_MANAGED_SESSIONS) {
-    const oldestKey = managedSessions.keys().next().value;
-    if (oldestKey) managedSessions.delete(oldestKey);
-  }
-  managedSessions.set(token, record);
-}
+const authStore = createWhiteboardAuthStore();
 
 function readJsonBody(req) {
   return new Promise((resolve) => {
@@ -378,26 +362,57 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'POST' && urlPath === '/api/auth/session') {
     const body = await readJsonBody(req);
-    const token = `atl_sess_${crypto.randomBytes(18).toString('hex')}`;
-    const record = {
-      userId: `usr_${crypto.randomBytes(6).toString('hex')}`,
-      displayName: String(body.displayName || 'Studio Designer').slice(0, 40),
-      email: String(body.email || 'designer@atelier.studio').slice(0, 80),
-      providerBadge: String(body.providerBadge || 'Google').slice(0, 24),
-      method: 'managed-session',
-      accessToken: token,
-      creditsRemaining: 100,
-      signedInAt: Date.now(),
-    };
-    putManagedSession(token, record);
-    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify(record));
+    const record = authStore.issueManagedSession(body);
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+    });
+    res.end(
+      JSON.stringify({
+        userId: record.userId,
+        displayName: record.displayName,
+        email: record.email,
+        providerBadge: record.providerBadge,
+        method: record.method,
+        accessToken: record.accessToken,
+        creditsRemaining: record.creditsRemaining,
+        signedInAt: record.signedInAt,
+      })
+    );
+    return;
+  }
+
+  if (req.method === 'POST' && urlPath === '/api/ws/ticket') {
+    const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+    const body = await readJsonBody(req);
+    const result = authStore.issueWsTicket(token, body.roomId ?? body.room);
+    if (!result.ok) {
+      res.writeHead(result.status, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+      res.end(JSON.stringify({ error: result.error }));
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+    });
+    res.end(
+      JSON.stringify({
+        ticket: result.ticket,
+        roomId: result.roomId,
+        userId: result.userId,
+        role: result.role,
+        expiresAt: result.expiresAt,
+      })
+    );
     return;
   }
 
   if (req.method === 'POST' && urlPath === '/api/ai/assist') {
     const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
-    const session = managedSessions.get(token);
+    const session = authStore.getManagedSession(token);
     if (!session) {
       res.writeHead(401, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'Invalid session' }));
@@ -579,165 +594,7 @@ const server = http.createServer(async (req, res) => {
   stream.pipe(res);
 });
 
-const wss = new WebSocketServer({ noServer: true });
-const rooms = new Map();
-
-server.on('upgrade', (request, socket, head) => {
-  let url;
-  try {
-    url = new URL(request.url || '/', `http://${request.headers.host || 'localhost'}`);
-  } catch {
-    socket.destroy();
-    return;
-  }
-  if (url.pathname !== '/ws-whiteboard') {
-    socket.destroy();
-    return;
-  }
-
-  wss.handleUpgrade(request, socket, head, (ws) => {
-    ws.on('error', () => {});
-    const roomId = (url.searchParams.get('room') || 'studio-main').slice(0, 64);
-    const peerId = (url.searchParams.get('peerId') || Math.random().toString(36).slice(2, 10)).slice(0, 40);
-    const name = (url.searchParams.get('name') || 'Designer').slice(0, 32);
-    const color = (url.searchParams.get('color') || '#6366f1').slice(0, 16);
-
-    if (!rooms.has(roomId)) {
-      if (rooms.size >= 500) {
-        for (const [k, r] of rooms.entries()) {
-          if (r.peers.size === 0) {
-            rooms.delete(k);
-            if (rooms.size < 500) break;
-          }
-        }
-      }
-      rooms.set(roomId, { elements: Object.create(null), peers: new Map() });
-    }
-    const room = rooms.get(roomId);
-    const prevPeer = room.peers.get(peerId);
-    if (prevPeer && prevPeer.ws !== ws) {
-      try {
-        prevPeer.ws.close();
-      } catch {}
-    }
-    const peer = { ws, peerId, name, color, x: 0, y: 0 };
-    room.peers.set(peerId, peer);
-
-    const broadcast = (senderId, payload) => {
-      const raw = JSON.stringify(payload);
-      for (const [id, p] of room.peers.entries()) {
-        if (id !== senderId && p.ws.readyState === WebSocket.OPEN) {
-          p.ws.send(raw);
-        }
-      }
-    };
-
-    ws.send(
-      JSON.stringify({
-        type: 'room-init',
-        roomId,
-        elements: Object.values(room.elements),
-        peers: Array.from(room.peers.values())
-          .filter((p) => p.peerId !== peerId)
-          .map(({ peerId: id, name: n, color: c, x, y, chatText, viewport }) => ({
-            peerId: id,
-            name: n,
-            color: c,
-            x,
-            y,
-            chatText,
-            viewport,
-          })),
-      })
-    );
-
-    broadcast(peerId, { type: 'peer-join', peer: { peerId, name, color, x: 0, y: 0 } });
-
-    ws.on('message', (data) => {
-      try {
-        const msg = JSON.parse(data.toString());
-        if (!msg || typeof msg !== 'object') return;
-        if (msg.type === 'cursor') {
-          const sanitized = sanitizeCursorPayload(msg, peer);
-          peer.x = sanitized.x;
-          peer.y = sanitized.y;
-          peer.name = sanitized.name;
-          peer.color = sanitized.color;
-          peer.chatText = sanitized.chatText;
-          if (sanitized.viewport) peer.viewport = sanitized.viewport;
-          broadcast(peerId, {
-            type: 'cursor',
-            peerId,
-            name: peer.name,
-            color: peer.color,
-            x: peer.x,
-            y: peer.y,
-            chatText: peer.chatText,
-            selectedIds: sanitized.selectedIds,
-            viewport: peer.viewport,
-          });
-        } else if (msg.type === 'element-upsert' && isValidCanvasElement(msg.element)) {
-          room.elements[msg.element.id] = msg.element;
-          broadcast(peerId, { type: 'element-upsert', peerId, element: msg.element });
-        } else if (msg.type === 'elements-batch' && Array.isArray(msg.elements)) {
-          const validElements = filterValidElements(msg.elements);
-          const replaceAll = Boolean(msg.replaceAll);
-          if (replaceAll && (msg.elements.length === 0 || validElements.length > 0)) {
-            room.elements = Object.create(null);
-          }
-          for (const el of validElements) {
-            room.elements[el.id] = el;
-          }
-          if (validElements.length > 0 || (replaceAll && msg.elements.length === 0)) {
-            broadcast(peerId, {
-              type: 'elements-batch',
-              peerId,
-              elements: validElements,
-              replaceAll,
-            });
-          }
-        } else if (msg.type === 'element-delete' && Array.isArray(msg.ids)) {
-          const safeIds = filterSafeIds(msg.ids);
-          for (const id of safeIds) {
-            delete room.elements[id];
-          }
-          if (safeIds.length > 0) {
-            broadcast(peerId, { type: 'element-delete', peerId, ids: safeIds });
-          }
-        } else if (msg.type === 'rtc-signal' && typeof msg.targetPeerId === 'string') {
-          const targetPeer = room.peers.get(msg.targetPeerId);
-          if (targetPeer && targetPeer.ws.readyState === WebSocket.OPEN) {
-            targetPeer.ws.send(
-              JSON.stringify({
-                type: 'rtc-signal',
-                peerId,
-                targetPeerId: msg.targetPeerId,
-                signal: msg.signal,
-              })
-            );
-          }
-        } else if (msg.type === 'huddle-state') {
-          broadcast(peerId, {
-            type: 'huddle-state',
-            peerId,
-            inHuddle: Boolean(msg.inHuddle),
-            muted: Boolean(msg.muted),
-          });
-        }
-      } catch {}
-    });
-
-    ws.on('close', () => {
-      if (room.peers.get(peerId) === peer) {
-        room.peers.delete(peerId);
-        broadcast(peerId, { type: 'peer-leave', peerId });
-      }
-      if (room.peers.size === 0 && Object.keys(room.elements).length === 0) {
-        rooms.delete(roomId);
-      }
-    });
-  });
-});
+attachSecureWhiteboardWss(server, authStore, { destroyUnmatchedPaths: true });
 
 server.listen(port, '0.0.0.0', () => {
   const address = server.address();

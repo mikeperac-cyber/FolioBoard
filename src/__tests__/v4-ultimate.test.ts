@@ -514,9 +514,42 @@ describe('Atelier Studio v4 Ultimate 20-Feature Suite', () => {
     expect(sentCount).toBe(2);
   });
 
-  it('updates peersMap on WebSocket peer-join without calling sendElementsBatch', () => {
+  it('updates peersMap on WebSocket peer-join without calling sendElementsBatch', async () => {
     const origWebSocket = globalThis.WebSocket;
     const origBroadcastChannel = globalThis.BroadcastChannel;
+    const origFetch = globalThis.fetch;
+
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/auth/session') {
+        return new Response(
+          JSON.stringify({
+            userId: 'usr_v4_ws',
+            displayName: 'Existing',
+            email: 'existing@atelier.studio',
+            providerBadge: 'Google',
+            method: 'managed-session',
+            accessToken: 'atl_sess_v4_ws',
+            creditsRemaining: 100,
+            signedInAt: Date.now(),
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url === '/api/ws/ticket') {
+        return new Response(
+          JSON.stringify({
+            ticket: 'ws_tkt_v4_ws',
+            roomId: 'room-ws-peer-join',
+            userId: 'usr_v4_ws',
+            role: 'owner',
+            expiresAt: Date.now() + 30_000,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('{}', { status: 404 });
+    }) as typeof fetch;
 
     const wsSent: string[] = [];
     const bcPosted: unknown[] = [];
@@ -597,6 +630,7 @@ describe('Atelier Studio v4 Ultimate 20-Feature Suite', () => {
       );
 
       client.connect();
+      await new Promise((r) => setTimeout(r, 20));
       activeWs!.onopen?.();
       expect(client.isWebSocketConnected()).toBe(true);
 
@@ -631,12 +665,46 @@ describe('Atelier Studio v4 Ultimate 20-Feature Suite', () => {
     } finally {
       globalThis.WebSocket = origWebSocket;
       globalThis.BroadcastChannel = origBroadcastChannel;
+      globalThis.fetch = origFetch;
     }
   });
 
-  it('triggers sendElementsBatch on BroadcastChannel peer-join when WebSocket is disconnected', () => {
+  it('triggers sendElementsBatch on BroadcastChannel peer-join when WebSocket is disconnected', async () => {
     const origWebSocket = globalThis.WebSocket;
     const origBroadcastChannel = globalThis.BroadcastChannel;
+    const origFetch = globalThis.fetch;
+
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/auth/session') {
+        return new Response(
+          JSON.stringify({
+            userId: 'usr_v4_bc',
+            displayName: 'Tab 1',
+            email: 'tab1@atelier.studio',
+            providerBadge: 'Google',
+            method: 'managed-session',
+            accessToken: 'atl_sess_v4_bc',
+            creditsRemaining: 100,
+            signedInAt: Date.now(),
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url === '/api/ws/ticket') {
+        return new Response(
+          JSON.stringify({
+            ticket: 'ws_tkt_v4_bc',
+            roomId: 'room-bc-peer-join',
+            userId: 'usr_v4_bc',
+            role: 'owner',
+            expiresAt: Date.now() + 30_000,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('{}', { status: 404 });
+    }) as typeof fetch;
 
     const bcPosted: any[] = [];
     let activeWs: {
@@ -714,6 +782,7 @@ describe('Atelier Studio v4 Ultimate 20-Feature Suite', () => {
       );
 
       client.connect();
+      await new Promise((r) => setTimeout(r, 20));
       activeWs!.onclose?.();
       expect(client.isWebSocketConnected()).toBe(false);
 
@@ -741,6 +810,7 @@ describe('Atelier Studio v4 Ultimate 20-Feature Suite', () => {
     } finally {
       globalThis.WebSocket = origWebSocket;
       globalThis.BroadcastChannel = origBroadcastChannel;
+      globalThis.fetch = origFetch;
     }
   });
 });

@@ -78,7 +78,7 @@ const profile: UserProfile = {
   color: '#6366f1',
 };
 
-const createClient = () => {
+const createClient = async () => {
   const client = new MultiplayerSessionClient('room-test', profile, {
     onInitRoom: vi.fn(),
     onPeerJoin: vi.fn(),
@@ -90,6 +90,9 @@ const createClient = () => {
     onConnectionChange: vi.fn(),
   });
   client.connect();
+  for (let i = 0; i < 20 && MockWebSocket.instances.length === 0; i++) {
+    await Promise.resolve();
+  }
   const ws = MockWebSocket.instances[MockWebSocket.instances.length - 1];
   return { client, ws };
 };
@@ -104,6 +107,7 @@ const setRangeValue = (input: HTMLInputElement, value: number) => {
 describe('MultiplayerSessionClient live upsert throttling & coalescing', () => {
   const originalWebSocket = globalThis.WebSocket;
   const originalBroadcastChannel = globalThis.BroadcastChannel;
+  const originalFetch = globalThis.fetch;
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -111,6 +115,43 @@ describe('MultiplayerSessionClient live upsert throttling & coalescing', () => {
     MockWebSocket.instances = [];
     (globalThis as unknown as { WebSocket: typeof MockWebSocket }).WebSocket = MockWebSocket;
     (globalThis as unknown as { BroadcastChannel: undefined }).BroadcastChannel = undefined;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/auth/session') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            userId: 'usr_throttle',
+            displayName: 'Local Designer',
+            email: 'designer@atelier.studio',
+            providerBadge: 'Google',
+            method: 'managed-session',
+            accessToken: 'atl_sess_throttle_test',
+            creditsRemaining: 100,
+            signedInAt: 1000,
+          }),
+        } as unknown as Response;
+      }
+      if (url === '/api/ws/ticket') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ticket: 'ws_tkt_throttle_test',
+            roomId: 'room-test',
+            userId: 'usr_throttle',
+            role: 'owner',
+            expiresAt: 31000,
+          }),
+        } as unknown as Response;
+      }
+      return {
+        ok: false,
+        status: 404,
+        json: async () => ({ error: 'Not found' }),
+      } as unknown as Response;
+    }) as typeof fetch;
   });
 
   afterEach(() => {
@@ -118,10 +159,11 @@ describe('MultiplayerSessionClient live upsert throttling & coalescing', () => {
     (globalThis as unknown as { WebSocket: typeof WebSocket }).WebSocket = originalWebSocket;
     (globalThis as unknown as { BroadcastChannel: typeof BroadcastChannel }).BroadcastChannel =
       originalBroadcastChannel;
+    globalThis.fetch = originalFetch;
   });
 
-  it('throttles a 1-second 60fps drag to at most 21 element-upsert frames and lands on exact final coordinates', () => {
-    const { client, ws } = createClient();
+  it('throttles a 1-second 60fps drag to at most 21 element-upsert frames and lands on exact final coordinates', async () => {
+    const { client, ws } = await createClient();
     const frameInterval = 1000 / 60;
 
     for (let frame = 0; frame < 60; frame++) {
@@ -149,8 +191,8 @@ describe('MultiplayerSessionClient live upsert throttling & coalescing', () => {
     client.disconnect();
   });
 
-  it('flushes the newest coalesced state on the trailing edge after the 50 ms cooldown', () => {
-    const { client, ws } = createClient();
+  it('flushes the newest coalesced state on the trailing edge after the 50 ms cooldown', async () => {
+    const { client, ws } = await createClient();
 
     client.sendElementUpsertLive(makeShape('s-1', 10, 10));
     expect(ws.sent).toHaveLength(1);
@@ -173,8 +215,8 @@ describe('MultiplayerSessionClient live upsert throttling & coalescing', () => {
     client.disconnect();
   });
 
-  it('coalesces multiple elements by ID and flushes as elements-batch', () => {
-    const { client, ws } = createClient();
+  it('coalesces multiple elements by ID and flushes as elements-batch', async () => {
+    const { client, ws } = await createClient();
 
     // Prime the cooldown window
     client.sendElementUpsertLive(makeShape('s-0', 0, 0));
@@ -200,8 +242,8 @@ describe('MultiplayerSessionClient live upsert throttling & coalescing', () => {
     client.disconnect();
   });
 
-  it('drops queued live entries before transmitting element-delete or elements-batch', () => {
-    const { client, ws } = createClient();
+  it('drops queued live entries before transmitting element-delete or elements-batch', async () => {
+    const { client, ws } = await createClient();
 
     // Trigger leading flush so subsequent live updates buffer in the cooldown window
     client.sendElementUpsertLive(makeShape('prime', 0, 0));
@@ -244,8 +286,8 @@ describe('MultiplayerSessionClient live upsert throttling & coalescing', () => {
     client.disconnect();
   });
 
-  it('cancels pending live timers on disconnect so nothing transmits on a closed socket', () => {
-    const { client, ws } = createClient();
+  it('cancels pending live timers on disconnect so nothing transmits on a closed socket', async () => {
+    const { client, ws } = await createClient();
 
     client.sendElementUpsertLive(makeShape('a', 0, 0));
     vi.advanceTimersByTime(10);

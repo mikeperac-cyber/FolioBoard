@@ -215,12 +215,19 @@ function loadInitialProfile(): UserProfile {
   return created;
 }
 
+function generateRandomRoomId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `studio-${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+  }
+  return `studio-${Math.random().toString(36).slice(2, 14)}`;
+}
+
 function getRoomFromUrl(): string {
-  if (typeof window === 'undefined') return 'atelier-studio';
+  if (typeof window === 'undefined') return generateRandomRoomId();
   const params = new URLSearchParams(window.location.search);
   const existing = params.get('room')?.trim();
   if (existing) return existing.slice(0, 40);
-  const defaultRoom = 'atelier-studio';
+  const defaultRoom = generateRandomRoomId();
   const nextUrl = new URL(window.location.href);
   nextUrl.searchParams.set('room', defaultRoom);
   window.history.replaceState({}, '', nextUrl.toString());
@@ -759,6 +766,11 @@ export function App() {
 
     const client = new MultiplayerSessionClient(roomId, profile, {
       onConnectionChange: (st) => setConnectionStatus(st),
+      onPeerIdAssigned: (assignedPeerId) => {
+        setProfile((prev) =>
+          prev.peerId === assignedPeerId ? prev : { ...prev, peerId: assignedPeerId }
+        );
+      },
       onInitRoom: (serverElements, serverPeers) => {
         if (serverElements.length > 0) {
           setElements(serverElements);
@@ -1847,7 +1859,7 @@ export function App() {
   );
 
   const setRoomUrlOnly = useCallback((nextRoom: string) => {
-    const clean = nextRoom.trim() || 'atelier-studio';
+    const clean = nextRoom.trim() || generateRandomRoomId();
     setRoomId(clean);
     setPeersMap({});
     setFollowingPeerId(null);
@@ -1858,7 +1870,7 @@ export function App() {
 
   const handleSwitchRoom = useCallback(
     (nextRoom: string) => {
-      const clean = nextRoom.trim() || 'atelier-studio';
+      const clean = nextRoom.trim() || generateRandomRoomId();
       if (clean === roomId) return;
       persistCurrentBoardNow(false);
 
