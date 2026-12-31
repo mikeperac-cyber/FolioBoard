@@ -2956,7 +2956,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                             : prev
                         )
                       }
-                      className="p-0.5 rounded hover:bg-zinc-500/15 text-zinc-400 hover:text-zinc-700 dark:hover:text-white"
+                      className="target-hit-area p-1 rounded hover:bg-zinc-500/15 text-zinc-400 hover:text-zinc-700 dark:hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                     >
                       {el.locked ? (
                         <Lock className="w-3 h-3 text-amber-500" />
@@ -3542,12 +3542,22 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
               {/* 4-Side Magnetic Sticky/Shape Connection Ports (pure CSS hover, zero React re-renders) */}
               {connectable &&
                 ANCHOR_SIDES.map((side) => {
-                  const posMap: Record<AnchorSide, string> = {
-                    top: '-top-3.5 left-1/2 -translate-x-1/2',
-                    right: 'top-1/2 -right-3.5 -translate-y-1/2',
-                    bottom: '-bottom-3.5 left-1/2 -translate-x-1/2',
-                    left: 'top-1/2 -left-3.5 -translate-y-1/2',
-                  };
+                  const hasTopRotateHandle = isSelected && selectedIds.length === 1 && !el.locked;
+                  const posMap: Record<AnchorSide, string> = isSelected
+                    ? {
+                        top: hasTopRotateHandle
+                          ? '-top-10.5 left-[calc(50%+30px)] -translate-x-1/2'
+                          : '-top-10.5 left-1/2 -translate-x-1/2',
+                        right: 'top-1/2 -right-10.5 -translate-y-1/2',
+                        bottom: '-bottom-10.5 left-1/2 -translate-x-1/2',
+                        left: 'top-1/2 -left-10.5 -translate-y-1/2',
+                      }
+                    : {
+                        top: '-top-4.5 left-1/2 -translate-x-1/2',
+                        right: 'top-1/2 -right-4.5 -translate-y-1/2',
+                        bottom: '-bottom-4.5 left-1/2 -translate-x-1/2',
+                        left: 'top-1/2 -left-4.5 -translate-y-1/2',
+                      };
                   const isSnappedPort =
                     isSnapTarget && wireDraft?.snappedTarget?.port === side;
                   const isPendingSourcePort =
@@ -3579,17 +3589,22 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                           quickBranchFromPort(el.id, side);
                         }
                       }}
-                      className={`absolute w-4 h-4 rounded-full flex items-center justify-center transition-all z-30 focus-visible:opacity-100 focus-visible:pointer-events-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:scale-125 ${posMap[side]} ${
+                      className={`group/port target-hit-area absolute w-6 h-6 rounded-full transition-opacity z-30 focus-visible:opacity-100 focus-visible:pointer-events-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${posMap[side]} ${
                         forceShowPorts
                           ? 'opacity-100 pointer-events-auto'
                           : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto'
-                      } ${
-                        isSnappedPort || isPendingSourcePort
-                          ? 'bg-emerald-500 text-white scale-135 ring-4 ring-emerald-500/30'
-                          : 'bg-indigo-600 text-white hover:scale-125 shadow-sm ring-2 ring-white dark:ring-zinc-900'
                       }`}
                     >
-                      <Plus className="w-2.5 h-2.5 stroke-[2.8]" />
+                      <span
+                        aria-hidden="true"
+                        className={`w-4 h-4 rounded-full flex items-center justify-center transition-all pointer-events-none ${
+                          isSnappedPort || isPendingSourcePort
+                            ? 'bg-emerald-500 text-white scale-135 ring-4 ring-emerald-500/30'
+                            : 'bg-indigo-600 text-white group-hover/port:scale-125 group-focus-visible/port:scale-125 shadow-sm ring-2 ring-white dark:ring-zinc-900'
+                        }`}
+                      >
+                        <Plus className="w-2.5 h-2.5 stroke-[2.8]" />
+                      </span>
                     </button>
                   );
                 })}
@@ -3600,7 +3615,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                 el.type === 'image' && (
                   <div
                     onPointerDown={(ev) => ev.stopPropagation()}
-                    className={`pointer-events-auto absolute -top-10 left-1/2 -translate-x-1/2 px-2 py-1 rounded-full border shadow-md flex items-center gap-1.5 whitespace-nowrap z-40 ${
+                    className={`pointer-events-auto absolute -top-20 left-1/2 -translate-x-1/2 px-2 py-1 rounded-full border shadow-md flex items-center gap-1.5 whitespace-nowrap z-40 ${
                       settings.darkMode
                         ? 'bg-zinc-900 border-zinc-700 text-zinc-100'
                         : 'bg-white border-zinc-200 text-zinc-800'
@@ -3609,14 +3624,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                     <button
                       type="button"
                       onClick={() => onDecompileImage(el.id)}
-                      className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:opacity-95 text-white text-[10px] font-semibold flex items-center gap-1"
+                      className="target-min px-2.5 py-1 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:opacity-95 text-white text-[10px] font-semibold flex items-center gap-1"
                     >
                       <ScanSearch className="w-3 h-3" /> Decompile → Editable Nodes
                     </button>
                     <button
                       type="button"
                       onClick={() => onAISketchToUIElement(el.id)}
-                      className="px-2 py-0.5 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:opacity-95 text-white text-[10px] font-semibold flex items-center gap-1"
+                      className="target-min px-2.5 py-1 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:opacity-95 text-white text-[10px] font-semibold flex items-center gap-1"
                     >
                       <AppWindow className="w-3 h-3" /> Sketch → UI
                     </button>
@@ -3630,7 +3645,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                 (el.type === 'sticky' || (el.type === 'shape' && el.shape !== 'arrow')) && (
                   <div
                     onPointerDown={(ev) => ev.stopPropagation()}
-                    className={`pointer-events-auto absolute -top-10 left-1/2 -translate-x-1/2 px-2 py-1 rounded-full border shadow-md flex items-center gap-1.5 whitespace-nowrap z-40 ${
+                    className={`pointer-events-auto absolute -top-20 left-1/2 -translate-x-1/2 px-2 py-1 rounded-full border shadow-md flex items-center gap-1.5 whitespace-nowrap z-40 ${
                       settings.darkMode
                         ? 'bg-zinc-900 border-zinc-700 text-zinc-100'
                         : 'bg-white border-zinc-200 text-zinc-800'
@@ -3639,14 +3654,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                     <button
                       type="button"
                       onClick={() => onAIBranchElement(el.id)}
-                      className="px-2 py-0.5 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 hover:opacity-95 text-white text-[10px] font-semibold flex items-center gap-1"
+                      className="target-min px-2.5 py-1 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 hover:opacity-95 text-white text-[10px] font-semibold flex items-center gap-1"
                     >
                       <GitBranch className="w-3 h-3" /> AI Mind-Map (4)
                     </button>
                     <button
                       type="button"
                       onClick={() => onAISketchToUIElement(el.id)}
-                      className="px-2 py-0.5 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:opacity-95 text-white text-[10px] font-semibold flex items-center gap-1"
+                      className="target-min px-2.5 py-1 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:opacity-95 text-white text-[10px] font-semibold flex items-center gap-1"
                     >
                       <AppWindow className="w-3 h-3" /> Sketch → UI
                     </button>
@@ -3679,24 +3694,32 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                       onPointerDown={(ev) => handleRotatePointerDown(ev, el)}
                       onKeyDown={(ev) => handleRotateKeyDown(ev, el)}
                       title="Drag or use Arrow keys to rotate (Shift for 15° snap, 0 to reset)"
-                      className="pointer-events-auto absolute -top-7 left-1/2 -translate-x-1/2 w-5 h-5 rounded-full bg-white border-2 border-indigo-600 text-indigo-600 flex items-center justify-center shadow-xs cursor-grab hover:scale-115 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:scale-125 transition-transform"
+                      className="target-hit-area pointer-events-auto absolute -top-9 left-1/2 -translate-x-1/2 w-6 h-6 rounded-full bg-white border-2 border-indigo-600 text-indigo-600 shadow-xs cursor-grab hover:scale-115 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 focus-visible:scale-125 transition-transform"
                     >
-                      <RotateCw className="w-2.5 h-2.5" />
+                      <RotateCw className="w-3 h-3 pointer-events-none" />
                     </button>
                   )}
 
                   {!el.locked &&
-                    (['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as ResizeHandle[]).map(
-                      (h) => {
+                    (['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as ResizeHandle[])
+                      .filter((h) => {
+                        const isEdge = h === 'n' || h === 'e' || h === 's' || h === 'w';
+                        if (!isEdge) return true;
+                        return (
+                          el.width * viewport.zoom >= 72 &&
+                          el.height * viewport.zoom >= 72
+                        );
+                      })
+                      .map((h) => {
                         const posCls: Record<ResizeHandle, string> = {
-                          nw: '-top-1.5 -left-1.5 cursor-nwse-resize',
-                          n: '-top-1.5 left-1/2 -translate-x-1/2 cursor-ns-resize',
-                          ne: '-top-1.5 -right-1.5 cursor-nesw-resize',
-                          e: 'top-1/2 -right-1.5 -translate-y-1/2 cursor-ew-resize',
-                          se: '-bottom-1.5 -right-1.5 cursor-nwse-resize',
-                          s: '-bottom-1.5 left-1/2 -translate-x-1/2 cursor-ns-resize',
-                          sw: '-bottom-1.5 -left-1.5 cursor-nesw-resize',
-                          w: 'top-1/2 -left-1.5 -translate-y-1/2 cursor-ew-resize',
+                          nw: '-top-3 -left-3 cursor-nwse-resize',
+                          n: '-top-3 left-1/2 -translate-x-1/2 cursor-ns-resize',
+                          ne: '-top-3 -right-3 cursor-nesw-resize',
+                          e: 'top-1/2 -right-3 -translate-y-1/2 cursor-ew-resize',
+                          se: '-bottom-3 -right-3 cursor-nwse-resize',
+                          s: '-bottom-3 left-1/2 -translate-x-1/2 cursor-ns-resize',
+                          sw: '-bottom-3 -left-3 cursor-nesw-resize',
+                          w: 'top-1/2 -left-3 -translate-y-1/2 cursor-ew-resize',
                         };
                         return (
                           <button
@@ -3706,19 +3729,27 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                             title={`Drag or use Arrow keys to resize ${RESIZE_HANDLE_LABELS[h]} (Shift for larger step)`}
                             onPointerDown={(ev) => handleResizePointerDown(ev, el, h)}
                             onKeyDown={(ev) => handleResizeKeyDown(ev, el, h)}
-                            className={`pointer-events-auto absolute w-3 h-3 rounded-full bg-white border-2 border-indigo-600 shadow-xs hover:scale-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:scale-135 transition-transform ${posCls[h]}`}
-                          />
+                            className={`group/handle target-hit-area pointer-events-auto absolute w-6 h-6 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${posCls[h]}`}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="w-3 h-3 rounded-full bg-white border-2 border-indigo-600 shadow-xs group-hover/handle:scale-125 group-focus-visible/handle:scale-135 transition-transform pointer-events-none"
+                            />
+                          </button>
                         );
-                      }
-                    )}
+                      })}
 
                   {activeRotateBadge?.id === el.id ? (
-                    <div className="absolute -bottom-7 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-violet-600 text-white text-[10px] font-mono whitespace-nowrap shadow-xs">
+                    <div className="absolute -bottom-15 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-violet-600 text-white text-[10px] font-mono whitespace-nowrap shadow-xs">
                       {activeRotateBadge.deg}°
                     </div>
                   ) : (
                     (activeResizeBadge?.id === el.id || selectedIds.length === 1) && (
-                      <div className="absolute -bottom-7 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-indigo-600 text-white text-[10px] font-mono whitespace-nowrap shadow-xs">
+                      <div
+                        className={`absolute ${
+                          connectable ? '-bottom-15' : '-bottom-7'
+                        } left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-indigo-600 text-white text-[10px] font-mono whitespace-nowrap shadow-xs`}
+                      >
                         {Math.round(el.width)} × {Math.round(el.height)}
                         {el.rotation ? ` · ${el.rotation}°` : ''}
                       </div>

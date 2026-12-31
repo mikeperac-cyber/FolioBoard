@@ -1,5 +1,19 @@
 @import "tailwindcss";
 
+/* WCAG 2.2 SC 2.5.8 (Technique C42): shared 24x24px minimum target-size utilities */
+@utility target-min {
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+}
+
+@utility target-hit-area {
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 :root {
   --atelier-accent: #6366f1;
   --studio-focus-ring: #4f46e5;

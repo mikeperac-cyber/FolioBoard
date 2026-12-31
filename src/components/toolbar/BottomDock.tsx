@@ -309,7 +309,7 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
             className={`pointer-events-auto flex items-center gap-2 px-3 py-1.5 rounded-2xl flex-wrap justify-center max-w-[96vw] ${surfaceCls}`}
           >
             {/* Color Swatches + Custom Brand Palette */}
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1">
               {DESIGN_PALETTE.map((swatch) => {
                 const selected = activeColor.toLowerCase() === swatch.hex.toLowerCase();
                 return (
@@ -317,17 +317,23 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
                     key={swatch.hex}
                     type="button"
                     title={`${swatch.name} (${swatch.hex})`}
+                    aria-label={`${swatch.name} (${swatch.hex})`}
                     onClick={() => onSelectColor(swatch.hex)}
-                    className={`w-5 h-5 rounded-full transition-transform relative ${
-                      selected
-                        ? 'scale-125 ring-2 ring-offset-2 ring-indigo-500'
-                        : 'hover:scale-110'
-                    } ${darkMode ? 'ring-offset-zinc-900' : 'ring-offset-white'}`}
-                    style={{
-                      backgroundColor: swatch.hex,
-                      border: '1px solid rgba(0,0,0,0.12)',
-                    }}
-                  />
+                    className="group/swatch target-hit-area w-6 h-6 rounded-full relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`w-5 h-5 rounded-full transition-transform pointer-events-none ${
+                        selected
+                          ? 'scale-115 ring-2 ring-offset-2 ring-indigo-500'
+                          : 'group-hover/swatch:scale-110'
+                      } ${darkMode ? 'ring-offset-zinc-900' : 'ring-offset-white'}`}
+                      style={{
+                        backgroundColor: swatch.hex,
+                        border: '1px solid rgba(0,0,0,0.12)',
+                      }}
+                    />
+                  </button>
                 );
               })}
 
@@ -336,25 +342,36 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
                   key={`${hex}-${i}`}
                   type="button"
                   title={`Brand Swatch (${hex})`}
+                  aria-label={`Brand Swatch (${hex})`}
                   onClick={() => onSelectColor(hex)}
-                  className="w-4 h-4 rounded-md border border-black/15 hover:scale-110 transition-transform"
-                  style={{ backgroundColor: hex }}
-                />
+                  className="group/swatch target-hit-area w-6 h-6 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="w-4 h-4 rounded-md border border-black/15 group-hover/swatch:scale-110 transition-transform pointer-events-none"
+                    style={{ backgroundColor: hex }}
+                  />
+                </button>
               ))}
 
               <label
                 title="Custom Color Wheel"
-                className="w-5 h-5 rounded-full overflow-hidden border border-zinc-400/40 cursor-pointer flex items-center justify-center ml-0.5"
-                style={{
-                  background:
-                    'conic-gradient(from 90deg, #f43f5e, #f59e0b, #fde047, #10b981, #0ea5e9, #6366f1, #ec4899, #f43f5e)',
-                }}
+                className="target-hit-area w-6 h-6 rounded-full cursor-pointer relative ml-0.5 focus-within:ring-2 focus-within:ring-indigo-500"
               >
+                <span
+                  aria-hidden="true"
+                  className="w-5 h-5 rounded-full border border-zinc-400/40 pointer-events-none"
+                  style={{
+                    background:
+                      'conic-gradient(from 90deg, #f43f5e, #f59e0b, #fde047, #10b981, #0ea5e9, #6366f1, #ec4899, #f43f5e)',
+                  }}
+                />
                 <input
                   type="color"
+                  aria-label="Custom Color Wheel"
                   value={activeColor}
                   onChange={(e) => onSelectColor(e.target.value)}
-                  className="opacity-0 w-full h-full cursor-pointer"
+                  className="opacity-0 absolute inset-0 w-full h-full cursor-pointer"
                 />
               </label>
             </div>
@@ -391,7 +408,7 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
               <button
                 type="button"
                 onClick={onToggleShapeFilled}
-                className={`px-2 py-0.5 rounded-lg text-[11px] font-medium border transition ${
+                className={`target-min inline-flex items-center justify-center px-2 py-0.5 rounded-lg text-[11px] font-medium border transition ${
                   shapeFilled
                     ? 'bg-indigo-500 text-white border-indigo-500'
                     : 'border-zinc-500/25 opacity-75 hover:opacity-100'
@@ -405,7 +422,7 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
               <button
                 type="button"
                 onClick={onToggleSelectedConnectorFlow}
-                className="px-2.5 py-0.5 rounded-lg text-[11px] font-semibold bg-indigo-500/12 text-indigo-500 hover:bg-indigo-500/20 transition"
+                className="target-min inline-flex items-center justify-center px-2.5 py-0.5 rounded-lg text-[11px] font-semibold bg-indigo-500/12 text-indigo-500 hover:bg-indigo-500/20 transition"
               >
                 Toggle Flow Pulse
               </button>
@@ -416,7 +433,7 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
                 type="button"
                 onClick={onConnectSelected}
                 title="Chain-connect selected items"
-                className="px-2.5 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold flex items-center gap-1 shadow-xs transition"
+                className="target-min px-2.5 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold flex items-center gap-1 shadow-xs transition"
               >
                 <Cable className="w-3 h-3" /> Link {connectableSelectedCount}
               </button>
@@ -457,7 +474,7 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
                   type="button"
                   onClick={onAIBranchSelected}
                   title="AI-generate 4 connected sticky branches"
-                  className="px-2.5 py-1 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:opacity-95 text-white text-[11px] font-semibold flex items-center gap-1 shadow-xs transition"
+                  className="target-min px-2.5 py-1 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:opacity-95 text-white text-[11px] font-semibold flex items-center gap-1 shadow-xs transition"
                 >
                   <GitBranch className="w-3 h-3" /> AI Branch
                 </button>
@@ -465,7 +482,7 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
                   type="button"
                   onClick={onAISketchToUISelected}
                   title="Synthesize a live interactive UI card from selection"
-                  className="px-2.5 py-1 rounded-xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 hover:opacity-95 text-white text-[11px] font-semibold flex items-center gap-1 shadow-xs transition"
+                  className="target-min px-2.5 py-1 rounded-xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 hover:opacity-95 text-white text-[11px] font-semibold flex items-center gap-1 shadow-xs transition"
                 >
                   <AppWindow className="w-3 h-3" /> Sketch → UI
                 </button>
@@ -544,7 +561,7 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
                   onSelectTool('stamp');
                   setStampsMenuOpen(false);
                 }}
-                className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold border transition hover:scale-105 ${
+                className={`target-min inline-flex items-center justify-center px-2.5 py-1 rounded-full text-[10px] font-extrabold border transition hover:scale-105 ${
                   activeStampKind === st.kind && activeTool === 'stamp'
                     ? 'ring-2 ring-indigo-500'
                     : ''
