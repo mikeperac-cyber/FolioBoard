@@ -60,12 +60,12 @@ export const VoiceHuddleBar: React.FC<VoiceHuddleBarProps> = ({
       <button
         type="button"
         onClick={handleToggleSpeakToDraw}
-        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition ${
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition ${
           listening
-            ? 'bg-rose-600 text-white border-rose-500 animate-pulse'
+            ? 'bg-rose-600 text-white border border-rose-500 animate-pulse ui-focus-ring'
             : darkMode
-            ? 'bg-zinc-900/90 border-zinc-800 hover:border-indigo-500/60 text-zinc-200'
-            : 'bg-white/90 border-zinc-200 hover:border-indigo-400 text-zinc-800'
+            ? 'bg-zinc-900/90 ui-btn-outline hover:border-indigo-500/60 text-zinc-200'
+            : 'bg-white/90 ui-btn-outline hover:border-indigo-400 text-zinc-800'
         }`}
         title="Speak to Draw — dictate visuals, charts, or tool switches"
       >
@@ -78,10 +78,10 @@ export const VoiceHuddleBar: React.FC<VoiceHuddleBarProps> = ({
         <button
           type="button"
           onClick={onJoinHuddle}
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition ${
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold ui-btn-outline ${
             darkMode
-              ? 'bg-zinc-900/90 border-zinc-800 hover:border-emerald-500/60 text-zinc-200'
-              : 'bg-white/90 border-zinc-200 hover:border-emerald-400 text-zinc-800'
+              ? 'bg-zinc-900/90 hover:border-emerald-500/60 text-zinc-200'
+              : 'bg-white/90 hover:border-emerald-400 text-zinc-800'
           }`}
           title="Join Live Room Audio Huddle"
         >
@@ -151,8 +151,8 @@ export const VoiceHuddleBar: React.FC<VoiceHuddleBarProps> = ({
                   setShowPromptPopover(false);
                 }
               }}
-              className={`flex-1 px-2.5 py-1.5 rounded-xl text-xs border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
-                darkMode ? 'bg-zinc-900 border-zinc-800' : 'bg-zinc-50 border-zinc-200'
+              className={`flex-1 px-2.5 py-1.5 rounded-xl text-xs ui-control ${
+                darkMode ? 'bg-zinc-900' : 'bg-zinc-50'
               }`}
             />
             <button

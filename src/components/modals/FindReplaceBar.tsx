@@ -45,8 +45,8 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
     onFocusMatch(matches[nextIdx]);
   };
 
-  const inputCls = `px-2.5 py-1.5 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] w-full ${
-    darkMode ? 'bg-zinc-800 border-zinc-700 text-zinc-100' : 'bg-zinc-50 border-zinc-200 text-zinc-900'
+  const inputCls = `px-2.5 py-1.5 rounded-xl text-xs w-full ui-control ${
+    darkMode ? 'bg-zinc-800 text-zinc-100' : 'bg-zinc-50 text-zinc-900'
   }`;
 
   return (
@@ -136,7 +136,7 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
               onApplyReplace(res.nextElements, res.changedElements, res.replacedCount);
             }
           }}
-          className="px-2.5 py-1.5 rounded-xl border border-zinc-500/25 text-[11px] font-semibold disabled:opacity-40 hover:bg-zinc-500/10 whitespace-nowrap"
+          className="px-2.5 py-1.5 rounded-xl ui-btn-outline text-[11px] font-semibold disabled:opacity-40 hover:bg-zinc-500/10 whitespace-nowrap"
         >
           Replace
         </button>

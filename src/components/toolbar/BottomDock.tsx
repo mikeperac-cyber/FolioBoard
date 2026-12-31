@@ -344,7 +344,7 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
 
               <label
                 title="Custom Color Wheel"
-                className="w-5 h-5 rounded-full overflow-hidden border border-zinc-400/40 cursor-pointer flex items-center justify-center ml-0.5"
+                className="w-5 h-5 rounded-full overflow-hidden ui-control cursor-pointer flex items-center justify-center ml-0.5"
                 style={{
                   background:
                     'conic-gradient(from 90deg, #f43f5e, #f59e0b, #fde047, #10b981, #0ea5e9, #6366f1, #ec4899, #f43f5e)',
@@ -391,10 +391,10 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
               <button
                 type="button"
                 onClick={onToggleShapeFilled}
-                className={`px-2 py-0.5 rounded-lg text-[11px] font-medium border transition ${
+                className={`px-2 py-0.5 rounded-lg text-[11px] font-medium transition ${
                   shapeFilled
-                    ? 'bg-indigo-500 text-white border-indigo-500'
-                    : 'border-zinc-500/25 opacity-75 hover:opacity-100'
+                    ? 'bg-indigo-500 text-white border border-indigo-500 ui-focus-ring'
+                    : 'ui-btn-outline opacity-85 hover:opacity-100'
                 }`}
               >
                 {shapeFilled ? 'Filled' : 'Outline'}

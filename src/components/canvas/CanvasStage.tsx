@@ -2689,10 +2689,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                             commitElementNow(conn.id);
                             setEditingId(null);
                           }}
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold border shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] text-center w-28 ${
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold ui-control shadow-sm text-center w-28 ${
                             settings.darkMode
-                              ? 'bg-zinc-900 border-indigo-500 text-white'
-                              : 'bg-white border-indigo-500 text-zinc-900'
+                              ? 'bg-zinc-900 text-white'
+                              : 'bg-white text-zinc-900'
                           }`}
                         />
                       ) : conn.label ? (
@@ -2934,7 +2934,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                           commitElementNow(el.id);
                           setEditingId(null);
                         }}
-                        className="bg-transparent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] text-xs font-semibold w-48"
+                        className="bg-transparent rounded px-1 ui-focus-ring text-xs font-semibold w-48"
                       />
                     ) : (
                       <span
@@ -3057,7 +3057,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                           commitElementNow(el.id);
                           setEditingId(null);
                         }}
-                        className="w-full h-full bg-transparent resize-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] leading-relaxed"
+                        className="w-full h-full bg-transparent resize-none rounded ui-focus-ring leading-relaxed"
                         style={{
                           fontSize: `${el.fontSize || (settings.sketchyHandDrawn ? 21 : 14)}px`,
                           fontWeight: 500,
@@ -3230,7 +3230,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                               commitElementNow(el.id);
                               setEditingId(null);
                             }}
-                            className="w-full bg-transparent text-center resize-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] font-semibold"
+                            className="w-full bg-transparent text-center resize-none rounded ui-focus-ring font-semibold"
                             style={{
                               color: labelColor,
                               fontSize: el.shape === 'text' ? '22px' : '13px',
@@ -4002,10 +4002,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
             <button
               type="button"
               onClick={() => onCancelConnect?.()}
-              className={`px-2 py-1 rounded-lg border text-[11px] font-semibold shrink-0 ${
+              className={`px-2 py-1 rounded-lg ui-btn-outline text-[11px] font-semibold shrink-0 ${
                 effectiveDark
-                  ? 'border-zinc-700 hover:bg-zinc-800 text-zinc-300'
-                  : 'border-zinc-200 hover:bg-zinc-100 text-zinc-700'
+                  ? 'hover:bg-zinc-800 text-zinc-300'
+                  : 'hover:bg-zinc-100 text-zinc-700'
               }`}
             >
               Cancel (Esc)
@@ -4049,7 +4049,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
                     }
                   }}
                   placeholder="Say something live..."
-                  className="bg-transparent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] placeholder:text-white/70 text-white w-full"
+                  className="bg-transparent rounded px-1 ui-focus-ring placeholder:text-white/70 text-white w-full"
                 />
               ) : (
                 <span>{cursorChatText}</span>

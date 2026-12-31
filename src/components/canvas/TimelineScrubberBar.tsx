@@ -127,8 +127,8 @@ export const TimelineScrubberBar: React.FC<TimelineScrubberBarProps> = ({
         <select
           value={activeBranchId}
           onChange={(e) => onSelectBranch(e.target.value)}
-          className={`px-2 py-1 rounded-lg text-xs font-semibold border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
-            darkMode ? 'bg-zinc-900 border-zinc-700' : 'bg-zinc-100 border-zinc-200'
+          className={`px-2 py-1 rounded-lg text-xs font-semibold ui-control ${
+            darkMode ? 'bg-zinc-900' : 'bg-zinc-100'
           }`}
         >
           <option value="main">main</option>
@@ -146,8 +146,8 @@ export const TimelineScrubberBar: React.FC<TimelineScrubberBarProps> = ({
               value={forkName}
               onChange={(e) => setForkName(e.target.value)}
               placeholder="Branch name…"
-              className={`w-28 px-2 py-1 text-xs rounded-lg border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
-                darkMode ? 'bg-zinc-900 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
+              className={`w-28 px-2 py-1 text-xs rounded-lg ui-control ${
+                darkMode ? 'bg-zinc-900' : 'bg-zinc-50'
               }`}
             />
             <button

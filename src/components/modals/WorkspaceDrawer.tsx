@@ -162,10 +162,8 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search boards, rooms, or checkpoints…"
-                  className={`w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
-                    darkMode
-                      ? 'bg-zinc-900 border-zinc-800 focus:border-indigo-500'
-                      : 'bg-zinc-50 border-zinc-200 focus:border-indigo-500'
+                  className={`w-full pl-8 pr-3 py-1.5 text-xs rounded-xl ui-control ${
+                    darkMode ? 'bg-zinc-900' : 'bg-zinc-50'
                   }`}
                 />
               </div>
@@ -176,10 +174,8 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
                   value={newBoardTitle}
                   onChange={(e) => setNewBoardTitle(e.target.value)}
                   placeholder="New board title…"
-                  className={`flex-1 px-3 py-1.5 text-xs rounded-xl border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
-                    darkMode
-                      ? 'bg-zinc-900 border-zinc-800 focus:border-indigo-500'
-                      : 'bg-zinc-50 border-zinc-200 focus:border-indigo-500'
+                  className={`flex-1 px-3 py-1.5 text-xs rounded-xl ui-control ${
+                    darkMode ? 'bg-zinc-900' : 'bg-zinc-50'
                   }`}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && newBoardTitle.trim()) {
@@ -204,10 +200,10 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
                     setNewBoardTitle('');
                   }}
                   title="Create an empty, distraction-free blank board"
-                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition shrink-0 ${
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold ui-btn-outline shrink-0 ${
                     darkMode
-                      ? 'border-zinc-700 hover:bg-zinc-800 text-zinc-200'
-                      : 'border-zinc-200 hover:bg-zinc-100 text-zinc-800'
+                      ? 'hover:bg-zinc-800 text-zinc-200'
+                      : 'hover:bg-zinc-100 text-zinc-800'
                   }`}
                 >
                   Blank
@@ -261,8 +257,8 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
                     value={newFolderName}
                     onChange={(e) => setNewFolderName(e.target.value)}
                     placeholder="Folder name (e.g. Q4 Product)"
-                    className={`flex-1 px-2.5 py-1 text-xs rounded-lg border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
-                      darkMode ? 'bg-zinc-900 border-zinc-800' : 'bg-zinc-50 border-zinc-200'
+                    className={`flex-1 px-2.5 py-1 text-xs rounded-lg ui-control ${
+                      darkMode ? 'bg-zinc-900' : 'bg-zinc-50'
                     }`}
                   />
                   <button
@@ -363,8 +359,8 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
                   value={snapshotLabel}
                   onChange={(e) => setSnapshotLabel(e.target.value)}
                   placeholder="e.g. Before Design Critique"
-                  className={`flex-1 px-2.5 py-1.5 text-xs rounded-xl border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
-                    darkMode ? 'bg-zinc-900 border-zinc-800' : 'bg-zinc-50 border-zinc-200'
+                  className={`flex-1 px-2.5 py-1.5 text-xs rounded-xl ui-control ${
+                    darkMode ? 'bg-zinc-900' : 'bg-zinc-50'
                   }`}
                 />
                 <button

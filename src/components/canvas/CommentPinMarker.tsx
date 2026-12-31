@@ -255,17 +255,17 @@ export const CommentPinMarker: React.FC<CommentPinMarkerProps> = ({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') handleSendReply();
               }}
-              className={`flex-1 px-2.5 py-1.5 rounded-xl text-xs border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
-                darkMode ? 'bg-zinc-900 border-zinc-800' : 'bg-zinc-50 border-zinc-200'
+              className={`flex-1 px-2.5 py-1.5 rounded-xl text-xs ui-control ${
+                darkMode ? 'bg-zinc-900' : 'bg-zinc-50'
               }`}
             />
             <button
               type="button"
               onClick={toggleVoiceNote}
-              className={`p-1.5 rounded-xl border transition ${
+              className={`p-1.5 rounded-xl transition ${
                 recording
-                  ? 'bg-rose-600 text-white border-rose-500 animate-pulse'
-                  : 'border-zinc-500/20 hover:bg-zinc-500/15'
+                  ? 'bg-rose-600 text-white border border-rose-500 animate-pulse ui-focus-ring'
+                  : 'ui-btn-outline hover:bg-zinc-500/15'
               }`}
               title="Record 15s Voice Note"
             >

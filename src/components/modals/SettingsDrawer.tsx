@@ -111,8 +111,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             {/* Search & Quick Profiles */}
             <div className="px-5 pt-3.5 pb-2 space-y-2.5 border-b border-zinc-500/15">
               <div
-                className={`flex items-center gap-2 px-3 py-2 rounded-xl border ${
-                  darkMode ? 'bg-zinc-800/80 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
+                className={`flex items-center gap-2 px-3 py-2 rounded-xl ui-control ${
+                  darkMode ? 'bg-zinc-800/80' : 'bg-zinc-50'
                 }`}
               >
                 <Search className="w-3.5 h-3.5 text-zinc-400" />
@@ -121,7 +121,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder={`Filter ${FEATURE_TOGGLES.length} performance, style & control flags...`}
-                  className="bg-transparent text-xs focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] w-full"
+                  className="bg-transparent text-xs ui-control-inner w-full"
                 />
               </div>
 
@@ -187,12 +187,10 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                         e.stopPropagation();
                         onToggleSetting(item.key);
                       }}
-                      className={`w-10 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
-                        active ? 'bg-indigo-600' : darkMode ? 'bg-zinc-700' : 'bg-zinc-300'
-                      }`}
+                      className="w-10 h-6 rounded-full p-[1px] shrink-0 ui-switch"
                     >
                       <span
-                        className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                        className={`block w-5 h-5 rounded-full shadow transition-transform ui-switch-thumb ${
                           active ? 'translate-x-4' : 'translate-x-0'
                         }`}
                       />
@@ -219,7 +217,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       fpsOverlay: true,
                     })
                   }
-                  className="px-2.5 py-1.5 rounded-xl border border-zinc-500/25 hover:bg-zinc-500/10 font-medium text-[11px]"
+                  className="px-2.5 py-1.5 rounded-xl ui-btn-outline hover:bg-zinc-500/10 font-medium text-[11px]"
                 >
                   Max FPS Mode
                 </button>
@@ -232,7 +230,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       sketchyHandDrawn: true,
                     })
                   }
-                  className="px-2.5 py-1.5 rounded-xl border border-zinc-500/25 hover:bg-zinc-500/10 font-medium text-[11px]"
+                  className="px-2.5 py-1.5 rounded-xl ui-btn-outline hover:bg-zinc-500/10 font-medium text-[11px]"
                 >
                   Dark Sketch
                 </button>

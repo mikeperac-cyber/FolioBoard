@@ -181,16 +181,16 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
     else onPatchElements(ids, { height: Math.max(24, Math.round(parsed)) }, 'Inspector size');
   };
 
-  const inputCls = `w-full px-2 py-1 rounded-lg border text-[11px] font-mono focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
+  const inputCls = `w-full px-2 py-1 rounded-lg text-[11px] font-mono ui-control ${
     darkMode
-      ? 'bg-zinc-800/85 border-zinc-700 text-zinc-100'
-      : 'bg-zinc-50 border-zinc-200 text-zinc-900'
+      ? 'bg-zinc-800/85 text-zinc-100'
+      : 'bg-zinc-50 text-zinc-900'
   }`;
 
-  const btnCls = `p-1.5 rounded-lg border text-[11px] transition flex items-center justify-center ${
+  const btnCls = `p-1.5 rounded-lg text-[11px] flex items-center justify-center ui-btn-outline ${
     darkMode
-      ? 'border-zinc-700/80 hover:bg-zinc-800 text-zinc-300'
-      : 'border-zinc-200 hover:bg-zinc-100 text-zinc-700'
+      ? 'hover:bg-zinc-800 text-zinc-300'
+      : 'hover:bg-zinc-100 text-zinc-700'
   }`;
 
   return (
@@ -348,12 +348,12 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
                   type="button"
                   aria-pressed={multiStep === stepVal}
                   onClick={() => setMultiStep(stepVal)}
-                  className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold border transition ${
+                  className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold transition ${
                     multiStep === stepVal
-                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      ? 'bg-indigo-600 text-white border border-indigo-600'
                       : darkMode
-                      ? 'border-zinc-700 text-zinc-400 hover:text-zinc-200'
-                      : 'border-zinc-200 text-zinc-600 hover:text-zinc-900'
+                      ? 'ui-btn-outline text-zinc-400 hover:text-zinc-200'
+                      : 'ui-btn-outline text-zinc-600 hover:text-zinc-900'
                   }`}
                 >
                   {stepVal}px
@@ -749,12 +749,12 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
                 onClick={() =>
                   onPatchElements(connectorIds, { routing: r } as Partial<CanvasElement>, 'Connector routing')
                 }
-                className={`py-1 rounded-lg text-[10px] font-semibold capitalize border ${
+                className={`py-1 rounded-lg text-[10px] font-semibold capitalize ${
                   (first.routing || 'curved') === r
-                    ? 'bg-indigo-600 text-white border-indigo-600'
+                    ? 'bg-indigo-600 text-white border border-indigo-600 ui-focus-ring'
                     : darkMode
-                    ? 'border-zinc-700 text-zinc-300'
-                    : 'border-zinc-200 text-zinc-700'
+                    ? 'ui-btn-outline text-zinc-300'
+                    : 'ui-btn-outline text-zinc-700'
                 }`}
               >
                 {r}

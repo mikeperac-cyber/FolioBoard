@@ -107,8 +107,8 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                   type="text"
                   readOnly
                   value={shareUrl}
-                  className={`flex-1 px-3 py-2.5 rounded-xl border text-xs font-mono focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
-                    darkMode ? 'bg-zinc-800 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
+                  className={`flex-1 px-3 py-2.5 rounded-xl text-xs font-mono ui-control ${
+                    darkMode ? 'bg-zinc-800' : 'bg-zinc-50'
                   }`}
                 />
                 <button
@@ -155,8 +155,8 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                     setCustomRoom(e.target.value.replace(/[^a-zA-Z0-9-_]/g, '').slice(0, 32))
                   }
                   placeholder="studio-sprint-01"
-                  className={`flex-1 px-3 py-2 rounded-xl border text-xs font-mono focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
-                    darkMode ? 'bg-zinc-800 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
+                  className={`flex-1 px-3 py-2 rounded-xl text-xs font-mono ui-control ${
+                    darkMode ? 'bg-zinc-800' : 'bg-zinc-50'
                   }`}
                 />
                 <button
@@ -164,7 +164,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                   onClick={() => {
                     if (customRoom.trim()) onSwitchRoom(customRoom.trim());
                   }}
-                  className="px-3 py-2 rounded-xl border border-zinc-500/25 text-xs font-medium hover:bg-zinc-500/10"
+                  className="px-3 py-2 rounded-xl ui-btn-outline text-xs font-medium hover:bg-zinc-500/10"
                 >
                   Join Room
                 </button>
@@ -176,7 +176,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                     setCustomRoom(fresh);
                     onSwitchRoom(fresh);
                   }}
-                  className="p-2 rounded-xl border border-zinc-500/25 hover:bg-zinc-500/10"
+                  className="p-2 rounded-xl ui-btn-outline hover:bg-zinc-500/10"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                 </button>
@@ -199,8 +199,8 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                   onClick={onToggleSimulatePeer}
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-medium flex items-center gap-1 transition ${
                     simulatePeer
-                      ? 'bg-emerald-500/15 text-emerald-500 border border-emerald-500/30'
-                      : 'border border-zinc-500/25 hover:bg-zinc-500/10'
+                      ? 'bg-emerald-500/15 text-emerald-500 border border-emerald-500/30 ui-focus-ring'
+                      : 'ui-btn-outline hover:bg-zinc-500/10'
                   }`}
                 >
                   <Bot className="w-3.5 h-3.5" />

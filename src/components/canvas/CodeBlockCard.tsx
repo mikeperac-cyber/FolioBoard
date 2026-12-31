@@ -46,6 +46,7 @@ export const CodeBlockCard: React.FC<CodeBlockCardProps> = ({
 
   return (
     <div
+      data-theme={isCodeDark ? 'dark' : 'light'}
       className={`w-full h-full flex flex-col overflow-hidden border transition-colors ${
         isCodeDark
           ? 'bg-[#0f172a] border-slate-700/90 text-slate-100'
@@ -73,7 +74,7 @@ export const CodeBlockCard: React.FC<CodeBlockCardProps> = ({
             onPointerDown={(e) => e.stopPropagation()}
             onChange={(e) => onChange({ title: e.target.value })}
             aria-label="Code snippet title"
-            className="bg-transparent text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] truncate w-28"
+            className="bg-transparent text-xs font-semibold rounded px-1 ui-focus-ring truncate w-28"
           />
         </div>
 
@@ -86,10 +87,10 @@ export const CodeBlockCard: React.FC<CodeBlockCardProps> = ({
             value={element.language}
             onChange={(e) => onChange({ language: e.target.value as CodeLanguage })}
             aria-label="Code language"
-            className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
+            className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md ui-control ${
               isCodeDark
-                ? 'bg-slate-800 border-slate-700 text-slate-200'
-                : 'bg-white border-zinc-200 text-zinc-700'
+                ? 'bg-slate-800 text-slate-200'
+                : 'bg-white text-zinc-700'
             }`}
           >
             {LANGUAGES.map((lang) => (

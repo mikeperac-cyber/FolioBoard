@@ -173,10 +173,10 @@ export const StoreComplianceModal: React.FC<StoreComplianceModalProps> = ({
                     aria-invalid={errorMsg ? true : undefined}
                     aria-describedby={errorMsg ? errorId : undefined}
                     onClick={() => fileInputRef.current?.click()}
-                    className={`flex-1 py-2 px-3 rounded-xl border font-semibold flex items-center justify-center gap-1.5 transition ${
+                    className={`flex-1 py-2 px-3 rounded-xl ui-btn-outline font-semibold flex items-center justify-center gap-1.5 ${
                       errorMsg
                         ? 'border-rose-500 text-rose-500 hover:bg-rose-500/10'
-                        : 'border-zinc-500/25 hover:bg-zinc-500/10'
+                        : 'hover:bg-zinc-500/10'
                     }`}
                   >
                     <Upload className="w-3.5 h-3.5" />

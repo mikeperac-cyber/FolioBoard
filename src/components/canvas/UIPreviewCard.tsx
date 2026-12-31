@@ -155,10 +155,10 @@ export const UIPreviewCard: React.FC<UIPreviewCardProps> = ({
                   setMode('code');
                 }
               }}
-              className={`px-2.5 py-2 rounded-xl border text-[11px] font-medium transition ${
+              className={`px-2.5 py-2 rounded-xl ui-btn-outline text-[11px] font-medium ${
                 darkMode
-                  ? 'border-zinc-700 hover:bg-zinc-800 text-zinc-300'
-                  : 'border-zinc-200 hover:bg-zinc-100 text-zinc-700'
+                  ? 'hover:bg-zinc-800 text-zinc-300'
+                  : 'hover:bg-zinc-100 text-zinc-700'
               }`}
             >
               {element.secondaryCta}

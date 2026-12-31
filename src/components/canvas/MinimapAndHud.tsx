@@ -115,10 +115,10 @@ export const MinimapAndHud: React.FC<MinimapAndHudProps> = React.memo(({
     onJumpToWorld(centerWorldX + dirX * stepWorld, centerWorldY + dirY * stepWorld);
   };
 
-  const panBtnCls = `w-7 h-7 rounded-lg border flex items-center justify-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+  const panBtnCls = `w-7 h-7 rounded-lg ui-btn-outline flex items-center justify-center ${
     darkMode
-      ? 'bg-zinc-900/90 border-zinc-700 text-zinc-200 hover:bg-zinc-800 hover:text-white'
-      : 'bg-white/90 border-zinc-200 text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950'
+      ? 'bg-zinc-900/90 text-zinc-200 hover:bg-zinc-800 hover:text-white'
+      : 'bg-white/90 text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950'
   }`;
 
   return (
@@ -218,10 +218,10 @@ export const MinimapAndHud: React.FC<MinimapAndHudProps> = React.memo(({
                 aria-label="Fit all elements to view"
                 onClick={onFitBoard}
                 title="Fit all elements to view (Shift+1)"
-                className={`absolute top-1.5 right-1.5 p-1 rounded-lg border text-[10px] transition ${
+                className={`absolute top-1.5 right-1.5 p-1 rounded-lg ui-btn-outline text-[10px] ${
                   darkMode
-                    ? 'bg-zinc-900/90 border-zinc-700 text-zinc-300 hover:text-white'
-                    : 'bg-white/90 border-zinc-200 text-zinc-700 hover:text-zinc-950'
+                    ? 'bg-zinc-900/90 text-zinc-300 hover:text-white'
+                    : 'bg-white/90 text-zinc-700 hover:text-zinc-950'
                 }`}
               >
                 <Maximize2 className="w-3 h-3" />

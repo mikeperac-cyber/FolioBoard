@@ -283,10 +283,8 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                               onChange={(e) => setSignInName(e.target.value)}
                               placeholder="Your display name"
                               aria-label="Sign-in display name"
-                              className={`px-3 py-2 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
-                                darkMode
-                                  ? 'bg-zinc-900 border-zinc-700'
-                                  : 'bg-white border-zinc-200'
+                              className={`px-3 py-2 rounded-xl text-xs ui-control ${
+                                darkMode ? 'bg-zinc-900' : 'bg-white'
                               }`}
                             />
                             <input
@@ -295,10 +293,8 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                               onChange={(e) => setSignInEmail(e.target.value)}
                               placeholder="work@studio.design"
                               aria-label="Sign-in email"
-                              className={`px-3 py-2 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
-                                darkMode
-                                  ? 'bg-zinc-900 border-zinc-700'
-                                  : 'bg-white border-zinc-200'
+                              className={`px-3 py-2 rounded-xl text-xs ui-control ${
+                                darkMode ? 'bg-zinc-900' : 'bg-white'
                               }`}
                             />
                           </div>
@@ -310,12 +306,12 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                                 type="button"
                                 disabled={Boolean(signingInProvider)}
                                 onClick={() => handleQuickBrowserSignIn(provider)}
-                                className={`w-full py-2.5 px-4 rounded-xl border text-xs font-semibold flex items-center justify-between transition ${
+                                className={`w-full py-2.5 px-4 rounded-xl text-xs font-semibold flex items-center justify-between transition ${
                                   provider === 'Google'
-                                    ? 'bg-indigo-600 hover:bg-indigo-500 text-white border-indigo-600'
+                                    ? 'bg-indigo-600 hover:bg-indigo-500 text-white border border-indigo-600 ui-focus-ring'
                                     : darkMode
-                                    ? 'bg-zinc-900 hover:bg-zinc-800 border-zinc-700 text-zinc-100'
-                                    : 'bg-white hover:bg-zinc-100 border-zinc-200 text-zinc-900'
+                                    ? 'bg-zinc-900 hover:bg-zinc-800 ui-btn-outline text-zinc-100'
+                                    : 'bg-white hover:bg-zinc-100 ui-btn-outline text-zinc-900'
                                 }`}
                               >
                                 <span className="flex items-center gap-2">
@@ -418,8 +414,8 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                       value={quickPrompt}
                       onChange={(e) => setQuickPrompt(e.target.value)}
                       placeholder="Enter brainstorm topic..."
-                      className={`flex-1 px-3 py-2 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
-                        darkMode ? 'bg-zinc-900 border-zinc-700' : 'bg-white border-zinc-200'
+                      className={`flex-1 px-3 py-2 rounded-xl text-xs ui-control ${
+                        darkMode ? 'bg-zinc-900' : 'bg-white'
                       }`}
                     />
                     <button
@@ -450,8 +446,8 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                 <div className="w-full md:w-72 border-b md:border-b-0 md:border-r border-zinc-500/15 flex flex-col min-h-0">
                   <div className="p-3 border-b border-zinc-500/15">
                     <div
-                      className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border ${
-                        darkMode ? 'bg-zinc-800 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
+                      className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl ui-control ${
+                        darkMode ? 'bg-zinc-800' : 'bg-zinc-50'
                       }`}
                     >
                       <Search className="w-3.5 h-3.5 text-zinc-400" />
@@ -460,7 +456,7 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                         placeholder={`Search ${AI_PROVIDERS.length} AI providers...`}
-                        className="bg-transparent text-xs focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] w-full"
+                        className="bg-transparent text-xs ui-control-inner w-full"
                       />
                     </div>
                   </div>
@@ -554,7 +550,7 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                           href={currentDef.docsUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="px-2.5 py-1.5 rounded-xl border border-zinc-500/25 text-xs font-medium flex items-center gap-1 hover:bg-zinc-500/10"
+                          className="px-2.5 py-1.5 rounded-xl ui-btn-outline text-xs font-medium flex items-center gap-1 hover:bg-zinc-500/10"
                         >
                           Get Key <ExternalLink className="w-3 h-3" />
                         </a>
@@ -584,12 +580,12 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                       </label>
                       <div className="flex items-center gap-2">
                         <div
-                          className={`flex-1 flex items-center gap-2 px-3 py-2 rounded-xl border ${
+                          className={`flex-1 flex items-center gap-2 px-3 py-2 rounded-xl ui-control ${
                             statusNote?.kind === 'error'
                               ? 'border-rose-500 bg-rose-500/5'
                               : darkMode
-                              ? 'bg-zinc-800 border-zinc-700'
-                              : 'bg-zinc-50 border-zinc-200'
+                              ? 'bg-zinc-800'
+                              : 'bg-zinc-50'
                           }`}
                         >
                           <input
@@ -612,7 +608,7 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                               });
                             }}
                             placeholder={currentDef.keyPlaceholder}
-                            className="bg-transparent text-xs font-mono focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] w-full"
+                            className="bg-transparent text-xs font-mono ui-control-inner w-full"
                           />
                           <button
                             type="button"
@@ -715,8 +711,8 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                               if (e.target.value === '__custom__') return;
                               onUpdateProviderConfig(currentDef.id, { model: e.target.value });
                             }}
-                            className={`w-1/2 px-2.5 py-2 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
-                              darkMode ? 'bg-zinc-800 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
+                            className={`w-1/2 px-2.5 py-2 rounded-xl text-xs ui-control ${
+                              darkMode ? 'bg-zinc-800' : 'bg-zinc-50'
                             }`}
                           >
                             {currentDef.models.map((m) => (
@@ -733,8 +729,8 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                               onUpdateProviderConfig(currentDef.id, { model: e.target.value })
                             }
                             placeholder="Model ID..."
-                            className={`w-1/2 px-2.5 py-2 rounded-xl border text-xs font-mono focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
-                              darkMode ? 'bg-zinc-800 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
+                            className={`w-1/2 px-2.5 py-2 rounded-xl text-xs font-mono ui-control ${
+                              darkMode ? 'bg-zinc-800' : 'bg-zinc-50'
                             }`}
                           />
                         </div>
@@ -750,8 +746,8 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                               customEndpoint: e.target.value,
                             })
                           }
-                          className={`w-full px-3 py-2 rounded-xl border text-xs font-mono focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
-                            darkMode ? 'bg-zinc-800 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
+                          className={`w-full px-3 py-2 rounded-xl text-xs font-mono ui-control ${
+                            darkMode ? 'bg-zinc-800' : 'bg-zinc-50'
                           }`}
                         />
                       </div>
@@ -777,8 +773,8 @@ export const AIProvidersModal: React.FC<AIProvidersModalProps> = ({
                         value={quickPrompt}
                         onChange={(e) => setQuickPrompt(e.target.value)}
                         placeholder="Enter brainstorm topic..."
-                        className={`flex-1 px-3 py-2 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
-                          darkMode ? 'bg-zinc-900 border-zinc-700' : 'bg-white border-zinc-200'
+                        className={`flex-1 px-3 py-2 rounded-xl text-xs ui-control ${
+                          darkMode ? 'bg-zinc-900' : 'bg-white'
                         }`}
                       />
                       <button

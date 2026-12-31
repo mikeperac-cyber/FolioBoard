@@ -49,8 +49,8 @@ export const ComponentLibraryDrawer: React.FC<ComponentLibraryDrawerProps> = ({
     ? 'bg-zinc-900/95 border-zinc-700 text-zinc-100'
     : 'bg-white/96 border-zinc-200 text-zinc-900';
   const inputCls = darkMode
-    ? 'bg-zinc-800 border-zinc-700 text-zinc-100'
-    : 'bg-zinc-50 border-zinc-200 text-zinc-900';
+    ? 'bg-zinc-800 text-zinc-100 ui-control'
+    : 'bg-zinc-50 text-zinc-900 ui-control';
 
   return (
     <AnimatePresence>
@@ -118,13 +118,13 @@ export const ComponentLibraryDrawer: React.FC<ComponentLibraryDrawerProps> = ({
                   value={nameDraft}
                   onChange={(e) => setNameDraft(e.target.value)}
                   placeholder="Component name (e.g. Pricing Card)..."
-                  className={`flex-1 px-2.5 py-1.5 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${inputCls}`}
+                  className={`flex-1 px-2.5 py-1.5 rounded-xl text-xs ${inputCls}`}
                 />
                 <select
                   value={categoryDraft}
                   onChange={(e) => setCategoryDraft(e.target.value)}
                   aria-label="Component category"
-                  className={`px-2 py-1.5 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${inputCls}`}
+                  className={`px-2 py-1.5 rounded-xl text-xs ${inputCls}`}
                 >
                   <option value="UI Kit">UI Kit</option>
                   <option value="Lesson">Lesson</option>
@@ -151,7 +151,7 @@ export const ComponentLibraryDrawer: React.FC<ComponentLibraryDrawerProps> = ({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Filter saved components..."
-                  className={`w-full pl-8 pr-2.5 py-1.5 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${inputCls}`}
+                  className={`w-full pl-8 pr-2.5 py-1.5 rounded-xl text-xs ${inputCls}`}
                 />
               </div>
             </div>

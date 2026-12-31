@@ -181,10 +181,10 @@ export const PersonalNotesDrawer: React.FC<PersonalNotesDrawerProps> = React.mem
                   key={p.sec}
                   type="button"
                   onClick={() => onSelectFocusPreset(p.sec)}
-                  className={`flex-1 py-1 rounded-lg text-[10px] font-mono font-semibold border transition ${
+                  className={`flex-1 py-1 rounded-lg text-[10px] font-mono font-semibold transition ${
                     focusDurationSec === p.sec
-                      ? 'bg-indigo-600 text-white border-indigo-600'
-                      : 'border-zinc-500/20 opacity-75 hover:opacity-100'
+                      ? 'bg-indigo-600 text-white border border-indigo-600 ui-focus-ring'
+                      : 'ui-btn-outline opacity-85 hover:opacity-100'
                   }`}
                 >
                   {p.label}
@@ -205,7 +205,7 @@ export const PersonalNotesDrawer: React.FC<PersonalNotesDrawerProps> = React.mem
                 type="button"
                 onClick={onResetFocusTimer}
                 title="Reset timer"
-                className="p-1.5 rounded-xl border border-zinc-500/25 hover:bg-zinc-500/15 transition"
+                className="p-1.5 rounded-xl ui-btn-outline hover:bg-zinc-500/15"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
@@ -237,7 +237,7 @@ export const PersonalNotesDrawer: React.FC<PersonalNotesDrawerProps> = React.mem
                 setData((prev) => ({ ...prev, scratchpad: e.target.value }))
               }
               placeholder="Jot down private thoughts, outline steps, or paste rough notes..."
-              className="w-full bg-transparent resize-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] text-xs leading-relaxed"
+              className="w-full bg-transparent resize-none rounded-lg px-1.5 py-1 ui-focus-ring text-xs leading-relaxed"
             />
           </div>
 
@@ -269,8 +269,8 @@ export const PersonalNotesDrawer: React.FC<PersonalNotesDrawerProps> = React.mem
                 value={taskDraft}
                 onChange={(e) => setTaskDraft(e.target.value)}
                 placeholder="Add task..."
-                className={`flex-1 px-2 py-1 rounded-lg border text-[11px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
-                  darkMode ? 'bg-zinc-900 border-zinc-700' : 'bg-white border-zinc-200'
+                className={`flex-1 px-2 py-1 rounded-lg text-[11px] ui-control ${
+                  darkMode ? 'bg-zinc-900' : 'bg-white'
                 }`}
               />
               <button

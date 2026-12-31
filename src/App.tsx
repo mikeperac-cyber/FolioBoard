@@ -631,6 +631,9 @@ export function App() {
     try {
       localStorage.setItem('atelier_settings_v1', JSON.stringify(settings));
     } catch {}
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.theme = settings.darkMode ? 'dark' : 'light';
+    }
   }, [settings]);
 
   useEffect(() => {
@@ -2731,7 +2734,7 @@ export function App() {
       >
         <a
           href="#canvas-stage"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-3 focus:py-2 focus:rounded-xl focus:bg-indigo-600 focus:text-white focus:text-xs focus:font-semibold focus:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-3 focus:py-2 focus:rounded-xl focus:bg-indigo-600 focus:text-white focus:text-xs focus:font-semibold focus:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)]"
         >
           Skip to canvas
         </a>
@@ -2933,7 +2936,7 @@ export function App() {
         </button>
       )}
 
-      <main id="canvas-stage" tabIndex={-1} className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/50 focus-visible:ring-inset">
+      <main id="canvas-stage" tabIndex={-1} className="focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)]">
         <h1 className="sr-only">FolioBoard Workspace</h1>
         <CanvasStage
         elements={elements}

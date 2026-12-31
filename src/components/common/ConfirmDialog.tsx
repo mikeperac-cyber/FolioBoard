@@ -152,10 +152,10 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             ref={cancelBtnRef}
             type="button"
             onClick={onCancel}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold ui-btn-outline ${
               darkMode
-                ? 'border-zinc-700 bg-zinc-800 hover:bg-zinc-700 text-zinc-200'
-                : 'border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-800'
+                ? 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200'
+                : 'bg-zinc-50 hover:bg-zinc-100 text-zinc-800'
             }`}
           >
             {cancelLabel}

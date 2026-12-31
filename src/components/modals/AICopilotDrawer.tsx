@@ -332,10 +332,10 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                     onChangeActiveProvider(nextId);
                   }}
                   aria-label="Active AI Provider"
-                  className={`w-full px-2 py-1.5 rounded-xl border text-[11px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] truncate cursor-pointer ${
+                  className={`w-full px-2 py-1.5 rounded-xl text-[11px] font-semibold ui-control truncate cursor-pointer ${
                     darkMode
-                      ? 'bg-zinc-900 border-zinc-700 text-zinc-100'
-                      : 'bg-white border-zinc-200 text-zinc-900'
+                      ? 'bg-zinc-900 text-zinc-100'
+                      : 'bg-white text-zinc-900'
                   }`}
                 >
                   {AI_PROVIDERS.map((p, idx) => {
@@ -379,10 +379,10 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                     }
                     placeholder={activeDef.defaultModel}
                     aria-label="Custom AI Model ID"
-                    className={`w-full px-2 py-1.5 rounded-xl border text-[11px] font-mono focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
+                    className={`w-full px-2 py-1.5 rounded-xl text-[11px] font-mono ui-control ${
                       darkMode
-                        ? 'bg-zinc-900 border-indigo-500/60 text-zinc-100'
-                        : 'bg-white border-indigo-400 text-zinc-900'
+                        ? 'bg-zinc-900 text-zinc-100'
+                        : 'bg-white text-zinc-900'
                     }`}
                   />
                 ) : (
@@ -396,10 +396,10 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                       onUpdateProviderConfig(activeDef.id, { model: e.target.value });
                     }}
                     aria-label="Active AI Model"
-                    className={`w-full px-2 py-1.5 rounded-xl border text-[11px] font-mono font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] truncate cursor-pointer ${
+                    className={`w-full px-2 py-1.5 rounded-xl text-[11px] font-mono font-medium ui-control truncate cursor-pointer ${
                       darkMode
-                        ? 'bg-zinc-900 border-zinc-700 text-zinc-100'
-                        : 'bg-white border-zinc-200 text-zinc-900'
+                        ? 'bg-zinc-900 text-zinc-100'
+                        : 'bg-white text-zinc-900'
                     }`}
                   >
                     {activeDef.models.map((m) => (
@@ -455,10 +455,10 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                 type="button"
                 disabled={busy}
                 onClick={() => triggerIntent('sketch-to-ui')}
-                className={`px-1.5 py-1.5 rounded-xl border flex flex-col items-center justify-center gap-0.5 transition hover:border-indigo-500/60 ${
+                className={`px-1.5 py-1.5 rounded-xl ui-btn-outline flex flex-col items-center justify-center gap-0.5 hover:border-indigo-500/60 ${
                   darkMode
-                    ? 'bg-zinc-800/60 border-zinc-700/80'
-                    : 'bg-zinc-50/90 border-zinc-200/80 hover:bg-white'
+                    ? 'bg-zinc-800/60'
+                    : 'bg-zinc-50/90 hover:bg-white'
                 }`}
                 title="Synthesize interactive Live UI Card + JSX"
               >
@@ -470,10 +470,10 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                 type="button"
                 disabled={busy}
                 onClick={() => triggerIntent('branch')}
-                className={`px-1.5 py-1.5 rounded-xl border flex flex-col items-center justify-center gap-0.5 transition hover:border-violet-500/60 ${
+                className={`px-1.5 py-1.5 rounded-xl ui-btn-outline flex flex-col items-center justify-center gap-0.5 hover:border-violet-500/60 ${
                   darkMode
-                    ? 'bg-zinc-800/60 border-zinc-700/80'
-                    : 'bg-zinc-50/90 border-zinc-200/80 hover:bg-white'
+                    ? 'bg-zinc-800/60'
+                    : 'bg-zinc-50/90 hover:bg-white'
                 }`}
                 title="Expand into 4 connected mind-map stickies"
               >
@@ -485,10 +485,10 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                 type="button"
                 disabled={busy}
                 onClick={() => triggerIntent('flow')}
-                className={`px-1.5 py-1.5 rounded-xl border flex flex-col items-center justify-center gap-0.5 transition hover:border-sky-500/60 ${
+                className={`px-1.5 py-1.5 rounded-xl ui-btn-outline flex flex-col items-center justify-center gap-0.5 hover:border-sky-500/60 ${
                   darkMode
-                    ? 'bg-zinc-800/60 border-zinc-700/80'
-                    : 'bg-zinc-50/90 border-zinc-200/80 hover:bg-white'
+                    ? 'bg-zinc-800/60'
+                    : 'bg-zinc-50/90 hover:bg-white'
                 }`}
                 title="Build connected UX decision flow"
               >
@@ -500,10 +500,10 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                 type="button"
                 disabled={busy}
                 onClick={() => triggerIntent('critique')}
-                className={`px-1.5 py-1.5 rounded-xl border flex flex-col items-center justify-center gap-0.5 transition hover:border-emerald-500/60 ${
+                className={`px-1.5 py-1.5 rounded-xl ui-btn-outline flex flex-col items-center justify-center gap-0.5 hover:border-emerald-500/60 ${
                   darkMode
-                    ? 'bg-zinc-800/60 border-zinc-700/80'
-                    : 'bg-zinc-50/90 border-zinc-200/80 hover:bg-white'
+                    ? 'bg-zinc-800/60'
+                    : 'bg-zinc-50/90 hover:bg-white'
                 }`}
                 title="Get visual design critique"
               >
@@ -538,10 +538,10 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                       item.action
                     )
                   }
-                  className={`px-2 py-0.5 rounded-lg border text-[10px] font-medium shrink-0 flex items-center gap-1 transition ${
+                  className={`px-2 py-0.5 rounded-lg ui-btn-outline text-[10px] font-medium shrink-0 flex items-center gap-1 ${
                     darkMode
-                      ? 'bg-zinc-800/70 border-zinc-700 text-zinc-300 hover:text-white hover:border-indigo-500'
-                      : 'bg-white border-zinc-200 text-zinc-700 hover:border-indigo-500'
+                      ? 'bg-zinc-800/70 text-zinc-300 hover:text-white hover:border-indigo-500'
+                      : 'bg-white text-zinc-700 hover:border-indigo-500'
                   }`}
                 >
                   {item.label}
@@ -551,10 +551,10 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                 type="button"
                 disabled={busy}
                 onClick={() => triggerIntent('rewrite')}
-                className={`px-2 py-0.5 rounded-lg border text-[10px] font-medium shrink-0 flex items-center gap-0.5 transition ${
+                className={`px-2 py-0.5 rounded-lg ui-btn-outline text-[10px] font-medium shrink-0 flex items-center gap-0.5 ${
                   darkMode
-                    ? 'bg-zinc-800/70 border-zinc-700 text-amber-400 hover:border-amber-500'
-                    : 'bg-white border-zinc-200 text-amber-600 hover:border-amber-500'
+                    ? 'bg-zinc-800/70 text-amber-400 hover:border-amber-500'
+                    : 'bg-white text-amber-600 hover:border-amber-500'
                 }`}
                 title="Polish UX copy on selected items"
               >
@@ -564,10 +564,10 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                 type="button"
                 disabled={busy}
                 onClick={handleCluster}
-                className={`px-2 py-0.5 rounded-lg border text-[10px] font-medium shrink-0 flex items-center gap-0.5 transition ${
+                className={`px-2 py-0.5 rounded-lg ui-btn-outline text-[10px] font-medium shrink-0 flex items-center gap-0.5 ${
                   darkMode
-                    ? 'bg-zinc-800/70 border-zinc-700 text-sky-400 hover:border-sky-500'
-                    : 'bg-white border-zinc-200 text-sky-600 hover:border-sky-500'
+                    ? 'bg-zinc-800/70 text-sky-400 hover:border-sky-500'
+                    : 'bg-white text-sky-600 hover:border-sky-500'
                 }`}
                 title="Cluster sticky notes by color"
               >
@@ -655,10 +655,10 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                   type="button"
                   disabled={busy}
                   onClick={() => triggerIntent(chip.intent, chip.q)}
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-medium border shrink-0 transition ${
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-medium ui-btn-outline shrink-0 ${
                     darkMode
-                      ? 'border-zinc-700 text-zinc-400 hover:text-white hover:border-zinc-500'
-                      : 'border-zinc-200 text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100'
+                      ? 'text-zinc-300 hover:text-white'
+                      : 'text-zinc-700 hover:text-zinc-950 hover:bg-zinc-100'
                   }`}
                 >
                   {chip.label}
@@ -698,8 +698,8 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                     : 'chat';
                 triggerIntent(autoIntent);
               }}
-              className={`flex items-center gap-2 px-3 py-2 rounded-2xl border ${
-                darkMode ? 'bg-zinc-800/90 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
+              className={`flex items-center gap-2 px-3 py-2 rounded-2xl ui-control ${
+                darkMode ? 'bg-zinc-800/90' : 'bg-zinc-50'
               }`}
             >
               <input
@@ -707,7 +707,7 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 placeholder="Describe a visual, A -> B -> C flow, SVG chart, or ask AI…"
-                className="bg-transparent text-xs focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] flex-1"
+                className="bg-transparent text-xs ui-control-inner flex-1"
               />
               <button
                 type="submit"
