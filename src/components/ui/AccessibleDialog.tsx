@@ -22,6 +22,7 @@ export interface AccessibleDialogProps {
   as?: 'div' | 'aside';
   ariaLabel?: string;
   ariaLabelledBy?: string;
+  chromeOccluder?: 'top' | 'bottom' | 'left' | 'right' | 'overlay';
   initialFocusRef?: RefObject<HTMLElement | null>;
   closeOnBackdropClick?: boolean;
   reducedMotion?: boolean;
@@ -100,6 +101,7 @@ export const AccessibleDialog: React.FC<AccessibleDialogProps> = ({
   as = 'div',
   ariaLabel,
   ariaLabelledBy,
+  chromeOccluder,
   initialFocusRef,
   closeOnBackdropClick,
   reducedMotion = false,
@@ -146,6 +148,7 @@ export const AccessibleDialog: React.FC<AccessibleDialogProps> = ({
       role="dialog"
       aria-modal={isModal ? 'true' : 'false'}
       tabIndex={-1}
+      data-chrome-occluder={chromeOccluder}
       {...ariaProps}
       initial={initial ?? defaults.initial}
       animate={animate ?? defaults.animate}

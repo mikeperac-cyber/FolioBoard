@@ -59,6 +59,7 @@ export const ComponentLibraryDrawer: React.FC<ComponentLibraryDrawerProps> = ({
       variant="drawer"
       modal={true}
       as="aside"
+      chromeOccluder="right"
       backdropClassName="fixed inset-0 bg-black/35 backdrop-blur-xs"
       className={`relative z-10 w-full max-w-sm h-full border-l flex flex-col shadow-2xl ${surfaceCls}`}
     >
@@ -148,7 +149,7 @@ export const ComponentLibraryDrawer: React.FC<ComponentLibraryDrawerProps> = ({
               tabIndex={0}
               role="region"
               aria-label="Saved components"
-              className="flex-1 overflow-y-auto p-4 space-y-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
+              className="flex-1 overflow-y-auto drawer-scroll-region p-4 space-y-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
             >
               {filtered.length === 0 ? (
                 <div className="py-12 text-center space-y-2 text-xs text-zinc-500">

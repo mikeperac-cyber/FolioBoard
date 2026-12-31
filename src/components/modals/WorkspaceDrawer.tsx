@@ -106,6 +106,7 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
       variant="drawer"
       modal={true}
       as="aside"
+      chromeOccluder="left"
       wrapperClassName="fixed inset-0 z-50 flex"
       backdropClassName="fixed inset-0 bg-black/45 backdrop-blur-xs"
       initial={{ x: -420, opacity: 0.6 }}
@@ -279,7 +280,7 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
               tabIndex={0}
               role="region"
               aria-label="Workspace boards"
-              className="flex-1 overflow-y-auto px-5 py-3 space-y-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
+              className="flex-1 overflow-y-auto drawer-scroll-region px-5 py-3 space-y-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
             >
               <div className="text-[11px] font-semibold uppercase tracking-wider opacity-50">
                 Boards ({filteredBoards.length})

@@ -247,6 +247,7 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
       variant="floating"
       modal={false}
       as="aside"
+      chromeOccluder="left"
       reducedMotion={reducedMotion}
       initial={reducedMotion ? { opacity: 1 } : { x: -410, opacity: 0 }}
       animate={{ x: 0, opacity: 1 }}
@@ -582,7 +583,7 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
             tabIndex={0}
             role="region"
             aria-label="AI chat messages"
-            className="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
+            className="flex-1 overflow-y-auto drawer-scroll-region p-3.5 space-y-3 text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
           >
             {messages.map((m) => (
               <div

@@ -122,6 +122,7 @@ export const PersonalNotesDrawer: React.FC<PersonalNotesDrawerProps> = React.mem
         variant="floating"
         modal={false}
         as="aside"
+        chromeOccluder="right"
         initial={{ opacity: 0, x: 24 }}
         animate={{ opacity: 1, x: 0 }}
         exit={{ opacity: 0, x: 24 }}
@@ -153,7 +154,7 @@ export const PersonalNotesDrawer: React.FC<PersonalNotesDrawerProps> = React.mem
               tabIndex={0}
               role="region"
               aria-label="Personal workspace notes and tasks"
-              className="flex-1 overflow-y-auto p-3 space-y-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
+              className="flex-1 overflow-y-auto drawer-scroll-region p-3 space-y-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
             >
           {/* Quick Blank Board */}
           <button

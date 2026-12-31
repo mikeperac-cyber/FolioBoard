@@ -62,6 +62,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
       variant="drawer"
       modal={true}
       as="aside"
+      chromeOccluder="right"
       reducedMotion={reducedMotion}
       wrapperClassName="fixed inset-0 z-50"
       backdropClassName="fixed inset-0 bg-black/30 backdrop-blur-[2px]"
@@ -145,7 +146,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               tabIndex={0}
               role="region"
               aria-label="Feature toggles"
-              className="flex-1 overflow-y-auto p-4 space-y-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
+              className="flex-1 overflow-y-auto drawer-scroll-region p-4 space-y-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
             >
               {filtered.map((item) => {
                 const active = settings[item.key];

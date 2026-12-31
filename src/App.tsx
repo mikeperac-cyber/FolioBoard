@@ -59,6 +59,7 @@ import {
   saveAuthSession,
 } from './services/aiAuth';
 import { runAIDesignAssistant } from './services/aiAssistant';
+import { useWorkspacePanelSlots } from './hooks/useWorkspacePanelSlots';
 import { MultiplayerSessionClient, shouldSyncBoardOnPeerJoin } from './services/multiplayer';
 import { CanvasStage } from './components/canvas/CanvasStage';
 import { MinimapAndHud } from './components/canvas/MinimapAndHud';
@@ -520,8 +521,17 @@ export function App() {
   const [copiedStyle, setCopiedStyle] = useState<CopiedElementStyle | null>(null);
   const [customizeModalOpen, setCustomizeModalOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
-  const [layersOpen, setLayersOpen] = useState(false);
-  const [notesOpen, setNotesOpen] = useState(false);
+  const {
+    layersOpen,
+    aiCopilotOpen,
+    notesOpen,
+    widgetsOpen,
+    timelineOpen,
+    closePanel,
+    togglePanel,
+    closeSlot,
+    closeAllSlots,
+  } = useWorkspacePanelSlots();
   const [focusDurationSec, setFocusDurationSec] = useState<number>(25 * 60);
   const [focusRemainingSec, setFocusRemainingSec] = useState<number>(25 * 60);
   const [focusRunning, setFocusRunning] = useState<boolean>(false);
@@ -534,8 +544,6 @@ export function App() {
   }>({ open: false, screenX: 0, screenY: 0 });
 
   // Modals, Drawers & Presentation / Follow States
-  const [widgetsOpen, setWidgetsOpen] = useState(false);
-  const [aiCopilotOpen, setAiCopilotOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [aiModalOpen, setAiModalOpen] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
@@ -543,7 +551,6 @@ export function App() {
   const [templatesModalOpen, setTemplatesModalOpen] = useState(false);
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [prototypeModalOpen, setPrototypeModalOpen] = useState(false);
-  const [timelineOpen, setTimelineOpen] = useState(false);
 
   // v5.0 Premium Studio States (Magic Ink, Redlines, Spotlight, Component Library, Backup/Privacy)
   const [magicInkEnabled, setMagicInkEnabled] = useState(false);
@@ -2050,7 +2057,7 @@ export function App() {
       if ((e.ctrlKey || e.metaKey) && lower === 'k') {
         e.preventDefault();
         if (e.shiftKey) setCommandPaletteOpen((o) => !o);
-        else setAiCopilotOpen((o) => !o);
+        else togglePanel('aiCopilot');
         return;
       }
       if ((e.ctrlKey || e.metaKey) && lower === 'p') {
@@ -2065,7 +2072,7 @@ export function App() {
       }
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && lower === 'o') {
         e.preventDefault();
-        setLayersOpen((o) => !o);
+        togglePanel('layers');
         return;
       }
 
@@ -2103,7 +2110,7 @@ export function App() {
           return;
         }
         setContextMenu((m) => (m.open ? { ...m, open: false } : m));
-        setWidgetsOpen(false);
+        closeAllSlots();
         setIsTypingCursorChat(false);
         setFollowingPeerId(null);
         setFindBarOpen(false);
@@ -2112,15 +2119,11 @@ export function App() {
         setCustomizeModalOpen(false);
         setExportModalOpen(false);
         setWorkspaceOpen(false);
-        setLayersOpen(false);
-        setNotesOpen(false);
-        setAiCopilotOpen(false);
         setSettingsOpen(false);
         setAiModalOpen(false);
         setShareModalOpen(false);
         setTemplatesModalOpen(false);
         setPrototypeModalOpen(false);
-        setTimelineOpen(false);
         setComponentsOpen(false);
         setPrivacyModalOpen(false);
         return;
@@ -2442,10 +2445,10 @@ export function App() {
       if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
         const mapped = keyMap[lower];
         if (mapped) {
-          setWidgetsOpen(false);
+          closePanel('widgets');
           setActiveTool(mapped);
         } else if (lower === 'w') {
-          setWidgetsOpen((o) => !o);
+          togglePanel('widgets');
         }
       }
     };
@@ -2475,6 +2478,9 @@ export function App() {
     privacyModalOpen,
     redlineMode,
     spotlightMode,
+    togglePanel,
+    closePanel,
+    closeAllSlots,
     handleUndo,
     handleRedo,
     handleDuplicateSelected,
@@ -2541,7 +2547,7 @@ export function App() {
       { id: 'cmd-fit-sel', label: 'Zoom to Selection', category: 'View', shortcut: '⇧2', run: () => handleFitBoard(true) },
       { id: 'cmd-zen', label: 'Toggle Zen Focus Mode', category: 'View', shortcut: '⇧Z', run: () => setCustomization((c) => ({ ...c, zenMode: !c.zenMode })) },
       { id: 'cmd-rulers', label: 'Toggle Precision Pixel Rulers', category: 'View', shortcut: '⇧R', run: () => setCustomization((c) => ({ ...c, showRulers: !c.showRulers })) },
-      { id: 'cmd-layers', label: 'Toggle Layers & Bookmarks Outline', category: 'View', shortcut: '⌘⇧O', run: () => setLayersOpen((o) => !o) },
+      { id: 'cmd-layers', label: 'Toggle Layers & Bookmarks Outline', category: 'View', shortcut: '⌘⇧O', run: () => togglePanel('layers') },
       { id: 'cmd-find', label: 'Find & Replace Text on Canvas', category: 'Search', shortcut: '⌘F', run: () => setFindBarOpen(true) },
       { id: 'cmd-customize', label: 'Open Customize Studio', category: 'Studio', run: () => setCustomizeModalOpen(true) },
       { id: 'cmd-shortcuts', label: 'Keyboard Shortcuts & Board Analytics', category: 'Studio', shortcut: '?', run: () => setShortcutsModalOpen(true) },
@@ -2619,7 +2625,10 @@ export function App() {
         id: 'cmd-components',
         label: 'Design: Open Reusable Component Library',
         category: 'Design',
-        run: () => setComponentsOpen(true),
+        run: () => {
+          closeSlot('right');
+          setComponentsOpen(true);
+        },
       },
       {
         id: 'cmd-cluster-stickies',
@@ -2757,7 +2766,7 @@ export function App() {
       >
         <a
           href="#canvas-stage"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-3 focus:py-2 focus:rounded-xl focus:bg-indigo-600 focus:text-white focus:text-xs focus:font-semibold focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 focus-visible:ring-2 focus-visible:ring-indigo-400"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-3 focus:py-2 focus:rounded-xl focus:bg-indigo-600 focus:text-white focus:text-xs focus:font-semibold focus:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
         >
           Skip to canvas
         </a>
@@ -2860,7 +2869,10 @@ export function App() {
           boardTitle={boardTitle}
           onChangeBoardTitle={setBoardTitle}
           workspaceBoardCount={Math.max(1, workspaceBoards.length)}
-          onOpenWorkspace={() => setWorkspaceOpen(true)}
+          onOpenWorkspace={() => {
+            closeSlot('left');
+            setWorkspaceOpen(true);
+          }}
           roomId={roomId}
           connectionStatus={connectionStatus}
           profile={profile}
@@ -2884,13 +2896,13 @@ export function App() {
           onTogglePresentation={handleTogglePresentation}
           onOpenPrototypePlayer={() => setPrototypeModalOpen(true)}
           isTimelineOpen={timelineOpen}
-          onToggleTimeline={() => setTimelineOpen((o) => !o)}
+          onToggleTimeline={() => togglePanel('timeline')}
           isLayersOpen={layersOpen}
-          onToggleLayers={() => setLayersOpen((o) => !o)}
+          onToggleLayers={() => togglePanel('layers')}
           soloMode={customization.soloMode}
           onToggleSoloMode={handleToggleSoloMode}
           isNotesOpen={notesOpen}
-          onToggleNotes={() => setNotesOpen((o) => !o)}
+          onToggleNotes={() => togglePanel('notes')}
           focusTimerLabel={focusTimerLabel}
           onOpenCommandPalette={() => setCommandPaletteOpen(true)}
           onOpenCustomizeModal={() => setCustomizeModalOpen(true)}
@@ -2922,7 +2934,7 @@ export function App() {
           }}
           activeSettingsCount={activeSettingsCount}
           isAICopilotOpen={aiCopilotOpen}
-          onToggleAICopilot={() => setAiCopilotOpen((o) => !o)}
+          onToggleAICopilot={() => togglePanel('aiCopilot')}
           zoom={viewport.zoom}
           darkMode={effectiveDark}
           glassmorphism={settings.glassmorphism}
@@ -2938,7 +2950,10 @@ export function App() {
           onOpenAIModal={() => setAiModalOpen(true)}
           onOpenExportModal={() => setExportModalOpen(true)}
           onOpenShareModal={() => setShareModalOpen(true)}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={() => {
+            closeSlot('right');
+            setSettingsOpen(true);
+          }}
           showRulers={customization.showRulers}
         />
       )}
@@ -3113,9 +3128,9 @@ export function App() {
             onDuplicateSelected={handleDuplicateSelected}
             onDeleteSelected={() => deleteByIds(selectedIds)}
             isWidgetsOpen={widgetsOpen}
-            onToggleWidgetsDrawer={() => setWidgetsOpen((o) => !o)}
+            onToggleWidgetsDrawer={() => togglePanel('widgets')}
             isAICopilotOpen={aiCopilotOpen}
-            onToggleAICopilot={() => setAiCopilotOpen((o) => !o)}
+            onToggleAICopilot={() => togglePanel('aiCopilot')}
             pinnedTools={customization.pinnedTools}
             dockPosition={customization.dockPosition}
             dockDensity={customization.dockDensity}
@@ -3127,6 +3142,7 @@ export function App() {
 
           <PropertiesInspector
             selectedElements={selectedElements}
+            suppressed={notesOpen || settingsOpen || componentsOpen}
             darkMode={effectiveDark}
             copiedStyle={copiedStyle}
             onPatchElements={handlePatchElements}
@@ -3186,7 +3202,10 @@ export function App() {
               setSelectedIds([shape.id]);
               showToast(`Converted stroke → ${shape.shape}`);
             }}
-            onSaveAsComponent={() => setComponentsOpen(true)}
+            onSaveAsComponent={() => {
+              closeSlot('right');
+              setComponentsOpen(true);
+            }}
           />
 
           <LayersOutlinePanel
@@ -3195,7 +3214,7 @@ export function App() {
             elements={elements}
             selectedIds={selectedIds}
             bookmarks={customization.bookmarks}
-            onClose={() => setLayersOpen(false)}
+            onClose={() => closePanel('layers', { restoreFocus: true })}
             onSelectAndFocus={(el, additive) => {
               setFollowingPeerId(null);
               if (additive) {
@@ -3307,7 +3326,10 @@ export function App() {
             showToast(`Selected ${ids.length} matching element(s)`);
           }
         }}
-        onSaveComponent={() => setComponentsOpen(true)}
+        onSaveComponent={() => {
+          closeSlot('right');
+          setComponentsOpen(true);
+        }}
         canConnectFromSelected={
           selectedElements.length === 1 && isConnectableElement(selectedElements[0])
         }
@@ -3323,7 +3345,7 @@ export function App() {
         {aiCopilotOpen && (
           <AICopilotDrawer
             open={aiCopilotOpen}
-            onClose={() => setAiCopilotOpen(false)}
+            onClose={() => closePanel('aiCopilot', { restoreFocus: true })}
             elements={elements}
             selectedIds={selectedIds}
             activeProviderId={activeProviderId}
@@ -3366,7 +3388,7 @@ export function App() {
         {widgetsOpen && (
           <WidgetsDrawer
             open={widgetsOpen}
-            onClose={() => setWidgetsOpen(false)}
+            onClose={() => closePanel('widgets', { restoreFocus: true })}
             onSpawnWidget={handleSpawnWidget}
             darkMode={effectiveDark}
             reducedMotion={settings.reducedMotion}
@@ -3376,7 +3398,14 @@ export function App() {
         {settingsOpen && (
           <SettingsDrawer
             open={settingsOpen}
-            onClose={() => setSettingsOpen(false)}
+            onClose={() => {
+              setSettingsOpen(false);
+              window.requestAnimationFrame(() => {
+                document.querySelector<HTMLElement>('[data-slot-trigger="settings"]')?.focus({
+                  preventScroll: true,
+                });
+              });
+            }}
             settings={settings}
             onToggleSetting={(key: FeatureSettingKey) => {
               const nextDark = key === 'darkMode' ? !settings.darkMode : settings.darkMode;
@@ -3469,7 +3498,14 @@ export function App() {
             boards={workspaceBoards}
             currentElements={elements}
             authorName={profile.name}
-            onClose={() => setWorkspaceOpen(false)}
+            onClose={() => {
+              setWorkspaceOpen(false);
+              window.requestAnimationFrame(() => {
+                document.querySelector<HTMLElement>('[data-slot-trigger="workspace"]')?.focus({
+                  preventScroll: true,
+                });
+              });
+            }}
             onSelectBoard={(board) => {
               persistCurrentBoardNow(false);
               const loaded = loadBoardElementsFromWorkspace(board.id) ?? buildStarterElements();
@@ -3672,9 +3708,9 @@ export function App() {
             onDropNoteToCanvas={handleDropNoteToCanvas}
             onNewBlankBoard={() => {
               handleCreateBlankBoard(`Solo Board ${workspaceBoards.length + 1}`, null, true);
-              setNotesOpen(false);
+              closePanel('notes');
             }}
-            onClose={() => setNotesOpen(false)}
+            onClose={() => closePanel('notes', { restoreFocus: true })}
           />
         )}
 
@@ -3789,7 +3825,7 @@ export function App() {
           commitElements(merged, merged, true, `Merged branch ${activeBranch.name}`);
           showToast(`Merged "${activeBranch.name}" into main!`);
         }}
-        onClose={() => setTimelineOpen(false)}
+        onClose={() => closePanel('timeline', { restoreFocus: true })}
       />
       </div>
     </MotionConfig>

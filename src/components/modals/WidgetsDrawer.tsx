@@ -38,6 +38,7 @@ export const WidgetsDrawer: React.FC<WidgetsDrawerProps> = ({
       onClose={onClose}
       variant="floating"
       modal={false}
+      chromeOccluder="bottom"
       reducedMotion={reducedMotion}
       initial={reducedMotion ? { opacity: 1 } : { opacity: 0, y: 18, scale: 0.96 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -93,7 +94,7 @@ export const WidgetsDrawer: React.FC<WidgetsDrawerProps> = ({
             tabIndex={0}
             role="region"
             aria-label="Available studio widgets"
-            className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[52vh] overflow-y-auto pr-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
+            className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[52vh] overflow-y-auto drawer-scroll-region pr-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
           >
             {visibleWidgets.map((w, idx) => (
               <button
