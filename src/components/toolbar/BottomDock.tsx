@@ -224,6 +224,7 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
   return (
     <div
       data-dock-region="bottom-dock"
+      data-chrome-occluder="bottom"
       className={`workspace-area-bottom-dock w-full border-t px-3 py-1.5 flex flex-col items-center justify-center gap-1.5 transition-colors z-30 ${
         darkMode
           ? 'bg-zinc-900/95 border-zinc-800 text-zinc-100'
@@ -653,6 +654,7 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
         {/* 10 Designer Widgets Launcher */}
         <button
           type="button"
+          data-slot-trigger="widgets"
           onClick={() => {
             setShapesMenuOpen(false);
             setStampsMenuOpen(false);
@@ -686,6 +688,7 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
         {/* AI Copilot Dock Pill */}
         <button
           type="button"
+          data-slot-trigger="aiCopilot"
           onClick={() => {
             setShapesMenuOpen(false);
             setStampsMenuOpen(false);

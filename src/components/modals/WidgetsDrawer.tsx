@@ -36,10 +36,19 @@ export const WidgetsDrawer: React.FC<WidgetsDrawerProps> = ({
 
   return (
     <motion.div
+      aria-label="Studio Widgets"
+      data-dock-panel="widgets-drawer"
+      data-chrome-occluder="bottom"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          onClose();
+        }
+      }}
       initial={reducedMotion ? { opacity: 1 } : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.16 }}
-      data-dock-panel="widgets-drawer"
       className={`w-full flex flex-col min-h-0 max-h-[34vh] px-4 py-3 ${
         darkMode ? 'text-zinc-100' : 'text-zinc-900'
       }`}

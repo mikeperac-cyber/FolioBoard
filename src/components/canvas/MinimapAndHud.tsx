@@ -118,6 +118,7 @@ export const MinimapAndHud: React.FC<MinimapAndHudProps> = React.memo(({
     <>
       {showFps && (
         <div
+          data-chrome-occluder="overlay"
           className={`absolute left-4 bottom-4 z-30 px-3 py-1.5 rounded-xl border text-[11px] font-mono flex items-center gap-3 pointer-events-none ${
             glassmorphism ? 'backdrop-blur-md' : ''
           } ${
@@ -139,6 +140,7 @@ export const MinimapAndHud: React.FC<MinimapAndHudProps> = React.memo(({
       {/* Single-Pointer Pan Controls + Responsive Minimap (SC 2.5.7) */}
       <div
         data-stage-minimap="true"
+        data-chrome-occluder="overlay"
         className="absolute right-4 bottom-4 z-30 flex flex-col items-end gap-2"
       >
         {showMinimap && (

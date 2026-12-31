@@ -244,10 +244,19 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
 
   return (
     <motion.div
+      aria-label="AI Visual Co-Creator Chat"
+      data-dock-panel="ai-copilot"
+      data-chrome-occluder="left"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          onClose();
+        }
+      }}
       initial={reducedMotion ? { opacity: 1 } : { opacity: 0, x: -12 }}
       animate={{ opacity: 1, x: 0 }}
       transition={{ duration: 0.16 }}
-      data-dock-panel="ai-copilot"
       className={`w-full h-full flex flex-col min-h-0 overflow-hidden ${
         darkMode ? 'text-zinc-100' : 'text-zinc-900'
       }`}

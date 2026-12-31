@@ -176,6 +176,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   return (
     <header
       data-dock-region="topbar"
+      data-chrome-occluder="top"
       data-rulers={showRulers ? 'true' : 'false'}
       className={headerCls}
     >
@@ -183,6 +184,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
       <div className={islandCls}>
         <button
           type="button"
+          data-slot-trigger="workspace"
           onClick={onOpenWorkspace}
           title="Multi-Board Workspace, Folders & Named Snapshots"
           className={`px-1.5 py-1 rounded-xl text-xs font-semibold flex items-center gap-1 transition ${btnCls}`}
@@ -210,6 +212,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         {/* AI Design Copilot Trigger */}
         <button
           type="button"
+          data-slot-trigger="aiCopilot"
           onClick={onToggleAICopilot}
           title="Open AI Design & Ideation Copilot (Ctrl/Cmd + K)"
           className={`px-2 py-1 rounded-xl text-xs font-semibold flex items-center gap-1 transition ${
@@ -307,6 +310,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         {/* Time-Travel Replay & Visual Branching */}
         <button
           type="button"
+          data-slot-trigger="timeline"
           onClick={onToggleTimeline}
           title="Time-Travel Replay Scrubber & Visual Canvas Branching"
           className={`p-1.5 rounded-xl text-xs font-medium flex items-center gap-1 transition ${
@@ -341,6 +345,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
           </button>
           <button
             type="button"
+            data-slot-trigger="layers"
             onClick={onToggleLayers}
             title="Layers & Camera Bookmarks (Ctrl+Shift+O)"
             className={`p-1.5 rounded-xl text-xs font-medium transition ${
@@ -435,6 +440,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
 
               <button
                 type="button"
+                data-slot-trigger="notes"
                 onClick={onToggleNotes}
                 title="Personal Scratchpad, Checklist & Focus Timer"
                 className={`px-2 py-1 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition ${
@@ -614,6 +620,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
           {/* Settings (20 Feature Toggles) Button */}
           <button
             type="button"
+            data-slot-trigger="settings"
             onClick={onOpenSettings}
             title="Studio Settings (20 Feature Toggles)"
             className={`px-2 py-1 rounded-xl text-xs font-medium flex items-center gap-1 transition ${btnCls}`}

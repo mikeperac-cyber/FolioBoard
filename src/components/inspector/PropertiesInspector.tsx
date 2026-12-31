@@ -59,6 +59,7 @@ interface PropertiesInspectorProps {
   onFlip?: (axis: 'horizontal' | 'vertical') => void;
   onBeautifyStroke?: () => void;
   onSaveAsComponent?: () => void;
+  suppressed?: boolean;
 }
 
 export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.memo(({
@@ -80,6 +81,7 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
   onFlip,
   onBeautifyStroke,
   onSaveAsComponent,
+  suppressed = false,
 }) => {
   const first = selectedElements[0];
   const [geomDraft, setGeomDraft] = useState({ x: '', y: '', w: '', h: '' });
@@ -125,7 +127,7 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
     }
   }, [selectedElements, first?.id, first?.x, first?.y, first?.width, first?.height, first?.type]);
 
-  if (selectedElements.length === 0) return null;
+  if (selectedElements.length === 0 || suppressed) return null;
 
   const ids = selectedElements.map((e) => e.id);
   const movableIds = selectedElements
@@ -195,6 +197,9 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
     <div
       aria-label="Properties Inspector"
       data-dock-panel="properties-inspector"
+      data-chrome-occluder="right"
+      aria-hidden={suppressed || undefined}
+      inert={suppressed || undefined}
       className={`w-full h-full flex flex-col min-h-0 overflow-hidden ${
         darkMode ? 'text-zinc-100' : 'text-zinc-900'
       }`}

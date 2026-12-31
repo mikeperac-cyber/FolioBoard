@@ -120,6 +120,14 @@ export const PersonalNotesDrawer: React.FC<PersonalNotesDrawerProps> = React.mem
       <div
         aria-label="Personal Solo Studio"
         data-dock-panel="personal-notes"
+        data-chrome-occluder="right"
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            onClose();
+          }
+        }}
         className={`w-full h-full flex flex-col min-h-0 overflow-hidden ${
           darkMode ? 'text-zinc-100' : 'text-zinc-900'
         }`}

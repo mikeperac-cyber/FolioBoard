@@ -98,6 +98,14 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
     <div
       aria-label="Layers and Bookmarks"
       data-dock-panel="layers-outline"
+      data-chrome-occluder="left"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          onClose();
+        }
+      }}
       className={`w-full h-full flex flex-col min-h-0 overflow-hidden ${
         darkMode ? 'text-zinc-100' : 'text-zinc-900'
       }`}
@@ -110,7 +118,7 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close Outline and Views"
+          aria-label="Close Outline & Views"
           className="p-1 rounded-lg hover:bg-zinc-500/15 transition"
         >
           <X className="w-3.5 h-3.5" />
