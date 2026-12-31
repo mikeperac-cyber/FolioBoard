@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bookmark,
   BookmarkPlus,
@@ -9,6 +9,7 @@ import {
   Unlock,
   X,
 } from 'lucide-react';
+import { useTwoStepConfirm } from '../../hooks/useTwoStepConfirm';
 import type { CameraBookmark, CanvasElement } from '../../types/whiteboard';
 
 interface LayersOutlinePanelProps {
@@ -69,6 +70,13 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
   const [tab, setTab] = useState<'layers' | 'bookmarks'>('layers');
   const [query, setQuery] = useState('');
   const [bookmarkName, setBookmarkName] = useState('');
+  const bookmarkConfirm = useTwoStepConfirm();
+
+  useEffect(() => {
+    if (!open || tab !== 'bookmarks') {
+      bookmarkConfirm.reset();
+    }
+  }, [open, tab, bookmarkConfirm.reset]);
 
   const ordered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -240,34 +248,47 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
               Save camera bookmarks to jump instantly across large boards.
             </p>
           ) : (
-            bookmarks.map((bm) => (
-              <div
-                key={bm.id}
-                className={`rounded-xl border flex items-center justify-between gap-1 text-[11px] transition ${
-                  darkMode
-                    ? 'border-zinc-800 bg-zinc-800/50 hover:border-indigo-500/50'
-                    : 'border-zinc-200 bg-zinc-50 hover:bg-white hover:border-indigo-400'
-                }`}
-              >
-                <button
-                  type="button"
-                  aria-label={`Jump to camera bookmark ${bm.name}`}
-                  onClick={() => onJumpBookmark(bm)}
-                  className="flex-1 min-w-0 px-2.5 py-2 rounded-xl flex items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+            bookmarks.map((bm) => {
+              const armed = bookmarkConfirm.isArmed(bm.id);
+              const deleteBtnProps = bookmarkConfirm.getButtonProps(bm.id, {
+                idleLabel: `Delete bookmark ${bm.name}`,
+                armedLabel: `Confirm delete bookmark ${bm.name}`,
+                onConfirm: () => onDeleteBookmark(bm.id),
+                stopPropagation: true,
+              });
+              return (
+                <div
+                  key={bm.id}
+                  className={`rounded-xl border flex items-center justify-between gap-1 text-[11px] transition ${
+                    darkMode
+                      ? 'border-zinc-800 bg-zinc-800/50 hover:border-indigo-500/50'
+                      : 'border-zinc-200 bg-zinc-50 hover:bg-white hover:border-indigo-400'
+                  }`}
                 >
-                  <Bookmark className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-                  <span className="truncate font-semibold">{bm.name}</span>
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Delete camera bookmark ${bm.name}`}
-                  onClick={() => onDeleteBookmark(bm.id)}
-                  className="target-hit-area p-1.5 mr-1 rounded-lg hover:bg-rose-500/15 text-rose-500 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
-                >
-                  <Trash2 className="w-3 h-3" />
-                </button>
-              </div>
-            ))
+                  <button
+                    type="button"
+                    aria-label={`Jump to camera bookmark ${bm.name}`}
+                    onClick={() => onJumpBookmark(bm)}
+                    className="flex-1 min-w-0 px-2.5 py-2 rounded-xl flex items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                  >
+                    <Bookmark className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                    <span className="truncate font-semibold">{bm.name}</span>
+                  </button>
+                  <button
+                    type="button"
+                    {...deleteBtnProps}
+                    className={`target-hit-area mr-1 rounded-lg text-[10px] font-semibold gap-1 shrink-0 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 ${
+                      armed
+                        ? 'px-1.5 py-1 bg-rose-600 text-white hover:bg-rose-500'
+                        : 'p-1.5 hover:bg-rose-500/15 text-rose-500'
+                    }`}
+                  >
+                    <Trash2 className="w-3 h-3" aria-hidden="true" />
+                    {armed && <span>Confirm?</span>}
+                  </button>
+                </div>
+              );
+            })
           )}
         </div>
       )}

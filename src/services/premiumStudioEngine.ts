@@ -9,6 +9,7 @@ import type {
   StickyElement,
 } from '../types/whiteboard';
 import { getChildIdsInsideFrame } from '../utils/geometry';
+import { invalidateWorkspaceIndexCache } from './workspaceStore';
 
 /* ============================================================================
  * 1. MAGIC INK — Freehand Pen Stroke to Crisp Vector Shape Recognition
@@ -811,6 +812,7 @@ export function restoreFullWorkspaceBackup(
       restoredKeys += 1;
     }
   }
+  invalidateWorkspaceIndexCache(store);
   return { restoredKeys };
 }
 
