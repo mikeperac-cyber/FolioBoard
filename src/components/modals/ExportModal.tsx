@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { FormFieldError } from '../common/FormFieldError';
 import type { CanvasElement } from '../../types/whiteboard';
+import { StatusBadge } from '../ui/ContrastBadges';
 import {
   exportCanvasToPngDataUrl,
   exportCanvasToSvg,
@@ -366,7 +367,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 </div>
                 <div>
                   <h2 className="text-sm font-semibold">Export & Project File Studio</h2>
-                  <p className="text-xs text-zinc-500">
+                  <p className="text-xs text-[var(--studio-text-muted)]">
                     {elements.length} items · {bounds.width} × {bounds.height}pt canvas bounds
                   </p>
                 </div>
@@ -397,15 +398,19 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     <div className="w-8 h-8 rounded-xl bg-indigo-500/15 text-indigo-500 flex items-center justify-center">
                       <ImageIcon className="w-4 h-4" />
                     </div>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-500">
+                    <StatusBadge
+                      tone="indigo"
+                      darkMode={darkMode}
+                      className="text-[10px] font-mono px-2 py-0.5 rounded-full"
+                    >
                       @2x RETINA
-                    </span>
+                    </StatusBadge>
                   </div>
                   <div>
                     <div className="text-xs font-bold">
                       {busyPng ? 'Rendering 2x PNG…' : 'Export High-DPI PNG'}
                     </div>
-                    <p className="text-[11px] text-zinc-500 mt-0.5">
+                    <p className="text-[11px] text-[var(--studio-text-muted)] mt-0.5">
                       Crisp {bounds.width * 2} × {bounds.height * 2}px raster snapshot for decks & Slack
                     </p>
                   </div>
@@ -423,13 +428,17 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     <div className="w-8 h-8 rounded-xl bg-violet-500/15 text-violet-500 flex items-center justify-center">
                       <FileCode2 className="w-4 h-4" />
                     </div>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-500">
+                    <StatusBadge
+                      tone="violet"
+                      darkMode={darkMode}
+                      className="text-[10px] font-mono px-2 py-0.5 rounded-full"
+                    >
                       VECTOR SVG
-                    </span>
+                    </StatusBadge>
                   </div>
                   <div>
                     <div className="text-xs font-bold">Scalable Vector SVG</div>
-                    <p className="text-[11px] text-zinc-500 mt-0.5">
+                    <p className="text-[11px] text-[var(--studio-text-muted)] mt-0.5">
                       Editable Bezier curves, frames & shapes for Figma or Illustrator
                     </p>
                   </div>
@@ -465,7 +474,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   </div>
                   <div>
                     <div className="text-xs font-bold">Portable .folio Project File</div>
-                    <p className="text-[11px] text-zinc-500">
+                    <p className="text-[11px] text-[var(--studio-text-muted)]">
                       Save full interactive widgets, frames & connections offline or open an existing board
                     </p>
                   </div>
@@ -534,7 +543,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                       <div className="text-xs font-bold">
                         Multi-Page PDF Slide Deck & Document / URL Importer
                       </div>
-                      <p className="text-[11px] text-zinc-500">
+                      <p className="text-[11px] text-[var(--studio-text-muted)]">
                         Export Section Frames as landscape PDF-1.4 slides, or import PDFs, CSVs & live URLs
                       </p>
                     </div>
@@ -544,7 +553,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     <button
                       type="button"
                       onClick={handleExportPdfDeck}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-700 hover:bg-sky-600 text-white text-xs font-semibold"
                     >
                       <Download className="w-3.5 h-3.5" />
                       Export PDF Deck
@@ -670,7 +679,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     </div>
                     <div>
                       <div className="text-xs font-bold">2-Way React + Tailwind Code Sync</div>
-                      <p className="text-[11px] text-zinc-500">
+                      <p className="text-[11px] text-[var(--studio-text-muted)]">
                         Export tokens + wired screens to repo or import .tsx/.jsx back to canvas
                       </p>
                     </div>
@@ -680,7 +689,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     <button
                       type="button"
                       onClick={handleSyncReactTailwindBundle}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 text-white text-xs font-semibold"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-fuchsia-700 hover:bg-fuchsia-600 text-white text-xs font-semibold"
                     >
                       <FolderSync className="w-3.5 h-3.5" />
                       Sync Codebase

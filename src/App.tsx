@@ -50,6 +50,7 @@ import { DESIGNER_WIDGETS } from './data/widgetsRegistry';
 import {
   computeConnectorCurve,
   fitBoundsToViewport,
+  getAccessibleAccentPair,
   isConnectableElement,
 } from './utils/geometry';
 import { parseAtelierDocument } from './utils/exportBoard';
@@ -642,9 +643,29 @@ export function App() {
   useEffect(() => {
     saveCustomizationConfig(customization);
     if (typeof document !== 'undefined') {
-      document.documentElement.style.setProperty('--atelier-accent', customization.accentColor);
+      const themeRaw = STUDIO_THEMES[customization.themeId] || STUDIO_THEMES.alabaster;
+      const resolvedTheme = settings.darkMode
+        ? themeRaw.isDark
+          ? themeRaw
+          : STUDIO_THEMES.obsidian
+        : !themeRaw.isDark
+        ? themeRaw
+        : STUDIO_THEMES.alabaster;
+      const usesDefaultAccent =
+        customization.accentColor.toLowerCase() === resolvedTheme.defaultAccent.toLowerCase();
+      const accentPair = usesDefaultAccent
+        ? { backgroundColor: resolvedTheme.accentBg, color: resolvedTheme.accentFg }
+        : getAccessibleAccentPair(customization.accentColor);
+
+      const rootStyle = document.documentElement.style;
+      rootStyle.setProperty('--atelier-accent', customization.accentColor);
+      rootStyle.setProperty('--studio-text-muted', resolvedTheme.textMuted);
+      rootStyle.setProperty('--studio-badge-bg', resolvedTheme.badgeBg);
+      rootStyle.setProperty('--studio-badge-fg', resolvedTheme.badgeFg);
+      rootStyle.setProperty('--studio-accent-bg', accentPair.backgroundColor);
+      rootStyle.setProperty('--studio-accent-fg', accentPair.color);
     }
-  }, [customization]);
+  }, [customization, settings.darkMode]);
 
   useEffect(() => {
     if (!focusRunning) return;
@@ -2731,7 +2752,7 @@ export function App() {
       >
         <a
           href="#canvas-stage"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-3 focus:py-2 focus:rounded-xl focus:bg-indigo-600 focus:text-white focus:text-xs focus:font-semibold focus:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-3 focus:py-2 focus:rounded-xl focus:bg-indigo-600 focus:text-white focus:text-xs focus:font-semibold focus:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)]"
         >
           Skip to canvas
         </a>
@@ -2933,7 +2954,7 @@ export function App() {
         </button>
       )}
 
-      <main id="canvas-stage" tabIndex={-1} className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/50 focus-visible:ring-inset">
+      <main id="canvas-stage" tabIndex={-1} className="focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)]">
         <h1 className="sr-only">FolioBoard Workspace</h1>
         <CanvasStage
         elements={elements}

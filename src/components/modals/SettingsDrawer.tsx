@@ -11,6 +11,7 @@ import type {
   FeatureSettings,
   SettingCategory,
 } from '../../types/whiteboard';
+import { StatusBadge } from '../ui/ContrastBadges';
 
 interface SettingsDrawerProps {
   open: boolean;
@@ -94,7 +95,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 </div>
                 <div>
                   <h2 className="text-sm font-semibold">Studio Feature Toggles</h2>
-                  <p className="text-xs text-zinc-500">
+                  <p className="text-xs text-[var(--studio-text-muted)]">
                     {enabledCount} of {FEATURE_TOGGLES.length} capabilities active
                   </p>
                 </div>
@@ -136,8 +137,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       activeCategory === cat
                         ? 'bg-indigo-600 text-white'
                         : darkMode
-                        ? 'bg-zinc-800 text-zinc-400 hover:text-white'
-                        : 'bg-zinc-100 text-zinc-600 hover:text-zinc-900'
+                        ? 'bg-zinc-800 text-zinc-300 hover:text-white'
+                        : 'bg-zinc-100 text-zinc-700 hover:text-zinc-900'
                     }`}
                   >
                     {cat}
@@ -163,16 +164,24 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="text-xs font-semibold">{item.label}</span>
-                        <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-zinc-500/12 text-zinc-500">
+                        <StatusBadge
+                          tone="neutral"
+                          darkMode={darkMode}
+                          className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded"
+                        >
                           {item.category}
-                        </span>
+                        </StatusBadge>
                         {item.badge && (
-                          <span className="text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-500">
+                          <StatusBadge
+                            tone="indigo"
+                            darkMode={darkMode}
+                            className="text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded"
+                          >
                             {item.badge}
-                          </span>
+                          </StatusBadge>
                         )}
                       </div>
-                      <p className="text-[11px] text-zinc-500 mt-0.5 leading-snug">
+                      <p className="text-[11px] text-[var(--studio-text-muted)] mt-0.5 leading-snug">
                         {item.description}
                       </p>
                     </div>
@@ -240,7 +249,9 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmResetOpen(true)}
-                className="px-2.5 py-1.5 rounded-xl text-indigo-500 hover:bg-indigo-500/10 font-medium flex items-center gap-1 text-[11px]"
+                className={`px-2.5 py-1.5 rounded-xl hover:bg-indigo-500/10 font-medium flex items-center gap-1 text-[11px] ${
+                  darkMode ? 'text-indigo-300' : 'text-indigo-700'
+                }`}
               >
                 <RotateCcw className="w-3.5 h-3.5" /> Reset All
               </button>

@@ -30,6 +30,8 @@ import type { AIAuthSession, RemotePeer, UserProfile } from '../../types/whitebo
 import { DESIGN_PALETTE } from '../../data/settingsRegistry';
 import { BOARD_TEMPLATE_COUNT } from '../../data/templateMeta';
 import { AI_PROVIDERS } from '../../data/aiProviders';
+import { getAccessibleTextColor } from '../../utils/geometry';
+import { StatusBadge, ThemePill } from '../ui/ContrastBadges';
 import { VoiceHuddleBar } from './VoiceHuddleBar';
 
 interface TopBarProps {
@@ -184,9 +186,13 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         >
           <LayoutGrid className="w-3.5 h-3.5 text-indigo-500" />
           <span className="hidden 2xl:inline">Workspace</span>
-          <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-indigo-500/12 text-indigo-500">
+          <StatusBadge
+            tone="indigo"
+            darkMode={darkMode}
+            className="text-[10px] font-mono px-1.5 py-0.2 rounded-full"
+          >
             {workspaceBoardCount}
-          </span>
+          </StatusBadge>
         </button>
 
         <div className="flex items-center gap-1.5 pl-1 pr-2 border-l border-r border-zinc-500/15">
@@ -218,13 +224,15 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         >
           <WandSparkles className="w-3.5 h-3.5" />
           <span className="hidden xl:inline">AI</span>
-          <kbd
-            className={`hidden 2xl:inline text-[9px] font-mono px-1 py-0.2 rounded ${
-              isAICopilotOpen ? 'bg-white/20 text-white' : 'bg-indigo-500/12 text-indigo-500'
-            }`}
+          <ThemePill
+            as="kbd"
+            active={isAICopilotOpen}
+            tone="indigo"
+            darkMode={darkMode}
+            className="hidden 2xl:inline text-[9px] font-mono px-1 py-0.2 rounded"
           >
             ⌘K
-          </kbd>
+          </ThemePill>
         </button>
 
         {/* Templates */}
@@ -236,9 +244,13 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         >
           <LayoutTemplate className="w-3.5 h-3.5 text-indigo-500" />
           <span className="hidden 2xl:inline">Templates</span>
-          <span className="text-[10px] font-mono px-1 rounded-full bg-indigo-500/12 text-indigo-500">
+          <StatusBadge
+            tone="indigo"
+            darkMode={darkMode}
+            className="text-[10px] font-mono px-1 rounded-full"
+          >
             {BOARD_TEMPLATE_COUNT}
-          </span>
+          </StatusBadge>
         </button>
 
         {/* AI Sign-In / 25 Provider Keys */}
@@ -251,16 +263,24 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
           {authSession ? (
             <>
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-              <span className="text-[10px] font-mono px-1 rounded-full bg-emerald-500/15 text-emerald-500">
+              <StatusBadge
+                tone="emerald"
+                darkMode={darkMode}
+                className="text-[10px] font-mono px-1 rounded-full"
+              >
                 {authSession.providerBadge}
-              </span>
+              </StatusBadge>
             </>
           ) : (
             <>
               <Cpu className="w-3.5 h-3.5 text-violet-500" />
-              <span className="text-[10px] font-mono px-1 rounded-full bg-violet-500/12 text-violet-500">
+              <StatusBadge
+                tone="violet"
+                darkMode={darkMode}
+                className="text-[10px] font-mono px-1 rounded-full"
+              >
                 {configuredAICount}/{AI_PROVIDERS.length}
-              </span>
+              </StatusBadge>
             </>
           )}
         </button>
@@ -272,20 +292,21 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
           title="Present Section Frames as Slides"
           className={`px-1.5 py-1 rounded-xl text-xs font-medium flex items-center gap-1 transition ${
             isPresenting
-              ? 'bg-emerald-600 text-white shadow-xs'
+              ? 'bg-emerald-700 text-white shadow-xs'
               : btnCls
           }`}
         >
           <Presentation className={`w-3.5 h-3.5 ${isPresenting ? 'text-white' : 'text-emerald-500'}`} />
           <span className="hidden 2xl:inline">{isPresenting ? 'Presenting' : 'Present'}</span>
           {frameCount > 0 && (
-            <span
-              className={`text-[10px] font-mono px-1 rounded-full ${
-                isPresenting ? 'bg-white/20 text-white' : 'bg-emerald-500/12 text-emerald-500'
-              }`}
+            <ThemePill
+              active={isPresenting}
+              tone="emerald"
+              darkMode={darkMode}
+              className="text-[10px] font-mono px-1 rounded-full"
             >
               {frameCount}
-            </span>
+            </ThemePill>
           )}
         </button>
 
@@ -424,7 +445,9 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
           {soloMode ? (
             <>
               <span
-                className="hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-xl text-[10px] font-semibold text-emerald-500"
+                className={`hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-xl text-[10px] font-semibold ${
+                  darkMode ? 'text-emerald-300' : 'text-emerald-700'
+                }`}
                 title="Saved automatically to this device"
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
@@ -485,12 +508,15 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                           ? `Following ${peer.name} — click to stop following`
                           : `Click to follow ${peer.name}'s viewport`
                       }
-                      className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold text-white transition-transform hover:scale-115 shadow-xs ${
+                      className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold transition-transform hover:scale-115 shadow-xs ${
                         isFollowing
                           ? 'ring-2 ring-offset-1 ring-emerald-400 scale-115 z-10'
                           : 'ring-2 ring-white dark:ring-zinc-900'
                       }`}
-                      style={{ backgroundColor: peer.color }}
+                      style={{
+                        backgroundColor: peer.color,
+                        color: getAccessibleTextColor(peer.color),
+                      }}
                     >
                       {peer.name.slice(0, 1).toUpperCase()}
                     </button>
@@ -532,7 +558,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                           : 'bg-white border-zinc-200 text-zinc-900 shadow-xl'
                       }`}
                     >
-                      <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-2">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--studio-text-muted)] mb-2">
                         Your Named Cursor
                       </div>
                       <input
@@ -584,9 +610,14 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                   <Users className="w-3.5 h-3.5" />
                   <span>Share</span>
                   {peers.length > 0 && (
-                    <span className="px-1 rounded-full bg-white/20 text-[10px] font-mono">
+                    <ThemePill
+                      active
+                      tone="indigo"
+                      darkMode={darkMode}
+                      className="px-1 rounded-full text-[10px] font-mono"
+                    >
                       +{peers.length}
-                    </span>
+                    </ThemePill>
                   )}
                 </button>
                 <button
@@ -619,7 +650,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
             className={`px-2 py-1 rounded-xl text-xs font-medium flex items-center gap-1 transition ${btnCls}`}
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span className="text-[10px] font-mono opacity-75">{activeSettingsCount}</span>
+            <span className="text-[10px] font-mono text-[var(--studio-text-muted)]">{activeSettingsCount}</span>
           </button>
 
           {/* Shortcuts & Analytics */}

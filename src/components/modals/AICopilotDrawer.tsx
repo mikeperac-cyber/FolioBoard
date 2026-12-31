@@ -33,6 +33,7 @@ import type {
   AIProviderUserConfig,
   CanvasElement,
 } from '../../types/whiteboard';
+import { StatusBadge } from '../ui/ContrastBadges';
 
 interface AICopilotDrawerProps {
   open: boolean;
@@ -274,11 +275,16 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
                   <h2 className="text-xs font-bold tracking-tight">AI Visual Co-Creator Chat</h2>
-                  <kbd className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/12 text-indigo-500">
+                  <StatusBadge
+                    as="kbd"
+                    tone="indigo"
+                    darkMode={darkMode}
+                    className="text-[9px] font-mono px-1.5 py-0.5 rounded"
+                  >
                     ⌘K
-                  </kbd>
+                  </StatusBadge>
                 </div>
-                <p className="text-[10px] text-zinc-500 truncate">{selectedLabel}</p>
+                <p className="text-[10px] text-[var(--studio-text-muted)] truncate">{selectedLabel}</p>
               </div>
             </div>
 
@@ -288,8 +294,12 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                 onClick={onOpenAIKeyVault}
                 className={`px-2 py-1 rounded-xl text-[10px] font-semibold flex items-center gap-1 transition ${
                   authSession || hasKey
-                    ? 'bg-emerald-500/15 text-emerald-500'
-                    : 'bg-indigo-500/12 text-indigo-500 hover:bg-indigo-500/20'
+                    ? darkMode
+                      ? 'bg-emerald-950 text-emerald-200'
+                      : 'bg-emerald-100 text-emerald-800'
+                    : darkMode
+                    ? 'bg-indigo-950 text-indigo-200 hover:bg-indigo-900'
+                    : 'bg-indigo-100 text-indigo-800 hover:bg-indigo-200'
                 }`}
                 title="Manage Browser Sign-In or 25-Provider API Keys"
               >
@@ -321,7 +331,7 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
             <div className="grid grid-cols-2 gap-1.5">
               {/* Provider Dropdown (25 Providers) */}
               <div className="flex flex-col gap-0.5 min-w-0">
-                <span className="text-[9px] font-mono uppercase tracking-wider text-zinc-400 px-0.5">
+                <span className="text-[9px] font-mono uppercase tracking-wider text-[var(--studio-text-muted)] px-0.5">
                   AI Provider ({AI_PROVIDERS.length})
                 </span>
                 <select
@@ -357,13 +367,15 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
               {/* Model Picker Dropdown + Custom Model Option */}
               <div className="flex flex-col gap-0.5 min-w-0">
                 <div className="flex items-center justify-between px-0.5">
-                  <span className="text-[9px] font-mono uppercase tracking-wider text-zinc-400">
+                  <span className="text-[9px] font-mono uppercase tracking-wider text-[var(--studio-text-muted)]">
                     Model
                   </span>
                   <button
                     type="button"
                     onClick={() => setCustomModelMode((v) => !v)}
-                    className="text-[9px] font-mono text-indigo-500 hover:underline"
+                    className={`text-[9px] font-mono hover:underline ${
+                      darkMode ? 'text-indigo-300' : 'text-indigo-700'
+                    }`}
                     title="Type any custom model ID"
                   >
                     {customModelMode || isCustomModelValue ? 'Presets' : 'Custom ID'}
@@ -426,12 +438,12 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                 type="button"
                 disabled={busy}
                 onClick={() => triggerIntent('create-visual')}
-                className="px-2.5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:opacity-95 text-white text-left flex items-center gap-2 shadow-xs transition"
+                className="px-2.5 py-2 rounded-xl bg-gradient-to-r from-indigo-700 to-violet-700 hover:opacity-95 text-white text-left flex items-center gap-2 shadow-xs transition"
               >
                 <PencilRuler className="w-3.5 h-3.5 shrink-0" />
                 <div className="min-w-0">
                   <div className="text-[11px] font-bold truncate">Create Visual</div>
-                  <div className="text-[9px] text-indigo-100 truncate">Custom shapes & wires</div>
+                  <div className="text-[9px] text-white/95 truncate">Custom shapes & wires</div>
                 </div>
               </button>
 
@@ -439,12 +451,12 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                 type="button"
                 disabled={busy}
                 onClick={() => triggerIntent('chart-svg')}
-                className="px-2.5 py-2 rounded-xl bg-gradient-to-r from-fuchsia-600 to-pink-600 hover:opacity-95 text-white text-left flex items-center gap-2 shadow-xs transition"
+                className="px-2.5 py-2 rounded-xl bg-gradient-to-r from-fuchsia-700 to-pink-700 hover:opacity-95 text-white text-left flex items-center gap-2 shadow-xs transition"
               >
                 <BarChart3 className="w-3.5 h-3.5 shrink-0" />
                 <div className="min-w-0">
                   <div className="text-[11px] font-bold truncate">Chart / SVG</div>
-                  <div className="text-[9px] text-pink-100 truncate">Bar, line, funnel, art</div>
+                  <div className="text-[9px] text-white/95 truncate">Bar, line, funnel, art</div>
                 </div>
               </button>
             </div>
@@ -514,7 +526,7 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
 
             {/* Co-Edit Selection Strip (Arrange, Wire, Palette, Polish) */}
             <div className="flex items-center gap-1 overflow-x-auto pt-0.5">
-              <span className="text-[9px] font-mono uppercase text-zinc-400 shrink-0 pr-0.5">
+              <span className="text-[9px] font-mono uppercase text-[var(--studio-text-muted)] shrink-0 pr-0.5">
                 Co-Edit:
               </span>
               {(
@@ -553,8 +565,8 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                 onClick={() => triggerIntent('rewrite')}
                 className={`px-2 py-0.5 rounded-lg border text-[10px] font-medium shrink-0 flex items-center gap-0.5 transition ${
                   darkMode
-                    ? 'bg-zinc-800/70 border-zinc-700 text-amber-400 hover:border-amber-500'
-                    : 'bg-white border-zinc-200 text-amber-600 hover:border-amber-500'
+                    ? 'bg-zinc-800/70 border-zinc-700 text-amber-300 hover:border-amber-500'
+                    : 'bg-white border-zinc-200 text-amber-800 hover:border-amber-500'
                 }`}
                 title="Polish UX copy on selected items"
               >
@@ -566,8 +578,8 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                 onClick={handleCluster}
                 className={`px-2 py-0.5 rounded-lg border text-[10px] font-medium shrink-0 flex items-center gap-0.5 transition ${
                   darkMode
-                    ? 'bg-zinc-800/70 border-zinc-700 text-sky-400 hover:border-sky-500'
-                    : 'bg-white border-zinc-200 text-sky-600 hover:border-sky-500'
+                    ? 'bg-zinc-800/70 border-zinc-700 text-sky-300 hover:border-sky-500'
+                    : 'bg-white border-zinc-200 text-sky-800 hover:border-sky-500'
                 }`}
                 title="Cluster sticky notes by color"
               >
@@ -608,7 +620,7 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                 </div>
 
                 {m.actionSummary && (
-                  <span className="text-[10px] font-mono text-zinc-400 mt-1 px-1">
+                  <span className="text-[10px] font-mono text-[var(--studio-text-muted)] mt-1 px-1">
                     {m.actionSummary}
                   </span>
                 )}
@@ -616,7 +628,11 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
             ))}
 
             {busy && (
-              <div className="flex items-center gap-2 text-xs text-indigo-500 font-medium px-2">
+              <div
+                className={`flex items-center gap-2 text-xs font-medium px-2 ${
+                  darkMode ? 'text-indigo-300' : 'text-indigo-700'
+                }`}
+              >
                 <Sparkles className="w-3.5 h-3.5 animate-spin" />
                 <span>
                   Crafting visuals with {activeDef.name} ({activeModel})…
@@ -657,8 +673,8 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
                   onClick={() => triggerIntent(chip.intent, chip.q)}
                   className={`px-2 py-0.5 rounded-full text-[10px] font-medium border shrink-0 transition ${
                     darkMode
-                      ? 'border-zinc-700 text-zinc-400 hover:text-white hover:border-zinc-500'
-                      : 'border-zinc-200 text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100'
+                      ? 'border-zinc-700 text-zinc-300 hover:text-white hover:border-zinc-500'
+                      : 'border-zinc-200 text-zinc-700 hover:text-zinc-950 hover:bg-zinc-100'
                   }`}
                 >
                   {chip.label}
