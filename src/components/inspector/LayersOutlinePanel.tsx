@@ -106,6 +106,14 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
   return (
     <aside
       aria-label="Layers and Bookmarks"
+      data-chrome-occluder="left"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          onClose();
+        }
+      }}
       className={`fixed top-20 left-7 z-30 w-64 max-h-[calc(100vh-150px)] flex flex-col rounded-2xl border backdrop-blur-md shadow-xl overflow-hidden ${
         darkMode
           ? 'bg-zinc-900/92 border-zinc-800 text-zinc-100'
@@ -119,8 +127,8 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
         </div>
         <button
           type="button"
-          aria-label="Close outline panel"
           onClick={onClose}
+          aria-label="Close Outline & Views"
           className="p-1 rounded-lg hover:bg-zinc-500/15 transition"
         >
           <X className="w-3.5 h-3.5" />
@@ -171,7 +179,7 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
               />
             </div>
           </div>
-          <div className="flex-1 overflow-y-auto p-2 space-y-1">
+          <div className="flex-1 overflow-y-auto drawer-scroll-region p-2 space-y-1">
             {ordered.map((el) => {
               const selected = selectedIds.includes(el.id);
               const label = getElementLabel(el);
@@ -224,7 +232,7 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
           </div>
         </AccessibleTabPanel>
 
-        <AccessibleTabPanel value="bookmarks" className="flex-1 overflow-y-auto p-2.5 space-y-2">
+        <AccessibleTabPanel value="bookmarks" className="flex-1 overflow-y-auto drawer-scroll-region p-2.5 space-y-2">
           <form
             onSubmit={(e) => {
               e.preventDefault();
