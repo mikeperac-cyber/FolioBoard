@@ -44,6 +44,7 @@ import {
   ANCHOR_SIDES,
   buildCurveBetweenPortAndPoint,
   computeConnectorCurve,
+  computeFocusPanDelta,
   computeSmartGuides,
   findNearestMagneticTarget,
   getBoundingBoxFromPoints,
@@ -82,7 +83,6 @@ import {
   computeRedlineMeasurements,
   convertPenToRecognizedShape,
 } from '../../services/premiumStudioEngine';
-import { useFocusIntoSafeViewport } from '../../hooks/useFocusIntoSafeViewport';
 
 type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 
@@ -181,6 +181,7 @@ interface CanvasStageProps {
   onSpawnStickyCluster: (notes: string[], anchorX: number, anchorY: number, color?: string) => void;
   onSpawnArtboardFrame: (w: number, h: number, label: string, anchorX: number, anchorY: number) => void;
   onRenderedCountChange: (count: number) => void;
+  onStageResize?: (size: { w: number; h: number }) => void;
   magicInkEnabled?: boolean;
   redlineMode?: boolean;
   spotlightMode?: boolean;
@@ -242,6 +243,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
   onSpawnStickyCluster,
   onSpawnArtboardFrame,
   onRenderedCountChange,
+  onStageResize,
   magicInkEnabled = false,
   redlineMode = false,
   spotlightMode = false,
@@ -366,14 +368,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
     | { kind: 'erase'; erasedIds: Set<string> }
   >(null);
 
-  const { isFocusPanning } = useFocusIntoSafeViewport({
-    stageRef: worldStageRef,
-    viewportRef,
-    onViewportChange,
-    reducedMotion: settings.reducedMotion,
-    shouldSkipPan: () => gestureRef.current !== null,
-  });
-
   useEffect(() => {
     return () => {
       if (pendingMoveRafRef.current !== null) cancelAnimationFrame(pendingMoveRafRef.current);
@@ -381,17 +375,106 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
     };
   }, []);
 
-  const [windowSize, setWindowSize] = useState<{ w: number; h: number }>(() => ({
-    w: typeof window !== 'undefined' ? window.innerWidth : 1440,
-    h: typeof window !== 'undefined' ? window.innerHeight : 900,
+  const [stageSize, setStageSize] = useState<{ w: number; h: number }>(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    h: typeof window !== 'undefined' ? window.innerHeight : 800,
   }));
+  const onStageResizeRef = useRef(onStageResize);
+  onStageResizeRef.current = onStageResize;
 
   useEffect(() => {
-    const onResize = () =>
-      setWindowSize({ w: window.innerWidth, h: window.innerHeight });
+    const el = containerRef.current;
+    if (!el) return;
+
+    let rafId: number | null = null;
+    const commitSize = (rawW: number, rawH: number) => {
+      const w = Math.max(1, Math.round(rawW));
+      const h = Math.max(1, Math.round(rawH));
+      setStageSize((prev) => {
+        if (prev.w === w && prev.h === h) return prev;
+        return { w, h };
+      });
+      onStageResizeRef.current?.({ w, h });
+    };
+
+    const rect = el.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      commitSize(rect.width, rect.height);
+    }
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        const { width, height } = entry.contentRect;
+        if (rafId !== null) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(() => {
+          rafId = null;
+          commitSize(width, height);
+        });
+      });
+      ro.observe(el);
+      return () => {
+        if (rafId !== null) cancelAnimationFrame(rafId);
+        ro.disconnect();
+      };
+    }
+
+    const onResize = () => {
+      const r = el.getBoundingClientRect();
+      commitSize(r.width || window.innerWidth, r.height || window.innerHeight);
+    };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
+
+  // WCAG 2.2 SC 2.4.11: auto-pan the canvas viewport when a canvas control receives keyboard focus
+  useEffect(() => {
+    const stageEl = containerRef.current;
+    if (!stageEl) return;
+
+    const handleFocusIn = (e: FocusEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target || !worldStageRef.current?.contains(target)) return;
+
+      const stageRect = stageEl.getBoundingClientRect();
+      const targetRect = target.getBoundingClientRect();
+      if (
+        stageRect.width <= 0 ||
+        stageRect.height <= 0 ||
+        (targetRect.width === 0 && targetRect.height === 0)
+      ) {
+        return;
+      }
+
+      const minimapEl = stageEl.parentElement?.querySelector<HTMLElement>(
+        '[data-stage-minimap="true"]'
+      );
+      const avoidRect = minimapEl ? minimapEl.getBoundingClientRect() : null;
+
+      const padTop = customization.showRulers ? 44 : 28;
+      const padLeft = customization.showRulers ? 44 : 28;
+      const { dx, dy } = computeFocusPanDelta(targetRect, stageRect, {
+        padTop,
+        padLeft,
+        padRight: 28,
+        padBottom: 28,
+        avoidRect: avoidRect && avoidRect.width > 0 && avoidRect.height > 0 ? avoidRect : null,
+      });
+
+      if (dx !== 0 || dy !== 0) {
+        const vp = viewportRef.current;
+        onViewportChangeRef.current({
+          ...vp,
+          x: Math.round(vp.x + dx),
+          y: Math.round(vp.y + dy),
+        });
+      }
+    };
+
+    stageEl.addEventListener('focusin', handleFocusIn);
+    return () => stageEl.removeEventListener('focusin', handleFocusIn);
+  }, [customization.showRulers]);
 
   // Decay ephemeral laser pointer points automatically (~900ms)
   const hasLaserPoints = laserPoints.length > 0;
@@ -463,17 +546,17 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
     return all.filter((conn) => {
       const f = elementsById.get(conn.fromId);
       const t = elementsById.get(conn.toId);
-      return f && t ? isConnectorInViewport(conn, f, t, viewport, windowSize.w, windowSize.h) : false;
+      return f && t ? isConnectorInViewport(conn, f, t, viewport, stageSize.w, stageSize.h) : false;
     });
-  }, [elements, elementsById, viewport, settings.viewportCulling, windowSize]);
+  }, [elements, elementsById, viewport, settings.viewportCulling, stageSize]);
 
   const visibleNodeElements = useMemo(() => {
     const nonConnectors = elements.filter((el) => el.type !== 'connector');
     const list = settings.viewportCulling
-      ? nonConnectors.filter((el) => isElementInViewport(el, viewport, windowSize.w, windowSize.h))
+      ? nonConnectors.filter((el) => isElementInViewport(el, viewport, stageSize.w, stageSize.h))
       : nonConnectors;
     return [...list].sort((a, b) => a.zIndex - b.zIndex);
-  }, [elements, viewport, settings.viewportCulling, windowSize]);
+  }, [elements, viewport, settings.viewportCulling, stageSize]);
 
   const visibleFocusableIds = useMemo(
     () => [...visibleNodeElements.map((e) => e.id), ...connectors.map((c) => c.id)],
@@ -2295,8 +2378,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
       if (e.target !== e.currentTarget) return;
       if (e.key === 'Enter' || e.key === ' ') {
         const rect = containerRef.current?.getBoundingClientRect();
-        const cx = (rect ? rect.width : windowSize.w) / 2;
-        const cy = (rect ? rect.height : windowSize.h) / 2;
+        const cx = (rect && rect.width > 0 ? rect.width : stageSize.w) / 2;
+        const cy = (rect && rect.height > 0 ? rect.height : stageSize.h) / 2;
         const centerWorld = {
           x: (cx - viewport.x) / viewport.zoom,
           y: (cy - viewport.y) / viewport.zoom,
@@ -2322,7 +2405,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
         focusCanvasItem(effectiveFocusId);
       }
     },
-    [effectiveFocusId, focusCanvasItem, placeActiveToolAtWorld, viewport, windowSize]
+    [effectiveFocusId, focusCanvasItem, placeActiveToolAtWorld, stageSize, viewport]
   );
 
   const handleCanvasItemKeyDown = useCallback(
@@ -2466,7 +2549,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
           onDropFiles(e.dataTransfer.files, worldPt);
         }
       }}
-      className={`relative w-screen h-screen overflow-hidden touch-none ${cursorStyle} transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-indigo-500 focus-visible:-outline-offset-2`}
+      className={`relative w-full h-full overflow-hidden touch-none ${cursorStyle} transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-indigo-500 focus-visible:-outline-offset-2`}
       style={{
         backgroundColor: activeTheme.canvasBg,
         color: activeTheme.textColor,
@@ -2476,6 +2559,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
       <CanvasRulers
         visible={customization.showRulers}
         viewport={viewport}
+        stageWidth={stageSize.w}
+        stageHeight={stageSize.h}
         darkMode={effectiveDark}
         accentColor={customization.accentColor}
         hairlineXRef={hairlineXRef}
@@ -2487,10 +2572,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = React.memo(({
         className="absolute top-0 left-0 origin-top-left"
         style={{
           transform: `translate3d(${viewport.x}px, ${viewport.y}px, 0) scale(${viewport.zoom})`,
-          transition:
-            isFocusPanning && !settings.reducedMotion
-              ? 'transform 120ms cubic-bezier(0.22, 1, 0.36, 1)'
-              : undefined,
           willChange: settings.hardwareAcceleration ? 'transform' : 'auto',
         }}
       >

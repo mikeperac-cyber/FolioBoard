@@ -203,8 +203,8 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
     'border transition-all',
     glassmorphism ? 'backdrop-blur-md' : '',
     darkMode
-      ? 'bg-zinc-900/92 border-zinc-800/90 text-zinc-100 shadow-[0_20px_50px_rgba(0,0,0,0.6)] ring-1 ring-white/5'
-      : 'bg-white/92 border-zinc-200/85 text-zinc-900 shadow-[0_18px_44px_rgba(15,23,42,0.12)] ring-1 ring-black/[0.03]',
+      ? 'bg-zinc-900/95 border-zinc-800 text-zinc-100'
+      : 'bg-white border-slate-200 text-slate-800',
   ].join(' ');
 
   const currentShapeMeta =
@@ -216,97 +216,34 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
     pinnedTools.includes(item.id)
   );
   const padCls = dockDensity === 'compact' ? 'p-1.5' : 'p-2';
-  const isLeftDock = dockPosition === 'left';
+  const isLeftDock = false;
+  void dockPosition;
 
   const customSwatches = customPalettes[0]?.colors || [];
 
   return (
-    <>
-      {showStyleBar && isLeftDock && (
-        <div className="fixed bottom-4 inset-x-0 z-40 pointer-events-none flex justify-center px-3">
-          <div
-            data-chrome-occluder="bottom"
-            className={`pointer-events-auto flex items-center gap-2 px-3 py-1.5 rounded-2xl flex-wrap justify-center max-w-[92vw] ${surfaceCls}`}
-          >
-            {DESIGN_PALETTE.map((swatch) => {
-              const selected = activeColor.toLowerCase() === swatch.hex.toLowerCase();
-              return (
-                <button
-                  key={swatch.hex}
-                  type="button"
-                  title={`${swatch.name} (${swatch.hex})`}
-                  onClick={() => onSelectColor(swatch.hex)}
-                  className={`w-5 h-5 rounded-full transition-transform ${
-                    selected
-                      ? 'scale-125 ring-2 ring-offset-2 ring-indigo-500'
-                      : 'hover:scale-110'
-                  } ${darkMode ? 'ring-offset-zinc-900' : 'ring-offset-white'}`}
-                  style={{
-                    backgroundColor: swatch.hex,
-                    border: '1px solid rgba(0,0,0,0.12)',
-                  }}
-                />
-              );
-            })}
-            {selectedCount > 0 && (
-              <div className="flex items-center gap-1 pl-2 border-l border-zinc-500/20">
-                <button
-                  type="button"
-                  onClick={onCopyStyle}
-                  title="Copy Style (Alt+C)"
-                  className="p-1.5 rounded-lg hover:bg-zinc-500/15 transition"
-                >
-                  <Pipette className="w-3.5 h-3.5" />
-                </button>
-                {copiedStyle && (
-                  <button
-                    type="button"
-                    onClick={onPasteStyle}
-                    title="Paste Style (Alt+V)"
-                    className="p-1.5 rounded-lg bg-indigo-500/15 text-indigo-500 hover:bg-indigo-500/25 transition"
-                  >
-                    <Paintbrush className="w-3.5 h-3.5" />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={onDuplicateSelected}
-                  title="Duplicate (Ctrl+D)"
-                  className="p-1.5 rounded-lg hover:bg-zinc-500/15 transition"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={onDeleteSelected}
-                  title="Delete"
-                  className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/15 transition"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      <div
-        className={
-          isLeftDock
-            ? 'fixed left-6 top-1/2 -translate-y-1/2 z-40 pointer-events-none flex items-center gap-2'
-            : 'fixed bottom-4 inset-x-0 z-40 pointer-events-none flex flex-col items-center gap-2 px-3'
-        }
-      >
+    <div
+      data-dock-region="bottom-dock"
+      data-chrome-occluder="bottom"
+      className={`workspace-area-bottom-dock w-full border-t px-3 py-1.5 flex flex-col items-center justify-center gap-1.5 transition-colors z-30 ${
+        darkMode
+          ? 'bg-zinc-900/95 border-zinc-800 text-zinc-100'
+          : 'bg-white border-slate-200 text-slate-800'
+      }`}
+    >
       {/* Contextual Color, Stroke, Layout & AI Style Bar */}
       <AnimatePresence>
-        {showStyleBar && !isLeftDock && (
+        {showStyleBar && (
           <motion.div
-            data-chrome-occluder="bottom"
-            initial={reducedMotion ? { opacity: 1 } : { opacity: 0, y: 10, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.96 }}
-            transition={{ type: 'spring', stiffness: 460, damping: 32 }}
-            className={`pointer-events-auto flex items-center gap-2 px-3 py-1.5 rounded-2xl flex-wrap justify-center max-w-[96vw] ${surfaceCls}`}
+            initial={reducedMotion ? { opacity: 1 } : { opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 4 }}
+            transition={{ duration: 0.14 }}
+            className={`flex items-center gap-2 px-3 py-1 rounded-xl flex-wrap justify-center max-w-full ${
+              darkMode
+                ? 'bg-zinc-950/60 border border-zinc-800 text-zinc-100'
+                : 'bg-slate-50 border border-slate-200/80 text-slate-800'
+            }`}
           >
             {/* Color Swatches + Custom Brand Palette */}
             <div className="flex items-center gap-1.5">
@@ -602,12 +539,7 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
       {/* Primary Toolbox Dock */}
       <nav
         aria-label="Canvas Toolbox"
-        data-chrome-occluder={isLeftDock ? 'left' : 'bottom'}
-        className={`pointer-events-auto flex ${
-          isLeftDock
-            ? 'order-1 flex-col max-h-[82vh] overflow-y-auto'
-            : 'flex-row flex-nowrap overflow-x-auto max-w-[96vw]'
-        } items-center gap-0.5 p-1.5 rounded-2xl ${surfaceCls}`}
+        className="flex flex-row flex-nowrap overflow-x-auto no-scrollbar max-w-full items-center gap-0.5"
       >
         {visibleDockItems.map((item) => {
           const isActive = activeTool === item.id && !isWidgetsOpen;
@@ -798,6 +730,5 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
         </button>
       </nav>
     </div>
-    </>
   );
 });

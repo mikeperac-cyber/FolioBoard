@@ -14,6 +14,8 @@ interface MinimapAndHudProps {
   elements: CanvasElement[];
   renderedCount: number;
   viewport: Viewport;
+  stageWidth?: number;
+  stageHeight?: number;
   onJumpToWorld: (worldX: number, worldY: number) => void;
   onFitBoard?: () => void;
   showMinimap: boolean;
@@ -26,6 +28,8 @@ export const MinimapAndHud: React.FC<MinimapAndHudProps> = React.memo(({
   elements,
   renderedCount,
   viewport,
+  stageWidth = typeof window !== 'undefined' ? window.innerWidth : 1280,
+  stageHeight = typeof window !== 'undefined' ? window.innerHeight : 800,
   onJumpToWorld,
   onFitBoard,
   showMinimap,
@@ -36,23 +40,12 @@ export const MinimapAndHud: React.FC<MinimapAndHudProps> = React.memo(({
   const [fps, setFps] = useState(60);
   const [draggingMap, setDraggingMap] = useState(false);
   const [mobileMapOpen, setMobileMapOpen] = useState(false);
-  const [screenSize, setScreenSize] = useState(() => ({
-    w: typeof window !== 'undefined' ? window.innerWidth : 1280,
-    h: typeof window !== 'undefined' ? window.innerHeight : 800,
-  }));
   const dragBoundsRef = useRef<{
     originX: number;
     originY: number;
     spanX: number;
     spanY: number;
   } | null>(null);
-
-  useEffect(() => {
-    const onResize = () =>
-      setScreenSize({ w: window.innerWidth, h: window.innerHeight });
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
 
   useEffect(() => {
     if (!showFps) return;
@@ -75,8 +68,8 @@ export const MinimapAndHud: React.FC<MinimapAndHudProps> = React.memo(({
 
   const mapW = 188;
   const mapH = 122;
-  const screenW = screenSize.w;
-  const screenH = screenSize.h;
+  const screenW = Math.max(1, stageWidth);
+  const screenH = Math.max(1, stageHeight);
 
   const liveBounds = computeDynamicMinimapBounds(elements, viewport, screenW, screenH);
   const activeBounds = draggingMap && dragBoundsRef.current ? dragBoundsRef.current : liveBounds;
@@ -126,7 +119,7 @@ export const MinimapAndHud: React.FC<MinimapAndHudProps> = React.memo(({
       {showFps && (
         <div
           data-chrome-occluder="overlay"
-          className={`fixed left-6 bottom-5 z-30 px-3 py-1.5 rounded-xl border text-[11px] font-mono flex items-center gap-3 pointer-events-none ${
+          className={`absolute left-4 bottom-4 z-30 px-3 py-1.5 rounded-xl border text-[11px] font-mono flex items-center gap-3 pointer-events-none ${
             glassmorphism ? 'backdrop-blur-md' : ''
           } ${
             darkMode
@@ -146,8 +139,9 @@ export const MinimapAndHud: React.FC<MinimapAndHudProps> = React.memo(({
 
       {/* Single-Pointer Pan Controls + Responsive Minimap (SC 2.5.7) */}
       <div
+        data-stage-minimap="true"
         data-chrome-occluder="overlay"
-        className="fixed right-4 bottom-24 lg:bottom-5 z-30 flex flex-col items-end gap-2"
+        className="absolute right-4 bottom-4 z-30 flex flex-col items-end gap-2"
       >
         {showMinimap && (
           <div

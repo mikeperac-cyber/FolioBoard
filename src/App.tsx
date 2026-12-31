@@ -59,13 +59,14 @@ import {
   saveAuthSession,
 } from './services/aiAuth';
 import { runAIDesignAssistant } from './services/aiAssistant';
-import { useWorkspacePanelSlots } from './hooks/useWorkspacePanelSlots';
+import type { PanelSlotName, SlotPanelId } from './hooks/useWorkspacePanelSlots';
 import { MultiplayerSessionClient, shouldSyncBoardOnPeerJoin } from './services/multiplayer';
 import { CanvasStage } from './components/canvas/CanvasStage';
 import { MinimapAndHud } from './components/canvas/MinimapAndHud';
 import { CanvasContextMenu } from './components/canvas/CanvasContextMenu';
 import { TopBar } from './components/topbar/TopBar';
 import { BottomDock } from './components/toolbar/BottomDock';
+import { DockedPanelRail } from './components/layout/DockedPanelRail';
 import { PropertiesInspector, type ElementPatchInput } from './components/inspector/PropertiesInspector';
 import { LayersOutlinePanel } from './components/inspector/LayersOutlinePanel';
 import { FindReplaceBar } from './components/modals/FindReplaceBar';
@@ -521,17 +522,117 @@ export function App() {
   const [copiedStyle, setCopiedStyle] = useState<CopiedElementStyle | null>(null);
   const [customizeModalOpen, setCustomizeModalOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
-  const {
-    layersOpen,
-    aiCopilotOpen,
-    notesOpen,
-    widgetsOpen,
-    timelineOpen,
-    closePanel,
-    togglePanel,
-    closeSlot,
-    closeAllSlots,
-  } = useWorkspacePanelSlots();
+  const [layersOpen, setLayersOpen] = useState(false);
+  const [aiCopilotOpen, setAiCopilotOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [widgetsOpen, setWidgetsOpen] = useState(false);
+  const [timelineOpen, setTimelineOpen] = useState(false);
+  const [leftRailTab, setLeftRailTab] = useState<'layers' | 'ai-copilot'>('layers');
+  const [rightRailTab, setRightRailTab] = useState<'inspector' | 'notes'>('inspector');
+  const [bottomTrayTab, setBottomTrayTab] = useState<'timeline' | 'widgets'>('timeline');
+  const [stageSize, setStageSize] = useState<{ w: number; h: number }>(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    h: typeof window !== 'undefined' ? window.innerHeight : 800,
+  }));
+  const stageSizeRef = useRef(stageSize);
+  const handleStageResize = useCallback((next: { w: number; h: number }) => {
+    stageSizeRef.current = next;
+    setStageSize((prev) => (prev.w === next.w && prev.h === next.h ? prev : next));
+  }, []);
+
+  const restoreTriggerFocus = useCallback((panel: SlotPanelId) => {
+    if (typeof document === 'undefined') return;
+    const target = document.querySelector<HTMLElement>(`[data-slot-trigger="${panel}"]`);
+    if (!target) return;
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(() => {
+        if (target.isConnected) target.focus({ preventScroll: true });
+      });
+    } else if (target.isConnected) {
+      target.focus({ preventScroll: true });
+    }
+  }, []);
+
+  const togglePanel = useCallback((panel: SlotPanelId) => {
+    switch (panel) {
+      case 'layers':
+        setLayersOpen((o) => {
+          if (!o) setLeftRailTab('layers');
+          return !o;
+        });
+        break;
+      case 'aiCopilot':
+        setAiCopilotOpen((o) => {
+          if (!o) setLeftRailTab('ai-copilot');
+          return !o;
+        });
+        break;
+      case 'notes':
+        setNotesOpen((o) => {
+          if (!o) setRightRailTab('notes');
+          return !o;
+        });
+        break;
+      case 'widgets':
+        setWidgetsOpen((o) => {
+          if (!o) setBottomTrayTab('widgets');
+          return !o;
+        });
+        break;
+      case 'timeline':
+        setTimelineOpen((o) => {
+          if (!o) setBottomTrayTab('timeline');
+          return !o;
+        });
+        break;
+    }
+  }, []);
+
+  const closePanel = useCallback(
+    (panel: SlotPanelId, options?: { restoreFocus?: boolean }) => {
+      switch (panel) {
+        case 'layers':
+          setLayersOpen(false);
+          break;
+        case 'aiCopilot':
+          setAiCopilotOpen(false);
+          break;
+        case 'notes':
+          setNotesOpen(false);
+          break;
+        case 'widgets':
+          setWidgetsOpen(false);
+          break;
+        case 'timeline':
+          setTimelineOpen(false);
+          break;
+      }
+      if (options?.restoreFocus) {
+        restoreTriggerFocus(panel);
+      }
+    },
+    [restoreTriggerFocus]
+  );
+
+  const closeSlot = useCallback((slot: PanelSlotName) => {
+    if (slot === 'left') {
+      setLayersOpen(false);
+      setAiCopilotOpen(false);
+    } else if (slot === 'right') {
+      setNotesOpen(false);
+    } else {
+      setWidgetsOpen(false);
+      setTimelineOpen(false);
+    }
+  }, []);
+
+  const closeAllSlots = useCallback(() => {
+    setLayersOpen(false);
+    setAiCopilotOpen(false);
+    setNotesOpen(false);
+    setWidgetsOpen(false);
+    setTimelineOpen(false);
+  }, []);
   const [focusDurationSec, setFocusDurationSec] = useState<number>(25 * 60);
   const [focusRemainingSec, setFocusRemainingSec] = useState<number>(25 * 60);
   const [focusRunning, setFocusRunning] = useState<boolean>(false);
@@ -866,8 +967,8 @@ export function App() {
       const x = 480 + Math.cos(t) * 240;
       const y = 270 + Math.sin(t * 1.3) * 130;
       const simZoom = 1 + Math.sin(t * 0.35) * 0.08;
-      const w = typeof window !== 'undefined' ? window.innerWidth : 1280;
-      const h = typeof window !== 'undefined' ? window.innerHeight : 800;
+      const w = stageSizeRef.current.w;
+      const h = stageSizeRef.current.h;
       setPeersMap((prev) => ({
         ...prev,
         [botId]: {
@@ -899,8 +1000,8 @@ export function App() {
     if (peer.viewport) {
       setViewport(peer.viewport);
     } else {
-      const w = typeof window !== 'undefined' ? window.innerWidth : 1280;
-      const h = typeof window !== 'undefined' ? window.innerHeight : 800;
+      const w = stageSizeRef.current.w;
+      const h = stageSizeRef.current.h;
       setViewport((v) => ({
         ...v,
         x: w / 2 - peer.x * v.zoom,
@@ -1124,8 +1225,8 @@ export function App() {
         selectionOnly && selectedIds.length > 0
           ? elementsRef.current.filter((e) => selectedIds.includes(e.id))
           : elementsRef.current;
-      const sw = typeof window !== 'undefined' ? window.innerWidth : 1280;
-      const sh = typeof window !== 'undefined' ? window.innerHeight : 800;
+      const sw = stageSizeRef.current.w;
+      const sh = stageSizeRef.current.h;
       setViewport(fitBoundsToViewport(pool, sw, sh));
     },
     [selectedIds]
@@ -1239,8 +1340,8 @@ export function App() {
   }, [selectedIds, commitElements]);
 
   const getViewportCenterWorld = useCallback(() => {
-    const w = typeof window !== 'undefined' ? window.innerWidth : 1280;
-    const h = typeof window !== 'undefined' ? window.innerHeight : 800;
+    const w = stageSizeRef.current.w;
+    const h = stageSizeRef.current.h;
     return {
       x: (w / 2 - viewportRef.current.x) / viewportRef.current.zoom,
       y: (h / 2 - viewportRef.current.y) / viewportRef.current.zoom,
@@ -1963,8 +2064,8 @@ export function App() {
       const clean = text.trim();
       if (!clean) return;
       const vp = viewportRef.current;
-      const sw = typeof window !== 'undefined' ? window.innerWidth : 1280;
-      const sh = typeof window !== 'undefined' ? window.innerHeight : 800;
+      const sw = stageSizeRef.current.w;
+      const sh = stageSizeRef.current.h;
       const worldCx = (sw / 2 - vp.x) / vp.zoom;
       const worldCy = (sh / 2 - vp.y) / vp.zoom;
       const now = Date.now();
@@ -2000,8 +2101,8 @@ export function App() {
   );
 
   const focusFrameInViewport = useCallback((frame: FrameElement) => {
-    const sw = typeof window !== 'undefined' ? window.innerWidth : 1280;
-    const sh = typeof window !== 'undefined' ? window.innerHeight : 800;
+    const sw = stageSizeRef.current.w;
+    const sh = stageSizeRef.current.h;
     const padX = 140;
     const padY = 180;
     const fitZoom = Math.min(
@@ -2694,8 +2795,8 @@ export function App() {
           category: 'Element',
           run: () => {
             setSelectedIds([el.id]);
-            const sw = typeof window !== 'undefined' ? window.innerWidth : 1280;
-            const sh = typeof window !== 'undefined' ? window.innerHeight : 800;
+            const sw = stageSizeRef.current.w;
+            const sh = stageSizeRef.current.h;
             setViewport((v) => ({
               ...v,
               x: Math.round(sw / 2 - (el.x + el.width / 2) * v.zoom),
@@ -2726,7 +2827,7 @@ export function App() {
   return (
     <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
       <div
-        className={effectiveDark ? 'dark' : ''}
+        className={`workspace-grid-shell ${effectiveDark ? 'dark' : ''}`}
         data-reduced-motion={settings.reducedMotion ? 'true' : undefined}
       >
         <a
@@ -2933,7 +3034,129 @@ export function App() {
         </button>
       )}
 
-      <main id="canvas-stage" tabIndex={-1} className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/50 focus-visible:ring-inset">
+      {/* Left Docked Rail: Outline & Views + AI Copilot */}
+      {!customization.zenMode && (
+        <DockedPanelRail
+          region="left"
+          ariaLabel="Left Studio Sidebar"
+          darkMode={effectiveDark}
+          activeTabId={leftRailTab}
+          onSelectTab={(id) => setLeftRailTab(id as 'layers' | 'ai-copilot')}
+          tabs={[
+            {
+              id: 'layers',
+              label: 'Outline & Views',
+              isOpen: layersOpen,
+              onClose: () => closePanel('layers', { restoreFocus: true }),
+              widthClass: 'w-64',
+            },
+            {
+              id: 'ai-copilot',
+              label: 'AI Copilot',
+              isOpen: aiCopilotOpen,
+              onClose: () => closePanel('aiCopilot', { restoreFocus: true }),
+              widthClass: 'w-[340px]',
+            },
+          ]}
+          renderPanel={(activeId) =>
+            activeId === 'layers' ? (
+              <LayersOutlinePanel
+                open={layersOpen}
+                darkMode={effectiveDark}
+                elements={elements}
+                selectedIds={selectedIds}
+                bookmarks={customization.bookmarks}
+                onClose={() => closePanel('layers', { restoreFocus: true })}
+                onSelectAndFocus={(el, additive) => {
+                  setFollowingPeerId(null);
+                  if (additive) {
+                    setSelectedIds((prev) =>
+                      prev.includes(el.id)
+                        ? prev.filter((id) => id !== el.id)
+                        : expandSelectionWithGroups(elementsRef.current, [...prev, el.id])
+                    );
+                    return;
+                  }
+                  setSelectedIds(expandSelectionWithGroups(elementsRef.current, [el.id]));
+                  const sw = stageSizeRef.current.w;
+                  const sh = stageSizeRef.current.h;
+                  setViewport((v) => ({
+                    ...v,
+                    x: Math.round(sw / 2 - (el.x + el.width / 2) * v.zoom),
+                    y: Math.round(sh / 2 - (el.y + el.height / 2) * v.zoom),
+                  }));
+                }}
+                onToggleLock={(id) => {
+                  const res = toggleLockElements(elementsRef.current, [id]);
+                  if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, 'Lock');
+                }}
+                onAddBookmark={handleAddBookmark}
+                onJumpBookmark={(bm) => {
+                  setFollowingPeerId(null);
+                  setViewport(bm.viewport);
+                }}
+                onDeleteBookmark={(id) =>
+                  setCustomization((c) => ({
+                    ...c,
+                    bookmarks: c.bookmarks.filter((b) => b.id !== id),
+                  }))
+                }
+              />
+            ) : (
+              <Suspense fallback={null}>
+                <AICopilotDrawer
+                  open={aiCopilotOpen}
+                  onClose={() => closePanel('aiCopilot', { restoreFocus: true })}
+                  elements={elements}
+                  selectedIds={selectedIds}
+                  activeProviderId={activeProviderId}
+                  aiVault={aiVault}
+                  authSession={authSession}
+                  onUpdateAuthCredits={(credits) => {
+                    if (authSession) {
+                      const updated = { ...authSession, creditsRemaining: credits };
+                      saveAuthSession(updated);
+                      setAuthSession(updated);
+                    }
+                  }}
+                  onChangeActiveProvider={setActiveProviderId}
+                  onUpdateProviderConfig={handleUpdateProviderConfig}
+                  onOpenAIKeyVault={() => setAiModalOpen(true)}
+                  onSpawnElements={(spawned) => {
+                    commitElements([...elementsRef.current, ...spawned], spawned);
+                    setSelectedIds(
+                      spawned.filter((s) => s.type !== 'connector').map((s) => s.id)
+                    );
+                    showToast('AI Visual Co-Creator added custom visuals to canvas');
+                  }}
+                  onUpdateElements={(updatedList) => {
+                    const byId = new Map(updatedList.map((u) => [u.id, u]));
+                    const next = elementsRef.current.map((el) => byId.get(el.id) || el);
+                    commitElements(next, updatedList);
+                    showToast(`Updated ${updatedList.length} canvas items`);
+                  }}
+                  onSpawnSuggestedStickies={(notes) =>
+                    handleSpawnStickyCluster(notes, undefined, undefined, '#fde047')
+                  }
+                  getViewportCenterWorld={getViewportCenterWorld}
+                  authorName={profile.name}
+                  darkMode={effectiveDark}
+                  glassmorphism={settings.glassmorphism}
+                  reducedMotion={settings.reducedMotion}
+                />
+              </Suspense>
+            )
+          }
+        />
+      )}
+
+      {/* Center Canvas Stage Grid Cell */}
+      <main
+        id="canvas-stage"
+        tabIndex={-1}
+        data-dock-region="stage"
+        className="workspace-area-stage relative focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
+      >
         <h1 className="sr-only">FolioBoard Workspace</h1>
         <CanvasStage
         elements={elements}
@@ -3016,6 +3239,7 @@ export function App() {
         }
         onSpawnArtboardFrame={handleSpawnArtboardFrame}
         onRenderedCountChange={setRenderedCount}
+        onStageResize={handleStageResize}
         magicInkEnabled={magicInkEnabled}
         redlineMode={redlineMode}
         spotlightMode={spotlightMode}
@@ -3026,29 +3250,252 @@ export function App() {
         onCancelConnect={() => setPendingConnect(null)}
         focusRequest={focusRequest}
       />
-      </main>
 
       {!customization.zenMode && (
-        <>
-          <MinimapAndHud
-            elements={elements}
-            renderedCount={renderedCount}
-            viewport={viewport}
-            onJumpToWorld={(wx, wy) =>
-              setViewport((v) => ({
-                ...v,
-                x: window.innerWidth / 2 - wx * v.zoom,
-                y: window.innerHeight / 2 - wy * v.zoom,
-              }))
-            }
-            onFitBoard={() => handleFitBoard(false)}
-            showMinimap={settings.showMinimap}
-            showFps={settings.fpsOverlay}
-            darkMode={effectiveDark}
-            glassmorphism={settings.glassmorphism}
-          />
+        <MinimapAndHud
+          elements={elements}
+          renderedCount={renderedCount}
+          viewport={viewport}
+          stageWidth={stageSize.w}
+          stageHeight={stageSize.h}
+          onJumpToWorld={(wx, wy) =>
+            setViewport((v) => ({
+              ...v,
+              x: stageSizeRef.current.w / 2 - wx * v.zoom,
+              y: stageSizeRef.current.h / 2 - wy * v.zoom,
+            }))
+          }
+          onFitBoard={() => handleFitBoard(false)}
+          showMinimap={settings.showMinimap}
+          showFps={settings.fpsOverlay}
+          darkMode={effectiveDark}
+          glassmorphism={settings.glassmorphism}
+        />
+      )}
+      </main>
 
-          <BottomDock
+      {/* Right Docked Rail: Inspector + Personal Notes */}
+      {!customization.zenMode && (
+        <DockedPanelRail
+          region="right"
+          ariaLabel="Right Studio Sidebar"
+          darkMode={effectiveDark}
+          activeTabId={rightRailTab}
+          onSelectTab={(id) => setRightRailTab(id as 'inspector' | 'notes')}
+          tabs={[
+            {
+              id: 'inspector',
+              label: 'Inspector',
+              isOpen: selectedElements.length > 0,
+              widthClass: 'w-72',
+            },
+            {
+              id: 'notes',
+              label: 'Personal Notes',
+              isOpen: notesOpen,
+              onClose: () => setNotesOpen(false),
+              widthClass: 'w-72',
+            },
+          ]}
+          renderPanel={(activeId) =>
+            activeId === 'inspector' ? (
+              <PropertiesInspector
+                selectedElements={selectedElements}
+                darkMode={effectiveDark}
+                copiedStyle={copiedStyle}
+                onPatchElements={handlePatchElements}
+                onPreviewPatchElements={handlePreviewPatchElements}
+                onAlign={(mode) => {
+                  const res = alignElements(elementsRef.current, selectedIds, mode);
+                  if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, `Align ${mode}`);
+                }}
+                onDistribute={(axis) => {
+                  const res = distributeElements(elementsRef.current, selectedIds, axis);
+                  if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, `Distribute ${axis}`);
+                }}
+                onMatchSize={(dim) => {
+                  const res = matchElementSizes(elementsRef.current, selectedIds, dim);
+                  if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, `Match ${dim}`);
+                }}
+                onTidyGrid={() => {
+                  const res = tidyGridElements(elementsRef.current, selectedIds);
+                  if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, 'Tidy grid');
+                }}
+                onGroup={() => {
+                  const res = groupElements(elementsRef.current, selectedIds);
+                  if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, 'Group');
+                }}
+                onUngroup={() => {
+                  const res = ungroupElements(elementsRef.current, selectedIds);
+                  if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, 'Ungroup');
+                }}
+                onToggleLock={() => {
+                  const res = toggleLockElements(elementsRef.current, selectedIds);
+                  if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, 'Lock toggle');
+                }}
+                onReorderZ={(action) => {
+                  const res = reorderElementsZ(elementsRef.current, selectedIds, action);
+                  if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, `Z ${action}`);
+                }}
+                onCopyStyle={() => handleCopyStyle()}
+                onPasteStyle={handlePasteStyle}
+                onFlip={(axis) => {
+                  const res = flipElements(elementsRef.current, selectedIds, axis);
+                  if (res.changed.length > 0) {
+                    commitElements(res.nextElements, res.changed, false, `Flip ${axis}`);
+                  }
+                }}
+                onBeautifyStroke={() => {
+                  const pen = elementsRef.current.find(
+                    (e) => e.id === selectedIds[0] && e.type === 'pen' && !e.locked
+                  );
+                  if (!pen || pen.type !== 'pen') return;
+                  const shape = convertPenToRecognizedShape(pen);
+                  if (!shape) {
+                    showToast('Could not recognize a geometric shape from this stroke');
+                    return;
+                  }
+                  const next = elementsRef.current.map((e) => (e.id === pen.id ? shape : e));
+                  commitElements(next, undefined, true, 'Magic Ink beautify');
+                  setSelectedIds([shape.id]);
+                  showToast(`Converted stroke → ${shape.shape}`);
+                }}
+                onSaveAsComponent={() => setComponentsOpen(true)}
+              />
+            ) : (
+              <Suspense fallback={null}>
+                <PersonalNotesDrawer
+                  open={notesOpen}
+                  darkMode={effectiveDark}
+                  focusDurationSec={focusDurationSec}
+                  focusRemainingSec={focusRemainingSec}
+                  focusRunning={focusRunning}
+                  onSelectFocusPreset={(sec) => {
+                    setFocusRunning(false);
+                    setFocusDurationSec(sec);
+                    setFocusRemainingSec(sec);
+                  }}
+                  onToggleFocusRunning={() => {
+                    if (!focusRunning && focusRemainingSec <= 0) {
+                      setFocusRemainingSec(focusDurationSec);
+                    }
+                    setFocusRunning((r) => !r);
+                  }}
+                  onResetFocusTimer={() => {
+                    setFocusRunning(false);
+                    setFocusRemainingSec(focusDurationSec);
+                  }}
+                  onDropNoteToCanvas={handleDropNoteToCanvas}
+                  onNewBlankBoard={() => {
+                    handleCreateBlankBoard(`Solo Board ${workspaceBoards.length + 1}`, null, true);
+                    setNotesOpen(false);
+                  }}
+                  onClose={() => setNotesOpen(false)}
+                />
+              </Suspense>
+            )
+          }
+        />
+      )}
+
+      {/* Bottom Docked Tray: Time-Travel Scrubber + Studio Widgets */}
+      {!customization.zenMode && (
+        <DockedPanelRail
+          region="bottom"
+          ariaLabel="Bottom Studio Tray"
+          darkMode={effectiveDark}
+          activeTabId={bottomTrayTab}
+          onSelectTab={(id) => setBottomTrayTab(id as 'timeline' | 'widgets')}
+          tabs={[
+            {
+              id: 'timeline',
+              label: 'Time-Travel',
+              isOpen: timelineOpen,
+              onClose: () => setTimelineOpen(false),
+            },
+            {
+              id: 'widgets',
+              label: 'Studio Widgets',
+              isOpen: widgetsOpen,
+              onClose: () => setWidgetsOpen(false),
+            },
+          ]}
+          renderPanel={(activeId) =>
+            activeId === 'timeline' ? (
+              <TimelineScrubberBar
+                open={timelineOpen}
+                darkMode={effectiveDark}
+                keyframes={keyframes}
+                activeFrameIndex={activeFrameIndex}
+                branches={branches}
+                activeBranchId={activeBranchId}
+                mainHeadElements={mainHeadElements}
+                onScrubFrame={(idx) => {
+                  setActiveFrameIndex(idx);
+                  const kf = keyframes[idx];
+                  if (kf) {
+                    const cloned = structuredClone(kf.elements);
+                    setElements(cloned);
+                    setSelectedIds([]);
+                    mpRef.current?.sendElementsBatch(cloned, true);
+                  }
+                }}
+                onSelectBranch={(branchId) => {
+                  setActiveBranchId(branchId);
+                  if (branchId === 'main') {
+                    const head = structuredClone(mainHeadElements);
+                    setElements(head);
+                    mpRef.current?.sendElementsBatch(head, true);
+                    showToast('Switched to main canvas branch');
+                  } else {
+                    const found = branches.find((b) => b.id === branchId);
+                    if (found) {
+                      const head = structuredClone(found.headElements);
+                      setElements(head);
+                      mpRef.current?.sendElementsBatch(head, true);
+                      showToast(`Switched to branch "${found.name}"`);
+                    }
+                  }
+                }}
+                onForkFromCurrent={(branchName) => {
+                  const baseKf =
+                    keyframes[activeFrameIndex] ||
+                    recordKeyframe([], elementsRef.current, 'Fork base')[0];
+                  const forked = forkCanvasBranch(branchName, activeBranchId, baseKf);
+                  setBranches((prev) => [...prev, forked]);
+                  setActiveBranchId(forked.id);
+                  setElements(structuredClone(forked.headElements));
+                  showToast(`Forked visual branch "${forked.name}"`);
+                }}
+                onMergeActiveBranchIntoMain={() => {
+                  const activeBranch = branches.find((b) => b.id === activeBranchId);
+                  if (!activeBranch) return;
+                  const merged = mergeCanvasBranch(mainHeadElements, activeBranch.headElements);
+                  setMainHeadElements(merged);
+                  setActiveBranchId('main');
+                  commitElements(merged, merged, true, `Merged branch ${activeBranch.name}`);
+                  showToast(`Merged "${activeBranch.name}" into main!`);
+                }}
+                onClose={() => setTimelineOpen(false)}
+              />
+            ) : (
+              <Suspense fallback={null}>
+                <WidgetsDrawer
+                  open={widgetsOpen}
+                  onClose={() => setWidgetsOpen(false)}
+                  onSpawnWidget={handleSpawnWidget}
+                  darkMode={effectiveDark}
+                  reducedMotion={settings.reducedMotion}
+                />
+              </Suspense>
+            )
+          }
+        />
+      )}
+
+      {/* Docked Bottom Toolbar */}
+      {!customization.zenMode && (
+        <BottomDock
             activeTool={activeTool}
             onSelectTool={setActiveTool}
             onInsertImageFiles={(files) => handleInsertFilesAtWorld(files)}
@@ -3104,118 +3551,6 @@ export function App() {
             glassmorphism={settings.glassmorphism}
             reducedMotion={settings.reducedMotion}
           />
-
-          <PropertiesInspector
-            selectedElements={selectedElements}
-            suppressed={notesOpen || settingsOpen || componentsOpen}
-            darkMode={effectiveDark}
-            copiedStyle={copiedStyle}
-            onPatchElements={handlePatchElements}
-            onPreviewPatchElements={handlePreviewPatchElements}
-            onAlign={(mode) => {
-              const res = alignElements(elementsRef.current, selectedIds, mode);
-              if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, `Align ${mode}`);
-            }}
-            onDistribute={(axis) => {
-              const res = distributeElements(elementsRef.current, selectedIds, axis);
-              if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, `Distribute ${axis}`);
-            }}
-            onMatchSize={(dim) => {
-              const res = matchElementSizes(elementsRef.current, selectedIds, dim);
-              if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, `Match ${dim}`);
-            }}
-            onTidyGrid={() => {
-              const res = tidyGridElements(elementsRef.current, selectedIds);
-              if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, 'Tidy grid');
-            }}
-            onGroup={() => {
-              const res = groupElements(elementsRef.current, selectedIds);
-              if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, 'Group');
-            }}
-            onUngroup={() => {
-              const res = ungroupElements(elementsRef.current, selectedIds);
-              if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, 'Ungroup');
-            }}
-            onToggleLock={() => {
-              const res = toggleLockElements(elementsRef.current, selectedIds);
-              if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, 'Lock toggle');
-            }}
-            onReorderZ={(action) => {
-              const res = reorderElementsZ(elementsRef.current, selectedIds, action);
-              if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, `Z ${action}`);
-            }}
-            onCopyStyle={() => handleCopyStyle()}
-            onPasteStyle={handlePasteStyle}
-            onFlip={(axis) => {
-              const res = flipElements(elementsRef.current, selectedIds, axis);
-              if (res.changed.length > 0) {
-                commitElements(res.nextElements, res.changed, false, `Flip ${axis}`);
-              }
-            }}
-            onBeautifyStroke={() => {
-              const pen = elementsRef.current.find(
-                (e) => e.id === selectedIds[0] && e.type === 'pen' && !e.locked
-              );
-              if (!pen || pen.type !== 'pen') return;
-              const shape = convertPenToRecognizedShape(pen);
-              if (!shape) {
-                showToast('Could not recognize a geometric shape from this stroke');
-                return;
-              }
-              const next = elementsRef.current.map((e) => (e.id === pen.id ? shape : e));
-              commitElements(next, undefined, true, 'Magic Ink beautify');
-              setSelectedIds([shape.id]);
-              showToast(`Converted stroke → ${shape.shape}`);
-            }}
-            onSaveAsComponent={() => {
-              closeSlot('right');
-              setComponentsOpen(true);
-            }}
-          />
-
-          <LayersOutlinePanel
-            open={layersOpen}
-            darkMode={effectiveDark}
-            elements={elements}
-            selectedIds={selectedIds}
-            bookmarks={customization.bookmarks}
-            onClose={() => closePanel('layers', { restoreFocus: true })}
-            onSelectAndFocus={(el, additive) => {
-              setFollowingPeerId(null);
-              if (additive) {
-                setSelectedIds((prev) =>
-                  prev.includes(el.id)
-                    ? prev.filter((id) => id !== el.id)
-                    : expandSelectionWithGroups(elementsRef.current, [...prev, el.id])
-                );
-                return;
-              }
-              setSelectedIds(expandSelectionWithGroups(elementsRef.current, [el.id]));
-              const sw = typeof window !== 'undefined' ? window.innerWidth : 1280;
-              const sh = typeof window !== 'undefined' ? window.innerHeight : 800;
-              setViewport((v) => ({
-                ...v,
-                x: Math.round(sw / 2 - (el.x + el.width / 2) * v.zoom),
-                y: Math.round(sh / 2 - (el.y + el.height / 2) * v.zoom),
-              }));
-            }}
-            onToggleLock={(id) => {
-              const res = toggleLockElements(elementsRef.current, [id]);
-              if (res.changed.length > 0) commitElements(res.nextElements, res.changed, false, 'Lock');
-            }}
-            onAddBookmark={handleAddBookmark}
-            onJumpBookmark={(bm) => {
-              setFollowingPeerId(null);
-              setViewport(bm.viewport);
-            }}
-            onDeleteBookmark={(id) =>
-              setCustomization((c) => ({
-                ...c,
-                bookmarks: c.bookmarks.filter((b) => b.id !== id),
-              }))
-            }
-          />
-        </>
       )}
 
       <FindReplaceBar
@@ -3226,8 +3561,8 @@ export function App() {
         onFocusMatch={(match) => {
           setFollowingPeerId(null);
           setSelectedIds(expandSelectionWithGroups(elementsRef.current, [match.elementId]));
-          const sw = typeof window !== 'undefined' ? window.innerWidth : 1280;
-          const sh = typeof window !== 'undefined' ? window.innerHeight : 800;
+          const sw = stageSizeRef.current.w;
+          const sh = stageSizeRef.current.h;
           setViewport((v) => ({
             ...v,
             x: Math.round(sw / 2 - match.worldX * v.zoom),
@@ -3305,61 +3640,8 @@ export function App() {
         }}
       />
 
-      {/* Lazy-Loaded Drawers & Modals */}
+      {/* Lazy-Loaded Modals */}
       <Suspense fallback={null}>
-        {aiCopilotOpen && (
-          <AICopilotDrawer
-            open={aiCopilotOpen}
-            onClose={() => closePanel('aiCopilot', { restoreFocus: true })}
-            elements={elements}
-            selectedIds={selectedIds}
-            activeProviderId={activeProviderId}
-            aiVault={aiVault}
-            authSession={authSession}
-            onUpdateAuthCredits={(credits) => {
-              if (authSession) {
-                const updated = { ...authSession, creditsRemaining: credits };
-                saveAuthSession(updated);
-                setAuthSession(updated);
-              }
-            }}
-            onChangeActiveProvider={setActiveProviderId}
-            onUpdateProviderConfig={handleUpdateProviderConfig}
-            onOpenAIKeyVault={() => setAiModalOpen(true)}
-            onSpawnElements={(spawned) => {
-              commitElements([...elementsRef.current, ...spawned], spawned);
-              setSelectedIds(
-                spawned.filter((s) => s.type !== 'connector').map((s) => s.id)
-              );
-              showToast('AI Visual Co-Creator added custom visuals to canvas');
-            }}
-            onUpdateElements={(updatedList) => {
-              const byId = new Map(updatedList.map((u) => [u.id, u]));
-              const next = elementsRef.current.map((el) => byId.get(el.id) || el);
-              commitElements(next, updatedList);
-              showToast(`Updated ${updatedList.length} canvas items`);
-            }}
-            onSpawnSuggestedStickies={(notes) =>
-              handleSpawnStickyCluster(notes, undefined, undefined, '#fde047')
-            }
-            getViewportCenterWorld={getViewportCenterWorld}
-            authorName={profile.name}
-            darkMode={effectiveDark}
-            glassmorphism={settings.glassmorphism}
-            reducedMotion={settings.reducedMotion}
-          />
-        )}
-
-        {widgetsOpen && (
-          <WidgetsDrawer
-            open={widgetsOpen}
-            onClose={() => closePanel('widgets', { restoreFocus: true })}
-            onSpawnWidget={handleSpawnWidget}
-            darkMode={effectiveDark}
-            reducedMotion={settings.reducedMotion}
-          />
-        )}
-
         {settingsOpen && (
           <SettingsDrawer
             open={settingsOpen}
@@ -3647,38 +3929,6 @@ export function App() {
             onClose={() => setShortcutsModalOpen(false)}
           />
         )}
-
-        {notesOpen && (
-          <PersonalNotesDrawer
-            open={notesOpen}
-            darkMode={effectiveDark}
-            focusDurationSec={focusDurationSec}
-            focusRemainingSec={focusRemainingSec}
-            focusRunning={focusRunning}
-            onSelectFocusPreset={(sec) => {
-              setFocusRunning(false);
-              setFocusDurationSec(sec);
-              setFocusRemainingSec(sec);
-            }}
-            onToggleFocusRunning={() => {
-              if (!focusRunning && focusRemainingSec <= 0) {
-                setFocusRemainingSec(focusDurationSec);
-              }
-              setFocusRunning((r) => !r);
-            }}
-            onResetFocusTimer={() => {
-              setFocusRunning(false);
-              setFocusRemainingSec(focusDurationSec);
-            }}
-            onDropNoteToCanvas={handleDropNoteToCanvas}
-            onNewBlankBoard={() => {
-              handleCreateBlankBoard(`Solo Board ${workspaceBoards.length + 1}`, null, true);
-              closePanel('notes');
-            }}
-            onClose={() => closePanel('notes', { restoreFocus: true })}
-          />
-        )}
-
         {componentsOpen && (
           <ComponentLibraryDrawer
             open={componentsOpen}
@@ -3734,64 +3984,6 @@ export function App() {
           />
         )}
       </Suspense>
-
-      {/* Pillar 2: Time-Travel Replay Scrubber & Visual Canvas Branching */}
-      <TimelineScrubberBar
-        open={timelineOpen}
-        darkMode={effectiveDark}
-        keyframes={keyframes}
-        activeFrameIndex={activeFrameIndex}
-        branches={branches}
-        activeBranchId={activeBranchId}
-        mainHeadElements={mainHeadElements}
-        onScrubFrame={(idx) => {
-          setActiveFrameIndex(idx);
-          const kf = keyframes[idx];
-          if (kf) {
-            const cloned = structuredClone(kf.elements);
-            setElements(cloned);
-            setSelectedIds([]);
-            mpRef.current?.sendElementsBatch(cloned, true);
-          }
-        }}
-        onSelectBranch={(branchId) => {
-          setActiveBranchId(branchId);
-          if (branchId === 'main') {
-            const head = structuredClone(mainHeadElements);
-            setElements(head);
-            mpRef.current?.sendElementsBatch(head, true);
-            showToast('Switched to main canvas branch');
-          } else {
-            const found = branches.find((b) => b.id === branchId);
-            if (found) {
-              const head = structuredClone(found.headElements);
-              setElements(head);
-              mpRef.current?.sendElementsBatch(head, true);
-              showToast(`Switched to branch "${found.name}"`);
-            }
-          }
-        }}
-        onForkFromCurrent={(branchName) => {
-          const baseKf =
-            keyframes[activeFrameIndex] ||
-            recordKeyframe([], elementsRef.current, 'Fork base')[0];
-          const forked = forkCanvasBranch(branchName, activeBranchId, baseKf);
-          setBranches((prev) => [...prev, forked]);
-          setActiveBranchId(forked.id);
-          setElements(structuredClone(forked.headElements));
-          showToast(`Forked visual branch "${forked.name}"`);
-        }}
-        onMergeActiveBranchIntoMain={() => {
-          const activeBranch = branches.find((b) => b.id === activeBranchId);
-          if (!activeBranch) return;
-          const merged = mergeCanvasBranch(mainHeadElements, activeBranch.headElements);
-          setMainHeadElements(merged);
-          setActiveBranchId('main');
-          commitElements(merged, merged, true, `Merged branch ${activeBranch.name}`);
-          showToast(`Merged "${activeBranch.name}" into main!`);
-        }}
-        onClose={() => closePanel('timeline', { restoreFocus: true })}
-      />
       </div>
     </MotionConfig>
   );

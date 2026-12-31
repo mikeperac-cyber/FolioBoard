@@ -95,8 +95,9 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
   if (!open) return null;
 
   return (
-    <aside
+    <div
       aria-label="Layers and Bookmarks"
+      data-dock-panel="layers-outline"
       data-chrome-occluder="left"
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
@@ -105,13 +106,11 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
           onClose();
         }
       }}
-      className={`fixed top-20 left-7 z-30 w-64 max-h-[calc(100vh-150px)] flex flex-col rounded-2xl border backdrop-blur-md shadow-xl overflow-hidden ${
-        darkMode
-          ? 'bg-zinc-900/92 border-zinc-800 text-zinc-100'
-          : 'bg-white/92 border-zinc-200 text-zinc-900'
+      className={`w-full h-full flex flex-col min-h-0 overflow-hidden ${
+        darkMode ? 'text-zinc-100' : 'text-zinc-900'
       }`}
     >
-      <div className="p-3 border-b border-zinc-500/15 flex items-center justify-between">
+      <div className="shrink-0 p-3 border-b border-zinc-500/15 flex items-center justify-between">
         <div className="flex items-center gap-1.5 text-xs font-semibold">
           <Layers className="w-3.5 h-3.5 text-indigo-500" />
           <span>Outline & Views</span>
@@ -126,7 +125,7 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
         </button>
       </div>
 
-      <div className="p-2 flex items-center gap-1 border-b border-zinc-500/15">
+      <div className="shrink-0 p-2 flex items-center gap-1 border-b border-zinc-500/15">
         <button
           type="button"
           onClick={() => setTab('layers')}
@@ -169,7 +168,7 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
               />
             </div>
           </div>
-          <div className="flex-1 overflow-y-auto drawer-scroll-region p-2 space-y-1">
+          <div className="flex-1 min-h-0 overflow-y-auto dock-scroll-container p-2 space-y-1">
             {ordered.map((el) => {
               const selected = selectedIds.includes(el.id);
               const label = getElementLabel(el);
@@ -222,7 +221,7 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
           </div>
         </>
       ) : (
-        <div className="flex-1 overflow-y-auto drawer-scroll-region p-2.5 space-y-2">
+        <div className="flex-1 min-h-0 overflow-y-auto dock-scroll-container p-2.5 space-y-2">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -300,6 +299,6 @@ export const LayersOutlinePanel: React.FC<LayersOutlinePanelProps> = React.memo(
           )}
         </div>
       )}
-    </aside>
+    </div>
   );
 });

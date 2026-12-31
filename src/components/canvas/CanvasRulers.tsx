@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import type { Viewport } from '../../types/whiteboard';
 
 interface CanvasRulersProps {
   visible: boolean;
   viewport: Viewport;
+  stageWidth: number;
+  stageHeight: number;
   darkMode: boolean;
   accentColor: string;
   hairlineXRef: React.RefObject<HTMLDivElement | null>;
@@ -19,29 +21,17 @@ function getNiceStep(zoom: number): number {
 export const CanvasRulers: React.FC<CanvasRulersProps> = ({
   visible,
   viewport,
+  stageWidth,
+  stageHeight,
   darkMode,
   accentColor,
   hairlineXRef,
   hairlineYRef,
 }) => {
-  const [size, setSize] = useState<{ w: number; h: number }>(() => ({
-    w: typeof window !== 'undefined' ? window.innerWidth : 1280,
-    h: typeof window !== 'undefined' ? window.innerHeight : 800,
-  }));
-
-  useEffect(() => {
-    if (!visible) return;
-    const onResize = () => {
-      setSize({ w: window.innerWidth, h: window.innerHeight });
-    };
-    onResize();
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, [visible]);
-
   if (!visible) return null;
 
-  const { w, h } = size;
+  const w = Math.max(1, stageWidth);
+  const h = Math.max(1, stageHeight);
   const step = getNiceStep(viewport.zoom);
 
   const minWorldX = Math.floor((-viewport.x) / viewport.zoom / step) * step;
@@ -66,7 +56,7 @@ export const CanvasRulers: React.FC<CanvasRulersProps> = ({
     <>
       {/* Top Horizontal Ruler */}
       <div
-        className={`fixed top-0 left-5 right-0 h-5 z-20 border-b pointer-events-none overflow-hidden font-mono text-[9px] select-none backdrop-blur-md ${barCls}`}
+        className={`absolute top-0 left-5 right-0 h-5 z-20 border-b pointer-events-none overflow-hidden font-mono text-[9px] select-none backdrop-blur-md ${barCls}`}
       >
         {xTicks.map((wx) => {
           const sx = wx * viewport.zoom + viewport.x - 20;
@@ -89,7 +79,7 @@ export const CanvasRulers: React.FC<CanvasRulersProps> = ({
 
       {/* Left Vertical Ruler */}
       <div
-        className={`fixed top-5 left-0 bottom-0 w-5 z-20 border-r pointer-events-none overflow-hidden font-mono text-[9px] select-none backdrop-blur-md ${barCls}`}
+        className={`absolute top-5 left-0 bottom-0 w-5 z-20 border-r pointer-events-none overflow-hidden font-mono text-[9px] select-none backdrop-blur-md ${barCls}`}
       >
         {yTicks.map((wy) => {
           const sy = wy * viewport.zoom + viewport.y - 20;
@@ -114,7 +104,7 @@ export const CanvasRulers: React.FC<CanvasRulersProps> = ({
 
       {/* Corner Origin Badge */}
       <div
-        className={`fixed top-0 left-0 w-5 h-5 z-20 border-r border-b pointer-events-none flex items-center justify-center text-[8px] font-mono ${barCls}`}
+        className={`absolute top-0 left-0 w-5 h-5 z-20 border-r border-b pointer-events-none flex items-center justify-center text-[8px] font-mono ${barCls}`}
       >
         px
       </div>

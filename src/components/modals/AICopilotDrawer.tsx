@@ -240,33 +240,29 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
     );
   };
 
+  if (!open) return null;
+
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.aside
-          aria-label="AI Visual Co-Creator Chat"
-          data-chrome-occluder="left"
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              e.preventDefault();
-              e.stopPropagation();
-              onClose();
-            }
-          }}
-          initial={reducedMotion ? { opacity: 1 } : { x: -410, opacity: 0 }}
-          animate={{ x: 0, opacity: 1 }}
-          exit={reducedMotion ? { opacity: 0 } : { x: -410, opacity: 0 }}
-          transition={{ type: 'spring', stiffness: 410, damping: 34 }}
-          className={`fixed top-20 left-4 bottom-24 z-40 w-[min(94vw,408px)] rounded-3xl border flex flex-col overflow-hidden ${
-            glassmorphism ? 'backdrop-blur-2xl' : ''
-          } ${
-            darkMode
-              ? 'bg-zinc-900/94 border-zinc-800/90 text-zinc-100 shadow-[0_24px_64px_rgba(0,0,0,0.62)] ring-1 ring-white/5'
-              : 'bg-white/94 border-zinc-200/90 text-zinc-900 shadow-[0_24px_64px_rgba(15,23,42,0.14)] ring-1 ring-black/[0.03]'
-          }`}
-        >
-          {/* Copilot Header */}
-          <div className="px-4 py-3 border-b border-zinc-500/15 flex items-center justify-between gap-2">
+    <motion.div
+      aria-label="AI Visual Co-Creator Chat"
+      data-dock-panel="ai-copilot"
+      data-chrome-occluder="left"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          onClose();
+        }
+      }}
+      initial={reducedMotion ? { opacity: 1 } : { opacity: 0, x: -12 }}
+      animate={{ opacity: 1, x: 0 }}
+      transition={{ duration: 0.16 }}
+      className={`w-full h-full flex flex-col min-h-0 overflow-hidden ${
+        darkMode ? 'text-zinc-100' : 'text-zinc-900'
+      }`}
+    >
+      {/* Copilot Header */}
+      <div className="shrink-0 px-3.5 py-2.5 border-b border-zinc-500/15 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-2xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 text-white flex items-center justify-center shadow-sm shrink-0">
                 <Sparkles className="w-4 h-4" />
@@ -577,7 +573,7 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
           </div>
 
           {/* Conversation Stream */}
-          <div ref={scrollRef} className="flex-1 overflow-y-auto drawer-scroll-region p-3.5 space-y-3 text-xs">
+          <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto dock-scroll-container p-3.5 space-y-3 text-xs">
             {messages.map((m) => (
               <div
                 key={m.id}
@@ -719,8 +715,6 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
               </button>
             </form>
           </div>
-        </motion.aside>
-      )}
-    </AnimatePresence>
+        </motion.div>
   );
 };

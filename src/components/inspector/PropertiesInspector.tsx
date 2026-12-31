@@ -194,18 +194,17 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
   }`;
 
   return (
-    <aside
+    <div
       aria-label="Properties Inspector"
+      data-dock-panel="properties-inspector"
       data-chrome-occluder="right"
       aria-hidden={suppressed || undefined}
       inert={suppressed || undefined}
-      className={`fixed top-20 right-4 z-30 w-64 max-h-[calc(100vh-150px)] overflow-y-auto drawer-scroll-region rounded-2xl border p-3.5 backdrop-blur-md shadow-xl space-y-3 ${
-        darkMode
-          ? 'bg-zinc-900/92 border-zinc-800 text-zinc-100'
-          : 'bg-white/92 border-zinc-200 text-zinc-900'
+      className={`w-full h-full flex flex-col min-h-0 overflow-hidden ${
+        darkMode ? 'text-zinc-100' : 'text-zinc-900'
       }`}
     >
-      <div className="flex items-center justify-between">
+      <div className="shrink-0 px-3.5 py-2.5 border-b border-zinc-500/15 flex items-center justify-between">
         <div className="flex items-center gap-1.5 text-xs font-semibold">
           <Sliders className="w-3.5 h-3.5 text-indigo-500" />
           <span>
@@ -243,6 +242,8 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
           </button>
         </div>
       </div>
+
+      <div className="flex-1 min-h-0 overflow-y-auto dock-scroll-container p-3.5 space-y-3">
 
       {/* Locked Notice */}
       {allLocked && (
@@ -988,6 +989,7 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
           </button>
         </div>
       )}
-    </aside>
+      </div>
+    </div>
   );
 });
