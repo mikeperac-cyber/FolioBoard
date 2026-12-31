@@ -18,6 +18,7 @@ import {
 import { UIPreviewCard } from '../canvas/UIPreviewCard';
 import { exportCanvasToSvg } from '../../utils/exportBoard';
 import { getChildIdsInsideFrame } from '../../utils/geometry';
+import { AccessibleDialog } from '../ui/AccessibleDialog';
 
 interface PrototypePlayerModalProps {
   open: boolean;
@@ -79,14 +80,15 @@ export const PrototypePlayerModal: React.FC<PrototypePlayerModalProps> = ({
   }, [currentScreen, elements, darkMode]);
 
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 bg-zinc-950/92 backdrop-blur-xl text-zinc-100 flex flex-col"
-        >
+    <AccessibleDialog
+      open={open}
+      onClose={onClose}
+      variant="fullscreen"
+      modal={true}
+      className="fixed inset-0 z-50 bg-zinc-950/92 backdrop-blur-xl text-zinc-100 flex flex-col"
+    >
+      {({ titleId }) => (
+        <>
           {/* Top Player Header */}
           <div className="h-14 px-5 border-b border-zinc-800 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
@@ -94,7 +96,9 @@ export const PrototypePlayerModal: React.FC<PrototypePlayerModalProps> = ({
                 <Play className="w-4 h-4" />
               </div>
               <div>
-                <div className="text-xs font-bold">{boardTitle} · Interactive Prototype</div>
+                <h2 id={titleId} className="text-xs font-bold">
+                  {boardTitle} · Interactive Prototype
+                </h2>
                 <div className="text-[11px] text-zinc-400">
                   {graph.screens.length} screens · Step {history.length}
                 </div>
@@ -155,7 +159,9 @@ export const PrototypePlayerModal: React.FC<PrototypePlayerModalProps> = ({
               </div>
 
               <button
+                type="button"
                 onClick={onClose}
+                aria-label="Exit Prototype Player"
                 className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 hover:bg-zinc-800"
                 title="Exit Prototype Player"
               >
@@ -165,7 +171,12 @@ export const PrototypePlayerModal: React.FC<PrototypePlayerModalProps> = ({
           </div>
 
           {/* Stage */}
-          <div className="flex-1 flex flex-col items-center justify-center p-6 overflow-auto">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Prototype stage"
+            className="flex-1 flex flex-col items-center justify-center p-6 overflow-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
+          >
             {!currentScreen ? (
               <div className="text-center space-y-2 max-w-md">
                 <p className="text-sm font-semibold">No Prototype Screens Found Yet</p>
@@ -256,8 +267,8 @@ export const PrototypePlayerModal: React.FC<PrototypePlayerModalProps> = ({
               </AnimatePresence>
             )}
           </div>
-        </motion.div>
+        </>
       )}
-    </AnimatePresence>
+    </AccessibleDialog>
   );
 };

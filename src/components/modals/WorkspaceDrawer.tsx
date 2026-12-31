@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
 import {
   BookmarkPlus,
   FolderPlus,
@@ -18,6 +17,7 @@ import type {
   WorkspaceBoardMeta,
   WorkspaceFolder,
 } from '../../types/whiteboard';
+import { AccessibleDialog } from '../ui/AccessibleDialog';
 import { loadBoardPreviewFromWorkspace } from '../../services/workspaceStore';
 
 interface WorkspaceDrawerProps {
@@ -100,58 +100,52 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
   }, [open, filteredBoards]);
 
   return (
-    <AnimatePresence>
-      {open && (
-        <div className="fixed inset-0 z-50 flex">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="fixed inset-0 bg-black/45 backdrop-blur-xs"
-          />
-
-          <motion.aside
-            aria-label="Multi-Board Workspace"
-            data-chrome-occluder="left"
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                e.preventDefault();
-                e.stopPropagation();
-                onClose();
-              }
-            }}
-            initial={{ x: -420, opacity: 0.6 }}
-            animate={{ x: 0, opacity: 1 }}
-            exit={{ x: -420, opacity: 0.6 }}
-            transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-            className={`relative z-10 w-full max-w-md h-full flex flex-col border-r shadow-2xl ${
-              darkMode
-                ? 'bg-zinc-950/95 border-zinc-800 text-zinc-100'
-                : 'bg-white/95 border-zinc-200 text-zinc-900'
-            }`}
-          >
-            {/* Header */}
-            <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-500/15">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-indigo-500/15 text-indigo-500 flex items-center justify-center">
-                  <LayoutGrid className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="text-sm font-bold tracking-tight">Studio Workspace</h2>
-                  <p className="text-[11px] opacity-60">
-                    {boards.length} boards · {folders.length} folders · local & room sync
-                  </p>
-                </div>
+    <AccessibleDialog
+      open={open}
+      onClose={onClose}
+      variant="drawer"
+      modal={true}
+      as="aside"
+      chromeOccluder="left"
+      wrapperClassName="fixed inset-0 z-50 flex"
+      backdropClassName="fixed inset-0 bg-black/45 backdrop-blur-xs"
+      initial={{ x: -420, opacity: 0.6 }}
+      animate={{ x: 0, opacity: 1 }}
+      exit={{ x: -420, opacity: 0.6 }}
+      transition={{ type: 'spring', damping: 28, stiffness: 300 }}
+      className={`relative z-10 w-full max-w-md h-full flex flex-col border-r shadow-2xl ${
+        darkMode
+          ? 'bg-zinc-950/95 border-zinc-800 text-zinc-100'
+          : 'bg-white/95 border-zinc-200 text-zinc-900'
+      }`}
+    >
+      {({ titleId }) => (
+        <>
+          {/* Header */}
+          <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-500/15">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-indigo-500/15 text-indigo-500 flex items-center justify-center">
+                <LayoutGrid className="w-4 h-4" />
               </div>
-              <button
-                onClick={onClose}
-                className="p-1.5 rounded-lg hover:bg-zinc-500/15 transition"
-                title="Close Workspace"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div>
+                <h2 id={titleId} className="text-sm font-bold tracking-tight">
+                  Studio Workspace
+                </h2>
+                <p className="text-[11px] opacity-60">
+                  {boards.length} boards · {folders.length} folders · local & room sync
+                </p>
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close Workspace"
+              className="p-1.5 rounded-lg hover:bg-zinc-500/15 transition"
+              title="Close Workspace"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
 
             {/* Search + New Board */}
             <div className="px-5 pt-4 pb-3 space-y-2.5 border-b border-zinc-500/10">
@@ -282,7 +276,12 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
             </div>
 
             {/* Boards Grid */}
-            <div className="flex-1 overflow-y-auto drawer-scroll-region px-5 py-3 space-y-2.5">
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="Workspace boards"
+              className="flex-1 overflow-y-auto drawer-scroll-region px-5 py-3 space-y-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
+            >
               <div className="text-[11px] font-semibold uppercase tracking-wider opacity-50">
                 Boards ({filteredBoards.length})
               </div>
@@ -380,7 +379,12 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
               </div>
 
               {activeBoard && activeBoard.snapshots.length > 0 && (
-                <div className="max-h-32 overflow-y-auto space-y-1.5 pr-1">
+                <div
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Saved snapshots"
+                  className="max-h-32 overflow-y-auto space-y-1.5 pr-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
+                >
                   {activeBoard.snapshots.map((snap) => (
                     <div
                       key={snap.id}
@@ -406,8 +410,6 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
                 </div>
               )}
             </div>
-          </motion.aside>
-
           <ConfirmDialog
             open={pendingDeleteBoard !== null}
             darkMode={darkMode}
@@ -428,8 +430,8 @@ export const WorkspaceDrawer: React.FC<WorkspaceDrawerProps> = ({
               onDeleteBoard(targetId);
             }}
           />
-        </div>
+        </>
       )}
-    </AnimatePresence>
+    </AccessibleDialog>
   );
 };

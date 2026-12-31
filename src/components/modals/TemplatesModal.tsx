@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   Frame,
   LayoutTemplate,
@@ -11,6 +10,7 @@ import {
 } from 'lucide-react';
 import { BOARD_TEMPLATES, TEMPLATE_CATEGORIES } from '../../data/templates';
 import type { BoardTemplate, CanvasElement } from '../../types/whiteboard';
+import { AccessibleDialog } from '../ui/AccessibleDialog';
 
 interface TemplatesModalProps {
   open: boolean;
@@ -217,41 +217,35 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({
   }, [summaries, selectedCategory, searchQuery]);
 
   return (
-    <AnimatePresence>
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="fixed inset-0 bg-black/45 backdrop-blur-xs"
-          />
-
-          <motion.div
-            initial={reducedMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-            className={`relative z-10 w-[min(96vw,1140px)] max-h-[90vh] rounded-3xl border flex flex-col overflow-hidden ${
-              darkMode
-                ? 'bg-zinc-900 border-zinc-800 text-zinc-100 shadow-2xl'
-                : 'bg-white border-zinc-200 text-zinc-900 shadow-2xl'
-            }`}
-          >
-            {/* Header */}
-            <div className="px-6 pt-4 pb-3.5 border-b border-zinc-500/15 space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-2xl bg-indigo-500/15 text-indigo-500 flex items-center justify-center shrink-0">
-                    <LayoutTemplate className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h2 className="text-sm font-semibold">
-                        {BOARD_TEMPLATES.length} Studio Templates Across{' '}
-                        {TEMPLATE_CATEGORIES.length} Disciplines
-                      </h2>
+    <AccessibleDialog
+      open={open}
+      onClose={onClose}
+      variant="centered"
+      modal={true}
+      reducedMotion={reducedMotion}
+      wrapperClassName="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5"
+      backdropClassName="fixed inset-0 bg-black/45 backdrop-blur-xs"
+      className={`relative z-10 w-[min(96vw,1140px)] max-h-[90vh] rounded-3xl border flex flex-col overflow-hidden ${
+        darkMode
+          ? 'bg-zinc-900 border-zinc-800 text-zinc-100 shadow-2xl'
+          : 'bg-white border-zinc-200 text-zinc-900 shadow-2xl'
+      }`}
+    >
+      {({ titleId }) => (
+        <>
+          {/* Header */}
+          <div className="px-6 pt-4 pb-3.5 border-b border-zinc-500/15 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-2xl bg-indigo-500/15 text-indigo-500 flex items-center justify-center shrink-0">
+                  <LayoutTemplate className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 id={titleId} className="text-sm font-semibold">
+                      {BOARD_TEMPLATES.length} Studio Templates Across{' '}
+                      {TEMPLATE_CATEGORIES.length} Disciplines
+                    </h2>
                       <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 flex items-center gap-1">
                         <Presentation className="w-3 h-3" /> Slide-Walkthrough Ready
                       </span>
@@ -337,7 +331,12 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({
             </div>
 
             {/* Template Cards Grid */}
-            <div className="p-5 overflow-y-auto flex-1">
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="Template gallery"
+              className="p-5 overflow-y-auto flex-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
+            >
               {filteredSummaries.length === 0 ? (
                 <div className="py-16 text-center space-y-2">
                   <p className="text-sm font-medium text-zinc-400">
@@ -433,9 +432,8 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({
                 </div>
               )}
             </div>
-          </motion.div>
-        </div>
+        </>
       )}
-    </AnimatePresence>
+    </AccessibleDialog>
   );
 };

@@ -2078,7 +2078,58 @@ export function App() {
 
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+      const isFormControl =
+        tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target?.isContentEditable);
+
+      const hasActiveOverlay =
+        contextMenu.open ||
+        widgetsOpen ||
+        isTypingCursorChat ||
+        findBarOpen ||
+        commandPaletteOpen ||
+        shortcutsModalOpen ||
+        customizeModalOpen ||
+        exportModalOpen ||
+        workspaceOpen ||
+        layersOpen ||
+        notesOpen ||
+        aiCopilotOpen ||
+        settingsOpen ||
+        aiModalOpen ||
+        shareModalOpen ||
+        templatesModalOpen ||
+        prototypeModalOpen ||
+        timelineOpen ||
+        componentsOpen ||
+        privacyModalOpen;
+
+      if (e.key === 'Escape' && (isPresenting || hasActiveOverlay)) {
+        if (isPresenting) {
+          e.preventDefault();
+          setIsPresenting(false);
+          return;
+        }
+        setContextMenu((m) => (m.open ? { ...m, open: false } : m));
+        closeAllSlots();
+        setIsTypingCursorChat(false);
+        setFollowingPeerId(null);
+        setFindBarOpen(false);
+        setCommandPaletteOpen(false);
+        setShortcutsModalOpen(false);
+        setCustomizeModalOpen(false);
+        setExportModalOpen(false);
+        setWorkspaceOpen(false);
+        setSettingsOpen(false);
+        setAiModalOpen(false);
+        setShareModalOpen(false);
+        setTemplatesModalOpen(false);
+        setPrototypeModalOpen(false);
+        setComponentsOpen(false);
+        setPrivacyModalOpen(false);
+        return;
+      }
+
+      if (isFormControl) {
         return;
       }
 
@@ -2102,24 +2153,8 @@ export function App() {
 
       if (e.key === 'Escape') {
         setPendingConnect(null);
-        setContextMenu((m) => (m.open ? { ...m, open: false } : m));
         setSelectedIds([]);
-        closeAllSlots();
-        setIsTypingCursorChat(false);
         setFollowingPeerId(null);
-        setFindBarOpen(false);
-        setCommandPaletteOpen(false);
-        setShortcutsModalOpen(false);
-        setCustomizeModalOpen(false);
-        setExportModalOpen(false);
-        setWorkspaceOpen(false);
-        setSettingsOpen(false);
-        setAiModalOpen(false);
-        setShareModalOpen(false);
-        setTemplatesModalOpen(false);
-        setPrototypeModalOpen(false);
-        setComponentsOpen(false);
-        setPrivacyModalOpen(false);
         setSpotlightMode(false);
         if (customization.zenMode) {
           setCustomization((c) => ({ ...c, zenMode: false }));
@@ -2933,7 +2968,7 @@ export function App() {
         </button>
       )}
 
-      <main id="canvas-stage" tabIndex={-1} className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/50 focus-visible:ring-inset">
+      <main id="canvas-stage" tabIndex={-1} className="focus:outline-none focus-visible:outline-2 focus-visible:outline-[var(--studio-focus-ring)]">
         <h1 className="sr-only">FolioBoard Workspace</h1>
         <CanvasStage
         elements={elements}

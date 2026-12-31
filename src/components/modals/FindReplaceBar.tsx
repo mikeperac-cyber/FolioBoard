@@ -6,6 +6,7 @@ import {
   searchCanvasElements,
   type CanvasSearchMatch,
 } from '../../services/commandAndSearch';
+import { AccessibleDialog } from '../ui/AccessibleDialog';
 
 interface FindReplaceBarProps {
   open: boolean;
@@ -33,8 +34,6 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
     [elements, query]
   );
 
-  if (!open) return null;
-
   const safeIdx = matches.length > 0 ? matchIndex % matches.length : 0;
   const activeMatch = matches[safeIdx];
 
@@ -50,7 +49,16 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
   }`;
 
   return (
-    <div
+    <AccessibleDialog
+      open={open}
+      onClose={onClose}
+      variant="floating"
+      modal={false}
+      ariaLabel="Find and Replace"
+      initial={{ opacity: 0, y: -8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -6 }}
+      transition={{ duration: 0.14 }}
       className={`fixed top-20 left-1/2 -translate-x-1/2 z-40 w-[min(94vw,430px)] rounded-2xl border p-3 backdrop-blur-md shadow-2xl space-y-2 ${
         darkMode
           ? 'bg-zinc-900/95 border-zinc-700 text-zinc-100'
@@ -71,11 +79,10 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
             if (e.key === 'Enter') {
               e.preventDefault();
               stepMatch(e.shiftKey ? -1 : 1);
-            } else if (e.key === 'Escape') {
-              onClose();
             }
           }}
           placeholder="Find text on canvas..."
+          aria-label="Find text on canvas"
           className={inputCls}
         />
         <span className="text-[10px] font-mono opacity-65 whitespace-nowrap px-1">
@@ -85,6 +92,7 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
           type="button"
           onClick={() => stepMatch(-1)}
           title="Previous match"
+          aria-label="Previous match"
           className="p-1.5 rounded-lg hover:bg-zinc-500/15"
         >
           <ChevronUp className="w-3.5 h-3.5" />
@@ -93,6 +101,7 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
           type="button"
           onClick={() => stepMatch(1)}
           title="Next match"
+          aria-label="Next match"
           className="p-1.5 rounded-lg hover:bg-zinc-500/15"
         >
           <ChevronDown className="w-3.5 h-3.5" />
@@ -100,6 +109,7 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
         <button
           type="button"
           onClick={onClose}
+          aria-label="Close Find and Replace"
           className="p-1.5 rounded-lg hover:bg-zinc-500/15"
         >
           <X className="w-3.5 h-3.5" />
@@ -113,9 +123,7 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
           value={replacement}
           onChange={(e) => setReplacement(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              onClose();
-            } else if (e.key === 'Enter' && activeMatch) {
+            if (e.key === 'Enter' && activeMatch) {
               e.preventDefault();
               const res = replaceCanvasText(elements, query, replacement, [activeMatch.elementId]);
               if (res.replacedCount > 0) {
@@ -124,6 +132,7 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
             }
           }}
           placeholder="Replace with..."
+          aria-label="Replace text"
           className={inputCls}
         />
         <button
@@ -154,6 +163,6 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
           All
         </button>
       </div>
-    </div>
+    </AccessibleDialog>
   );
 };

@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   Download,
   HardDrive,
@@ -15,6 +14,7 @@ import {
   restoreFullWorkspaceBackup,
 } from '../../services/premiumStudioEngine';
 import { triggerBrowserDownload } from '../../utils/exportBoard';
+import { AccessibleDialog } from '../ui/AccessibleDialog';
 import { FormFieldError } from '../common/FormFieldError';
 import { useTwoStepConfirm } from '../../hooks/useTwoStepConfirm';
 
@@ -104,45 +104,47 @@ export const StoreComplianceModal: React.FC<StoreComplianceModalProps> = ({
   const kb = (storageInfo.totalBytes / 1024).toFixed(1);
 
   return (
-    <AnimatePresence>
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="fixed inset-0 bg-black/45 backdrop-blur-xs"
-          />
-          <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 12 }}
-            className={`relative z-10 w-full max-w-lg rounded-3xl border shadow-2xl overflow-hidden ${surfaceCls}`}
-          >
-            <div className="px-5 py-4 border-b border-zinc-500/15 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <ShieldCheck className="w-5 h-5 text-emerald-500" />
-                <div>
-                  <h2 className="text-sm font-bold">
-                    FolioBoard v5.0 — Privacy, Backup & About
-                  </h2>
-                  <p className="text-[11px] text-zinc-500">
-                    Local-first desktop & web studio · Zero hidden telemetry
-                  </p>
-                </div>
+    <AccessibleDialog
+      open={open}
+      onClose={onClose}
+      variant="centered"
+      modal={true}
+      backdropClassName="fixed inset-0 bg-black/45 backdrop-blur-xs"
+      initial={{ opacity: 0, scale: 0.96, y: 12 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.96, y: 12 }}
+      className={`relative z-10 w-full max-w-lg rounded-3xl border shadow-2xl overflow-hidden ${surfaceCls}`}
+    >
+      {({ titleId }) => (
+        <>
+          <div className="px-5 py-4 border-b border-zinc-500/15 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <ShieldCheck className="w-5 h-5 text-emerald-500" />
+              <div>
+                <h2 id={titleId} className="text-sm font-bold">
+                  FolioBoard v5.0 — Privacy, Backup & About
+                </h2>
+                <p className="text-[11px] text-zinc-500">
+                  Local-first desktop & web studio · Zero hidden telemetry
+                </p>
               </div>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close Privacy & Backup"
-                className="p-1.5 rounded-xl hover:bg-zinc-500/15 transition"
-              >
-                <X className="w-4 h-4" />
-              </button>
             </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close Privacy & Backup"
+              className="p-1.5 rounded-xl hover:bg-zinc-500/15 transition"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
 
-            <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto text-xs">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Privacy and backup details"
+            className="p-5 space-y-4 max-h-[75vh] overflow-y-auto text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
+          >
               <FormFieldError id={errorId} variant="banner" message={errorMsg} />
 
               {/* Full Workspace Backup & Restore */}
@@ -248,9 +250,8 @@ export const StoreComplianceModal: React.FC<StoreComplianceModalProps> = ({
                 </div>
               </div>
             </div>
-          </motion.div>
-        </div>
+        </>
       )}
-    </AnimatePresence>
+    </AccessibleDialog>
   );
 };

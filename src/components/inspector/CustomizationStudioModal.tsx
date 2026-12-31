@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { Check, Grid, Layout, Palette, Plus, RotateCcw, Sparkles, Trash2, X } from 'lucide-react';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { useTwoStepConfirm } from '../../hooks/useTwoStepConfirm';
@@ -16,6 +15,7 @@ import {
   DEFAULT_CUSTOMIZATION_CONFIG,
   STUDIO_THEMES,
 } from '../../services/studioCustomization';
+import { AccessibleDialog } from '../ui/AccessibleDialog';
 
 interface CustomizationStudioModalProps {
   open: boolean;
@@ -80,50 +80,47 @@ export const CustomizationStudioModal: React.FC<CustomizationStudioModalProps> =
   };
 
   return (
-    <AnimatePresence>
-      {open && (
+    <AccessibleDialog
+      open={open}
+      onClose={onClose}
+      variant="centered"
+      modal={true}
+      backdropClassName="fixed inset-0 bg-black/35 backdrop-blur-xs"
+      className={`relative z-10 w-[min(94vw,680px)] h-[min(86vh,580px)] rounded-3xl border flex flex-col overflow-hidden shadow-2xl ${
+        darkMode
+          ? 'bg-zinc-900 border-zinc-800 text-zinc-100'
+          : 'bg-white border-zinc-200 text-zinc-900'
+      }`}
+    >
+      {({ titleId }) => (
         <>
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="fixed inset-0 z-50 bg-black/35 backdrop-blur-xs"
-          />
-          <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 10 }}
-            className={`fixed inset-0 m-auto z-50 w-[min(94vw,680px)] h-[min(86vh,580px)] rounded-3xl border flex flex-col overflow-hidden shadow-2xl ${
-              darkMode
-                ? 'bg-zinc-900 border-zinc-800 text-zinc-100'
-                : 'bg-white border-zinc-200 text-zinc-900'
-            }`}
-          >
-            {/* Header */}
-            <div className="px-5 py-4 border-b border-zinc-500/15 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div
-                  className="w-8 h-8 rounded-xl flex items-center justify-center text-white"
-                  style={{ backgroundColor: config.accentColor }}
-                >
-                  <Sparkles className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="text-sm font-semibold">Customize Studio</h2>
-                  <p className="text-[11px] text-zinc-500">
-                    Themes, grid geometry, precision rulers, dock layout & brand palettes
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={onClose}
-                className="p-1.5 rounded-xl hover:bg-zinc-500/15 transition"
+          {/* Header */}
+          <div className="px-5 py-4 border-b border-zinc-500/15 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div
+                className="w-8 h-8 rounded-xl flex items-center justify-center text-white"
+                style={{ backgroundColor: config.accentColor }}
               >
-                <X className="w-4 h-4" />
-              </button>
+                <Sparkles className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 id={titleId} className="text-sm font-semibold">
+                  Customize Studio
+                </h2>
+                <p className="text-[11px] text-zinc-500">
+                  Themes, grid geometry, precision rulers, dock layout & brand palettes
+                </p>
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close Customize Studio"
+              className="p-1.5 rounded-xl hover:bg-zinc-500/15 transition"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
 
             {/* Tabs */}
             <div className="px-5 py-2.5 border-b border-zinc-500/15 flex items-center gap-1.5 overflow-x-auto">
@@ -152,7 +149,12 @@ export const CustomizationStudioModal: React.FC<CustomizationStudioModalProps> =
             </div>
 
             {/* Tab Content */}
-            <div className="flex-1 overflow-y-auto p-5 space-y-5">
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="Customization options"
+              className="flex-1 overflow-y-auto p-5 space-y-5 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
+            >
               {tab === 'themes' && (
                 <>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -497,8 +499,6 @@ export const CustomizationStudioModal: React.FC<CustomizationStudioModalProps> =
                 Done
               </button>
             </div>
-          </motion.div>
-
           <ConfirmDialog
             open={confirmResetOpen}
             darkMode={darkMode}
@@ -521,6 +521,6 @@ export const CustomizationStudioModal: React.FC<CustomizationStudioModalProps> =
           />
         </>
       )}
-    </AnimatePresence>
+    </AccessibleDialog>
   );
 };
