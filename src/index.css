@@ -132,3 +132,9 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(113, 113, 122, 0.48);
 }
+
+/* W3C WCAG 2.2 Technique C43: keep focused controls clear of sticky drawer headers/footers */
+.drawer-scroll-region {
+  scroll-padding-top: 3.5rem;
+  scroll-padding-bottom: 2.5rem;
+}
