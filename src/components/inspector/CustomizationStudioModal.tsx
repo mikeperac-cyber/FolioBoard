@@ -16,6 +16,14 @@ import {
   DEFAULT_CUSTOMIZATION_CONFIG,
   STUDIO_THEMES,
 } from '../../services/studioCustomization';
+import {
+  AccessibleTab,
+  AccessibleTabList,
+  AccessibleTabPanel,
+  AccessibleTabs,
+} from '../a11y/AccessibleTabs';
+
+const CUSTOMIZATION_TABS = ['themes', 'grid', 'dock', 'palettes'] as const;
 
 interface CustomizationStudioModalProps {
   open: boolean;
@@ -125,35 +133,40 @@ export const CustomizationStudioModal: React.FC<CustomizationStudioModalProps> =
               </button>
             </div>
 
-            {/* Tabs */}
-            <div className="px-5 py-2.5 border-b border-zinc-500/15 flex items-center gap-1.5 overflow-x-auto">
-              {[
-                { id: 'themes' as const, label: 'Surface Themes', icon: <Palette className="w-3.5 h-3.5" /> },
-                { id: 'grid' as const, label: 'Grid & Rulers', icon: <Grid className="w-3.5 h-3.5" /> },
-                { id: 'dock' as const, label: 'Dock & Tools', icon: <Layout className="w-3.5 h-3.5" /> },
-                { id: 'palettes' as const, label: 'Brand Palettes', icon: <Sparkles className="w-3.5 h-3.5" /> },
-              ].map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setTab(item.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 shrink-0 transition ${
-                    tab === item.id
-                      ? 'bg-indigo-600 text-white'
-                      : darkMode
-                      ? 'text-zinc-400 hover:bg-zinc-800'
-                      : 'text-zinc-600 hover:bg-zinc-100'
-                  }`}
-                >
-                  {item.icon}
-                  <span>{item.label}</span>
-                </button>
-              ))}
-            </div>
+            {/* Tabs & Tab Content */}
+            <AccessibleTabs
+              tabs={CUSTOMIZATION_TABS}
+              activeTab={tab}
+              onChange={setTab}
+            >
+              <AccessibleTabList
+                aria-label="Studio customization sections"
+                className="px-5 py-2.5 border-b border-zinc-500/15 flex items-center gap-1.5 overflow-x-auto"
+              >
+                {[
+                  { id: 'themes' as const, label: 'Surface Themes', icon: <Palette className="w-3.5 h-3.5" /> },
+                  { id: 'grid' as const, label: 'Grid & Rulers', icon: <Grid className="w-3.5 h-3.5" /> },
+                  { id: 'dock' as const, label: 'Dock & Tools', icon: <Layout className="w-3.5 h-3.5" /> },
+                  { id: 'palettes' as const, label: 'Brand Palettes', icon: <Sparkles className="w-3.5 h-3.5" /> },
+                ].map((item) => (
+                  <AccessibleTab
+                    key={item.id}
+                    value={item.id}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 shrink-0 transition ${
+                      tab === item.id
+                        ? 'bg-indigo-600 text-white'
+                        : darkMode
+                        ? 'text-zinc-400 hover:bg-zinc-800'
+                        : 'text-zinc-600 hover:bg-zinc-100'
+                    }`}
+                  >
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </AccessibleTab>
+                ))}
+              </AccessibleTabList>
 
-            {/* Tab Content */}
-            <div className="flex-1 overflow-y-auto p-5 space-y-5">
-              {tab === 'themes' && (
+              <AccessibleTabPanel value="themes" className="flex-1 overflow-y-auto p-5 space-y-5">
                 <>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                     {(Object.keys(STUDIO_THEMES) as StudioThemeId[]).map((id) => {
@@ -215,9 +228,9 @@ export const CustomizationStudioModal: React.FC<CustomizationStudioModalProps> =
                     />
                   </div>
                 </>
-              )}
+              </AccessibleTabPanel>
 
-              {tab === 'grid' && (
+              <AccessibleTabPanel value="grid" className="flex-1 overflow-y-auto p-5 space-y-5">
                 <div className="space-y-4">
                   <div>
                     <div className="text-xs font-semibold mb-2">Grid Geometry</div>
@@ -299,9 +312,9 @@ export const CustomizationStudioModal: React.FC<CustomizationStudioModalProps> =
                     />
                   </label>
                 </div>
-              )}
+              </AccessibleTabPanel>
 
-              {tab === 'dock' && (
+              <AccessibleTabPanel value="dock" className="flex-1 overflow-y-auto p-5 space-y-5">
                 <div className="space-y-4">
                   <div className="grid grid-cols-2 gap-3">
                     <div>
@@ -376,9 +389,9 @@ export const CustomizationStudioModal: React.FC<CustomizationStudioModalProps> =
                     </div>
                   </div>
                 </div>
-              )}
+              </AccessibleTabPanel>
 
-              {tab === 'palettes' && (
+              <AccessibleTabPanel value="palettes" className="flex-1 overflow-y-auto p-5 space-y-5">
                 <div className="space-y-4">
                   <form
                     onSubmit={(e) => {
@@ -477,8 +490,8 @@ export const CustomizationStudioModal: React.FC<CustomizationStudioModalProps> =
                     })}
                   </div>
                 </div>
-              )}
-            </div>
+              </AccessibleTabPanel>
+            </AccessibleTabs>
 
             {/* Footer */}
             <div className="px-5 py-3 border-t border-zinc-500/15 flex items-center justify-between text-xs">

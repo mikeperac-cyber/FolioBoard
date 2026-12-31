@@ -2933,7 +2933,7 @@ export function App() {
         </button>
       )}
 
-      <main id="canvas-stage" tabIndex={-1} className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/50 focus-visible:ring-inset">
+      <main id="canvas-stage" tabIndex={-1} className="focus-visible:outline-2 focus-visible:outline-[var(--studio-focus-ring)]">
         <h1 className="sr-only">FolioBoard Workspace</h1>
         <CanvasStage
         elements={elements}

@@ -98,6 +98,19 @@
   animation: connectorFlow 1.1s linear infinite;
 }
 
+@layer components {
+  .focus-reveal {
+    opacity: 0;
+  }
+
+  .group:hover .focus-reveal,
+  .group:focus-within .focus-reveal,
+  .focus-reveal:focus-within,
+  .focus-reveal:focus-visible {
+    opacity: 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .atelier-flow-dash,
   .animate-pulse,
@@ -111,7 +124,6 @@
 [data-reduced-motion="true"] [class*="atelierSlide"] {
   animation: none !important;
 }
-
 /* Crisp minimal scrollbars inside drawers & widgets */
 ::-webkit-scrollbar {
   width: 5px;
