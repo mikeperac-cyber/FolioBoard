@@ -445,6 +445,9 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                 <NotebookPen className="w-3.5 h-3.5 text-amber-500" style={isNotesOpen ? { color: '#fff' } : undefined} />
                 {focusTimerLabel ? (
                   <span
+                    role="timer"
+                    aria-live="off"
+                    aria-label="Focus timer"
                     className={`font-mono text-[11px] tabular-nums font-bold ${
                       isNotesOpen ? 'text-white' : 'text-amber-600 dark:text-amber-400'
                     }`}

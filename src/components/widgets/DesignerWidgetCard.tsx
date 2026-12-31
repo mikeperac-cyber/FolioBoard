@@ -28,6 +28,7 @@ import {
   MATH_PRESETS,
   formatMathExpression,
 } from '../../services/premiumStudioEngine';
+import { useAnnounce } from '../a11y/LiveAnnouncer';
 
 interface DesignerWidgetCardProps {
   element: WidgetElement;
@@ -99,6 +100,9 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
   const [newCardAnswer, setNewCardAnswer] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [easingReplayKey, setEasingReplayKey] = useState(0);
+  const announce = useAnnounce();
+  const announceRef = useRef(announce);
+  announceRef.current = announce;
   const copyTimerRef = useRef<number | null>(null);
   const remainingRef = useRef<number>(Number(data.remainingSec) || 0);
   remainingRef.current = Number(data.remainingSec) || 0;
@@ -117,6 +121,10 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
       .writeText(val)
       .then(() => {
         setCopiedText(val);
+        announceRef.current(
+          val.length <= 40 ? `Copied ${val} to clipboard` : 'Copied to clipboard',
+          { politeness: 'polite' }
+        );
         if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
         copyTimerRef.current = window.setTimeout(() => setCopiedText(null), 1400);
       })
@@ -133,12 +141,21 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
       return;
     }
     const interval = window.setInterval(() => {
-      const next = Math.max(0, remainingRef.current - 1);
+      const prev = remainingRef.current;
+      const next = Math.max(0, prev - 1);
       remainingRef.current = next;
       liveUpdateRef.current(id, {
         remainingSec: next,
         running: next > 0,
       });
+      if (prev > 0 && next === 0) {
+        announceRef.current(
+          widgetKind === 'pomodoro-timer'
+            ? 'Pomodoro timer complete.'
+            : 'Meeting agenda timer complete.',
+          { politeness: 'polite' }
+        );
+      }
     }, 1000);
     return () => clearInterval(interval);
   }, [widgetKind, data.running, id, element.locked]);
@@ -521,7 +538,12 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
 
               <div className="flex items-center justify-between px-2 py-2">
                 <div>
-                  <div className="text-3xl font-mono font-bold tracking-tight">
+                  <div
+                    role="timer"
+                    aria-live="off"
+                    aria-label="Pomodoro timer"
+                    className="text-3xl font-mono font-bold tracking-tight"
+                  >
                     {mins}:{secs}
                   </div>
                   <div className={`text-[10px] ${mutedCls}`}>
@@ -531,7 +553,13 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => onUpdateData(id, { running: !running })}
+                    onClick={() => {
+                      const nextRunning = !running;
+                      onUpdateData(id, { running: nextRunning });
+                      announce(nextRunning ? 'Pomodoro timer started' : 'Pomodoro timer paused', {
+                        politeness: 'polite',
+                      });
+                    }}
                     className="p-2.5 rounded-xl text-white shadow-sm transition hover:opacity-90"
                     style={{ backgroundColor: color }}
                   >
@@ -1306,12 +1334,26 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="font-mono text-sm font-bold tabular-nums">
+                  <span
+                    role="timer"
+                    aria-live="off"
+                    aria-label="Meeting agenda timer"
+                    className="font-mono text-sm font-bold tabular-nums"
+                  >
                     {mm}:{ss}
                   </span>
                   <button
                     type="button"
-                    onClick={() => onUpdateData(id, { running: !data.running })}
+                    onClick={() => {
+                      const nextRunning = !data.running;
+                      onUpdateData(id, { running: nextRunning });
+                      announce(
+                        nextRunning
+                          ? 'Meeting agenda timer started'
+                          : 'Meeting agenda timer paused',
+                        { politeness: 'polite' }
+                      );
+                    }}
                     className="p-1.5 rounded-lg bg-orange-600 text-white hover:bg-orange-500"
                     title={data.running ? 'Pause timer' : 'Start topic timer'}
                   >

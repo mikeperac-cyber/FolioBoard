@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Replace, Search, X } from 'lucide-react';
 import type { CanvasElement } from '../../types/whiteboard';
 import {
@@ -6,6 +6,7 @@ import {
   searchCanvasElements,
   type CanvasSearchMatch,
 } from '../../services/commandAndSearch';
+import { useAnnounce } from '../a11y/LiveAnnouncer';
 
 interface FindReplaceBarProps {
   open: boolean;
@@ -27,11 +28,25 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
   const [query, setQuery] = useState('');
   const [replacement, setReplacement] = useState('');
   const [matchIndex, setMatchIndex] = useState(0);
+  const announce = useAnnounce();
 
   const matches = useMemo(
     () => searchCanvasElements(elements, query),
     [elements, query]
   );
+
+  useEffect(() => {
+    if (!open || !query.trim()) return;
+    const count = matches.length;
+    const message =
+      count === 0
+        ? 'No matches'
+        : `1 of ${count} ${count === 1 ? 'match' : 'matches'}`;
+    announce(message, { politeness: 'polite', debounceMs: 300 });
+    // Intentionally announce settled match counts when the search query changes,
+    // without re-announcing on element edits from replacements or match stepping.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, query, announce]);
 
   if (!open) return null;
 
@@ -43,6 +58,20 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
     const nextIdx = (safeIdx + delta + matches.length) % matches.length;
     setMatchIndex(nextIdx);
     onFocusMatch(matches[nextIdx]);
+    announce(
+      `${nextIdx + 1} of ${matches.length} ${matches.length === 1 ? 'match' : 'matches'}`,
+      { politeness: 'polite' }
+    );
+  };
+
+  const applyReplace = (res: ReturnType<typeof replaceCanvasText>) => {
+    if (res.replacedCount > 0) {
+      onApplyReplace(res.nextElements, res.changedElements, res.replacedCount);
+      announce(
+        `Replaced ${res.replacedCount} ${res.replacedCount === 1 ? 'match' : 'matches'}`,
+        { politeness: 'polite' }
+      );
+    }
   };
 
   const inputCls = `px-2.5 py-1.5 rounded-xl border text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] w-full ${
@@ -118,9 +147,7 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
             } else if (e.key === 'Enter' && activeMatch) {
               e.preventDefault();
               const res = replaceCanvasText(elements, query, replacement, [activeMatch.elementId]);
-              if (res.replacedCount > 0) {
-                onApplyReplace(res.nextElements, res.changedElements, res.replacedCount);
-              }
+              applyReplace(res);
             }
           }}
           placeholder="Replace with..."
@@ -132,9 +159,7 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
           onClick={() => {
             if (!activeMatch) return;
             const res = replaceCanvasText(elements, query, replacement, [activeMatch.elementId]);
-            if (res.replacedCount > 0) {
-              onApplyReplace(res.nextElements, res.changedElements, res.replacedCount);
-            }
+            applyReplace(res);
           }}
           className="px-2.5 py-1.5 rounded-xl border border-zinc-500/25 text-[11px] font-semibold disabled:opacity-40 hover:bg-zinc-500/10 whitespace-nowrap"
         >
@@ -145,9 +170,7 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
           disabled={matches.length === 0}
           onClick={() => {
             const res = replaceCanvasText(elements, query, replacement);
-            if (res.replacedCount > 0) {
-              onApplyReplace(res.nextElements, res.changedElements, res.replacedCount);
-            }
+            applyReplace(res);
           }}
           className="px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold disabled:opacity-40 whitespace-nowrap"
         >

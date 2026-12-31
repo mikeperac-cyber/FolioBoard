@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { AI_PROVIDERS, isProviderReady } from '../../data/aiProviders';
+import { useAnnounce } from '../a11y/LiveAnnouncer';
 import {
   autoClusterStickies,
   runAIDesignAssistant,
@@ -120,6 +121,7 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
   })();
 
   const hasKey = isProviderReady(activeDef.id, aiVault);
+  const announce = useAnnounce();
 
   const triggerIntent = async (
     intent: AIAssistIntent,
@@ -159,6 +161,9 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
     setMessages(nextHistory);
     if (!customPrompt) setPrompt('');
     setBusy(true);
+    announce(`Crafting visuals with ${activeDef.name} (${activeModel})…`, {
+      politeness: 'polite',
+    });
 
     const res = await runAIDesignAssistant({
       intent,
@@ -197,6 +202,23 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
       },
     ]);
     setBusy(false);
+
+    const spawnedCount = res.spawnedElements?.length ?? 0;
+    const updatedCount = res.updatedElements?.length ?? 0;
+    const completionDetails: string[] = [];
+    if (spawnedCount > 0) {
+      completionDetails.push(`added ${spawnedCount} canvas ${spawnedCount === 1 ? 'item' : 'items'}`);
+    }
+    if (updatedCount > 0) {
+      completionDetails.push(`updated ${updatedCount} ${updatedCount === 1 ? 'item' : 'items'}`);
+    }
+    const providerLabel = res.providerLabel || activeDef.name;
+    announce(
+      completionDetails.length > 0
+        ? `AI Copilot finished (${providerLabel}): ${completionDetails.join(', ')}.`
+        : `AI Copilot response ready from ${providerLabel}.`,
+      { politeness: 'polite' }
+    );
   };
 
   const handleCluster = () => {
@@ -212,6 +234,7 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
           timestamp: Date.now(),
         },
       ]);
+      announce('No sticky notes available to cluster.', { politeness: 'polite' });
       return;
     }
     onUpdateElements(updated);
@@ -225,6 +248,9 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
         timestamp: Date.now(),
       },
     ]);
+    announce(`Organized ${movedCount} sticky notes into color-grouped columns.`, {
+      politeness: 'polite',
+    });
   };
 
   const renderFormatted = (raw: string) => {
@@ -577,7 +603,13 @@ export const AICopilotDrawer: React.FC<AICopilotDrawerProps> = ({
           </div>
 
           {/* Conversation Stream */}
-          <div ref={scrollRef} className="flex-1 overflow-y-auto drawer-scroll-region p-3.5 space-y-3 text-xs">
+          <div
+            ref={scrollRef}
+            role="log"
+            aria-live="polite"
+            aria-label="AI Copilot conversation"
+            className="flex-1 overflow-y-auto drawer-scroll-region p-3.5 space-y-3 text-xs"
+          >
             {messages.map((m) => (
               <div
                 key={m.id}
