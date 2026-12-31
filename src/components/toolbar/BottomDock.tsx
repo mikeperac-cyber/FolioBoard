@@ -225,6 +225,7 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
       {showStyleBar && isLeftDock && (
         <div className="fixed bottom-4 inset-x-0 z-40 pointer-events-none flex justify-center px-3">
           <div
+            data-chrome-occluder="bottom"
             className={`pointer-events-auto flex items-center gap-2 px-3 py-1.5 rounded-2xl flex-wrap justify-center max-w-[92vw] ${surfaceCls}`}
           >
             {DESIGN_PALETTE.map((swatch) => {
@@ -300,6 +301,7 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
       <AnimatePresence>
         {showStyleBar && !isLeftDock && (
           <motion.div
+            data-chrome-occluder="bottom"
             initial={reducedMotion ? { opacity: 1 } : { opacity: 0, y: 10, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.96 }}
@@ -617,6 +619,7 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
       {/* Primary Toolbox Dock */}
       <nav
         aria-label="Canvas Toolbox"
+        data-chrome-occluder={isLeftDock ? 'left' : 'bottom'}
         className={`pointer-events-auto flex ${
           isLeftDock
             ? 'order-1 flex-col max-h-[82vh] overflow-y-auto'
@@ -736,6 +739,7 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
         {/* 10 Designer Widgets Launcher */}
         <button
           type="button"
+          data-slot-trigger="widgets"
           onClick={() => {
             setShapesMenuOpen(false);
             setStampsMenuOpen(false);
@@ -769,6 +773,7 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
         {/* AI Copilot Dock Pill */}
         <button
           type="button"
+          data-slot-trigger="aiCopilot"
           onClick={() => {
             setShapesMenuOpen(false);
             setStampsMenuOpen(false);
