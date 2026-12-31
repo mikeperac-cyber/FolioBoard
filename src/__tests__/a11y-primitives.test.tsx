@@ -251,6 +251,11 @@ describe('Shared React accessibility hooks, primitives, and focus-reveal classes
     expect(onDeleteBookmark).not.toHaveBeenCalled();
 
     click(deleteBookmarkBtn!);
+    expect(onDeleteBookmark).not.toHaveBeenCalled();
+    expect(deleteBookmarkBtn!.getAttribute('aria-label')).toBe(
+      'Confirm delete bookmark Hero Section'
+    );
+    click(deleteBookmarkBtn!);
     expect(onDeleteBookmark).toHaveBeenCalledTimes(1);
     expect(onDeleteBookmark).toHaveBeenCalledWith('bm-1');
     expect(onJumpBookmark).toHaveBeenCalledTimes(1);
@@ -439,6 +444,14 @@ describe('Shared React accessibility hooks, primitives, and focus-reveal classes
     expect(onDeleteBoard).not.toHaveBeenCalled();
 
     click(deleteRoadmapBtn!);
+    expect(onDeleteBoard).not.toHaveBeenCalled();
+    const confirmDialog = document.querySelector('[role="alertdialog"]');
+    expect(confirmDialog).not.toBeNull();
+    const confirmDeleteBtn = Array.from(confirmDialog!.querySelectorAll('button')).find(
+      (b) => b.textContent === 'Delete Board'
+    );
+    expect(confirmDeleteBtn).toBeDefined();
+    click(confirmDeleteBtn!);
     expect(onDeleteBoard).toHaveBeenCalledTimes(1);
     expect(onDeleteBoard).toHaveBeenCalledWith('b-1');
     expect(onSelectBoard).toHaveBeenCalledTimes(1);
