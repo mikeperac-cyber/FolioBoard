@@ -37,6 +37,16 @@ export const WidgetsDrawer: React.FC<WidgetsDrawerProps> = ({
     <AnimatePresence>
       {open && (
         <motion.div
+          role="dialog"
+          aria-label="Studio Widgets"
+          data-chrome-occluder="bottom"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              onClose();
+            }
+          }}
           initial={reducedMotion ? { opacity: 1 } : { opacity: 0, y: 18, scale: 0.96 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.97 }}
@@ -59,6 +69,7 @@ export const WidgetsDrawer: React.FC<WidgetsDrawerProps> = ({
             <IconButton
               label="Close Studio Widgets"
               onClick={onClose}
+              aria-label="Close Studio Widgets"
               className="p-1.5 rounded-xl hover:bg-zinc-500/15 transition"
             >
               <X className="w-4 h-4" />
@@ -85,7 +96,7 @@ export const WidgetsDrawer: React.FC<WidgetsDrawerProps> = ({
             ))}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[52vh] overflow-y-auto pr-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[52vh] overflow-y-auto drawer-scroll-region pr-1">
             {visibleWidgets.map((w, idx) => (
               <button
                 key={w.kind}

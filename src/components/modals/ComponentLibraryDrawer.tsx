@@ -66,6 +66,15 @@ export const ComponentLibraryDrawer: React.FC<ComponentLibraryDrawerProps> = ({
             className="fixed inset-0 bg-black/35 backdrop-blur-xs"
           />
           <motion.aside
+            aria-label="Component Library"
+            data-chrome-occluder="right"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                onClose();
+              }
+            }}
             initial={{ x: 380, opacity: 0.7 }}
             animate={{ x: 0, opacity: 1 }}
             exit={{ x: 380, opacity: 0.7 }}
@@ -151,7 +160,7 @@ export const ComponentLibraryDrawer: React.FC<ComponentLibraryDrawerProps> = ({
             </div>
 
             {/* Saved Components Grid */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-2">
+            <div className="flex-1 overflow-y-auto drawer-scroll-region p-4 space-y-2">
               {filtered.length === 0 ? (
                 <div className="py-12 text-center space-y-2 text-xs text-zinc-500">
                   <Layers className="w-6 h-6 mx-auto opacity-45" />

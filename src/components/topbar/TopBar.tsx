@@ -194,11 +194,13 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
 
   return (
     <header
+      data-chrome-occluder="top"
       className={`fixed ${showRulers ? 'top-6 left-6 right-3' : 'top-3 inset-x-3'} z-40 pointer-events-none flex items-center justify-between gap-1.5 overflow-x-auto no-scrollbar`}
     >
       {/* Left Brand + Board + AI Copilot + Templates + Sign-In/Keys + Present + Export Island */}
       <div className={islandCls}>
         <IconButton
+          data-slot-trigger="workspace"
           onClick={onOpenWorkspace}
           label="Multi-Board Workspace"
           tooltip="Multi-Board Workspace, Folders & Named Snapshots"
@@ -227,6 +229,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
 
         {/* AI Design Copilot Trigger */}
         <IconButton
+          data-slot-trigger="aiCopilot"
           onClick={onToggleAICopilot}
           label="AI Design & Ideation Copilot"
           tooltip="Open AI Design & Ideation Copilot (Ctrl/Cmd + K)"
@@ -332,6 +335,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
 
         {/* Time-Travel Replay & Visual Branching */}
         <IconButton
+          data-slot-trigger="timeline"
           onClick={onToggleTimeline}
           label="Time-Travel Replay Scrubber & Visual Canvas Branching"
           expanded={isTimelineOpen}
@@ -368,6 +372,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
             <kbd className="hidden 2xl:inline text-[9px] font-mono opacity-70">⌘P</kbd>
           </IconButton>
           <IconButton
+            data-slot-trigger="layers"
             onClick={onToggleLayers}
             label="Layers & Camera Bookmarks"
             tooltip="Layers & Camera Bookmarks (Ctrl+Shift+O)"
@@ -462,6 +467,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
               </span>
 
               <IconButton
+                data-slot-trigger="notes"
                 onClick={onToggleNotes}
                 label="Personal Scratchpad, Checklist & Focus Timer"
                 expanded={isNotesOpen}
@@ -651,6 +657,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
 
           {/* Settings (20 Feature Toggles) Button */}
           <IconButton
+            data-slot-trigger="settings"
             onClick={onOpenSettings}
             label="Studio Settings (20 Feature Toggles)"
             expanded={isSettingsOpen}

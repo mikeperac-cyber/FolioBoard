@@ -60,6 +60,7 @@ interface PropertiesInspectorProps {
   onFlip?: (axis: 'horizontal' | 'vertical') => void;
   onBeautifyStroke?: () => void;
   onSaveAsComponent?: () => void;
+  suppressed?: boolean;
 }
 
 export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.memo(({
@@ -81,6 +82,7 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
   onFlip,
   onBeautifyStroke,
   onSaveAsComponent,
+  suppressed = false,
 }) => {
   const first = selectedElements[0];
   const [geomDraft, setGeomDraft] = useState({ x: '', y: '', w: '', h: '' });
@@ -126,7 +128,7 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
     }
   }, [selectedElements, first?.id, first?.x, first?.y, first?.width, first?.height, first?.type]);
 
-  if (selectedElements.length === 0) return null;
+  if (selectedElements.length === 0 || suppressed) return null;
 
   const ids = selectedElements.map((e) => e.id);
   const movableIds = selectedElements
@@ -195,7 +197,10 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
   return (
     <aside
       aria-label="Properties Inspector"
-      className={`fixed top-20 right-4 z-30 w-64 max-h-[calc(100vh-150px)] overflow-y-auto rounded-2xl border p-3.5 backdrop-blur-md shadow-xl space-y-3 ${
+      data-chrome-occluder="right"
+      aria-hidden={suppressed || undefined}
+      inert={suppressed || undefined}
+      className={`fixed top-20 right-4 z-30 w-64 max-h-[calc(100vh-150px)] overflow-y-auto drawer-scroll-region rounded-2xl border p-3.5 backdrop-blur-md shadow-xl space-y-3 ${
         darkMode
           ? 'bg-zinc-900/92 border-zinc-800 text-zinc-100'
           : 'bg-white/92 border-zinc-200 text-zinc-900'

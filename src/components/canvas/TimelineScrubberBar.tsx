@@ -68,6 +68,16 @@ export const TimelineScrubberBar: React.FC<TimelineScrubberBarProps> = ({
 
   return (
     <div
+      role="region"
+      aria-label="Time-Travel Replay Scrubber"
+      data-chrome-occluder="bottom"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          onClose();
+        }
+      }}
       className={`fixed bottom-20 left-1/2 -translate-x-1/2 z-40 w-[min(92vw,840px)] px-4 py-2.5 rounded-2xl border shadow-2xl backdrop-blur-xl flex flex-wrap items-center gap-3 ${
         darkMode
           ? 'bg-zinc-950/92 border-zinc-800 text-zinc-100'
