@@ -35,6 +35,7 @@ import {
   buildElementCssSnippet,
   buildElementTailwindClasses,
 } from '../../services/studioWorkflows';
+import { IconButton } from '../ui/IconButton';
 
 export type ElementPatchInput =
   | Partial<CanvasElement>
@@ -215,32 +216,30 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
           </span>
         </div>
         <div className="flex items-center gap-1">
-          <button
-            type="button"
-            title="Copy Style (Alt+C)"
+          <IconButton
+            label="Copy Style (Alt+C)"
             onClick={onCopyStyle}
             className={btnCls}
           >
             <Pipette className="w-3 h-3" />
-          </button>
+          </IconButton>
           {copiedStyle && (
-            <button
-              type="button"
-              title="Paste Style (Alt+V)"
+            <IconButton
+              label="Paste Style (Alt+V)"
               onClick={onPasteStyle}
               className="p-1.5 rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 transition"
             >
               <Paintbrush className="w-3 h-3" />
-            </button>
+            </IconButton>
           )}
-          <button
-            type="button"
-            title={allLocked ? 'Unlock (Ctrl+Shift+L)' : 'Lock (Ctrl+Shift+L)'}
+          <IconButton
+            label={allLocked ? 'Unlock (Ctrl+Shift+L)' : 'Lock (Ctrl+Shift+L)'}
+            pressed={allLocked}
             onClick={onToggleLock}
             className={`${btnCls} ${allLocked ? 'bg-amber-500/20 text-amber-500 border-amber-500/40' : ''}`}
           >
             {allLocked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
-          </button>
+          </IconButton>
         </div>
       </div>
 
@@ -813,62 +812,58 @@ export const PropertiesInspector: React.FC<PropertiesInspectorProps> = React.mem
             Pro Layout & Group
           </div>
           <div className="grid grid-cols-6 gap-1">
-            <button type="button" title="Align Left" onClick={() => onAlign('left')} className={btnCls}>
+            <IconButton label="Align Left" onClick={() => onAlign('left')} className={btnCls}>
               <AlignStartVertical className="w-3.5 h-3.5" />
-            </button>
-            <button type="button" title="Align Center" onClick={() => onAlign('center-h')} className={btnCls}>
+            </IconButton>
+            <IconButton label="Align Center" onClick={() => onAlign('center-h')} className={btnCls}>
               <AlignCenterVertical className="w-3.5 h-3.5" />
-            </button>
-            <button type="button" title="Align Right" onClick={() => onAlign('right')} className={btnCls}>
+            </IconButton>
+            <IconButton label="Align Right" onClick={() => onAlign('right')} className={btnCls}>
               <AlignEndVertical className="w-3.5 h-3.5" />
-            </button>
-            <button type="button" title="Align Top" onClick={() => onAlign('top')} className={btnCls}>
+            </IconButton>
+            <IconButton label="Align Top" onClick={() => onAlign('top')} className={btnCls}>
               <AlignStartHorizontal className="w-3.5 h-3.5" />
-            </button>
-            <button type="button" title="Align Middle" onClick={() => onAlign('middle-v')} className={btnCls}>
+            </IconButton>
+            <IconButton label="Align Middle" onClick={() => onAlign('middle-v')} className={btnCls}>
               <AlignCenterHorizontal className="w-3.5 h-3.5" />
-            </button>
-            <button type="button" title="Align Bottom" onClick={() => onAlign('bottom')} className={btnCls}>
+            </IconButton>
+            <IconButton label="Align Bottom" onClick={() => onAlign('bottom')} className={btnCls}>
               <AlignEndHorizontal className="w-3.5 h-3.5" />
-            </button>
+            </IconButton>
           </div>
           <div className="grid grid-cols-4 gap-1">
             {selectedElements.length >= 3 && (
               <>
-                <button
-                  type="button"
-                  title="Distribute Horizontally"
+                <IconButton
+                  label="Distribute Horizontally"
                   onClick={() => onDistribute('horizontal')}
                   className={btnCls}
                 >
                   <Columns3 className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  title="Distribute Vertically"
+                </IconButton>
+                <IconButton
+                  label="Distribute Vertically"
                   onClick={() => onDistribute('vertical')}
                   className={btnCls}
                 >
                   <Columns3 className="w-3.5 h-3.5 rotate-90" />
-                </button>
+                </IconButton>
               </>
             )}
-            <button
-              type="button"
-              title="Match Size"
+            <IconButton
+              label="Match Size"
               onClick={() => onMatchSize('both')}
               className={btnCls}
             >
               <Expand className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              title="Tidy into Grid"
+            </IconButton>
+            <IconButton
+              label="Tidy into Grid"
               onClick={onTidyGrid}
               className={btnCls}
             >
               <LayoutGrid className="w-3.5 h-3.5" />
-            </button>
+            </IconButton>
           </div>
           <div className="flex items-center gap-1">
             <button

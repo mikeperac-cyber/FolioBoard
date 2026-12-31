@@ -2,6 +2,7 @@ import React from 'react';
 import { AlertTriangle, Bot, CheckCircle2, Loader2, Play } from 'lucide-react';
 import type { AgentNodeElement, AIProviderId } from '../../types/whiteboard';
 import { AI_PROVIDERS } from '../../data/aiProviders';
+import { AccessibleInput, AccessibleSelect, AccessibleTextarea } from '../ui/FormField';
 
 interface AgentNodeCardProps {
   element: AgentNodeElement;
@@ -66,8 +67,9 @@ export const AgentNodeCard: React.FC<AgentNodeCardProps> = ({
         style={{ backgroundColor: `${element.color || providerDef.accentColor}16` }}
       >
         <div className="flex items-center gap-1.5 min-w-0 flex-1">
-          <Bot className="w-4 h-4 shrink-0" style={{ color: element.color }} />
-          <input
+          <Bot className="w-4 h-4 shrink-0" style={{ color: element.color }} aria-hidden="true" />
+          <AccessibleInput
+            srOnlyLabel="Agent role title"
             type="text"
             value={element.roleTitle}
             onPointerDown={(e) => e.stopPropagation()}
@@ -85,7 +87,8 @@ export const AgentNodeCard: React.FC<AgentNodeCardProps> = ({
         onPointerDown={(e) => e.stopPropagation()}
       >
         <div className="grid grid-cols-2 gap-1.5">
-          <select
+          <AccessibleSelect
+            srOnlyLabel="Agent AI provider"
             value={element.providerId}
             onChange={(e) => {
               const nextId = e.target.value as AIProviderId;
@@ -101,9 +104,10 @@ export const AgentNodeCard: React.FC<AgentNodeCardProps> = ({
                 {p.name}
               </option>
             ))}
-          </select>
+          </AccessibleSelect>
 
-          <select
+          <AccessibleSelect
+            srOnlyLabel="Agent AI model"
             value={element.model}
             onChange={(e) => onChange({ model: e.target.value })}
             className={`px-2 py-1 rounded-lg border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] truncate ${
@@ -115,12 +119,13 @@ export const AgentNodeCard: React.FC<AgentNodeCardProps> = ({
                 {m}
               </option>
             ))}
-          </select>
+          </AccessibleSelect>
         </div>
 
         <div className="flex items-center justify-between gap-1.5">
           <span className="opacity-65 font-medium">Output:</span>
-          <select
+          <AccessibleSelect
+            srOnlyLabel="Agent output mode"
             value={element.outputMode}
             onChange={(e) =>
               onChange({
@@ -135,10 +140,11 @@ export const AgentNodeCard: React.FC<AgentNodeCardProps> = ({
             <option value="visual">Editable Visual Diagram</option>
             <option value="stickies">Sticky Note Cluster</option>
             <option value="ui-card">Interactive UI Card</option>
-          </select>
+          </AccessibleSelect>
         </div>
 
-        <textarea
+        <AccessibleTextarea
+          srOnlyLabel="Agent prompt instructions"
           rows={2}
           value={element.promptTemplate}
           onChange={(e) => onChange({ promptTemplate: e.target.value })}

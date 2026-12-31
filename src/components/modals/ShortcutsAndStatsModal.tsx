@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { BarChart3, Keyboard, X } from 'lucide-react';
 import type { CanvasElement } from '../../types/whiteboard';
 import { computeBoardAnalytics } from '../../services/commandAndSearch';
+import { IconButton } from '../ui/IconButton';
 
 interface ShortcutsAndStatsModalProps {
   open: boolean;
@@ -73,13 +74,13 @@ export const ShortcutsAndStatsModal: React.FC<ShortcutsAndStatsModalProps> = ({
                 <Keyboard className="w-4 h-4 text-indigo-500" />
                 <h2 className="text-sm font-semibold">Keyboard Shortcuts & Live Board Telemetry</h2>
               </div>
-              <button
-                type="button"
+              <IconButton
+                label="Close Keyboard Shortcuts & Live Board Telemetry"
                 onClick={onClose}
                 className="p-1.5 rounded-xl hover:bg-zinc-500/15"
               >
                 <X className="w-4 h-4" />
-              </button>
+              </IconButton>
             </div>
 
             <div className="flex-1 overflow-y-auto p-5 space-y-5">

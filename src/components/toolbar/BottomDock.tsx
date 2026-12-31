@@ -51,6 +51,8 @@ import type {
 } from '../../types/whiteboard';
 import { DESIGN_PALETTE } from '../../data/settingsRegistry';
 import { STUDIO_STAMPS } from '../../services/embedAndCodeEngine';
+import { IconButton } from '../ui/IconButton';
+import { AccessibleInput } from '../ui/FormField';
 
 interface BottomDockProps {
   activeTool: ToolType;
@@ -231,10 +233,10 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
             {DESIGN_PALETTE.map((swatch) => {
               const selected = activeColor.toLowerCase() === swatch.hex.toLowerCase();
               return (
-                <button
+                <IconButton
                   key={swatch.hex}
-                  type="button"
-                  title={`${swatch.name} (${swatch.hex})`}
+                  label={`${swatch.name} (${swatch.hex})`}
+                  pressed={selected}
                   onClick={() => onSelectColor(swatch.hex)}
                   className={`w-5 h-5 rounded-full transition-transform ${
                     selected
@@ -250,40 +252,40 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
             })}
             {selectedCount > 0 && (
               <div className="flex items-center gap-1 pl-2 border-l border-zinc-500/20">
-                <button
-                  type="button"
+                <IconButton
                   onClick={onCopyStyle}
-                  title="Copy Style (Alt+C)"
+                  label="Copy Style"
+                  tooltip="Copy Style (Alt+C)"
                   className="p-1.5 rounded-lg hover:bg-zinc-500/15 transition"
                 >
                   <Pipette className="w-3.5 h-3.5" />
-                </button>
+                </IconButton>
                 {copiedStyle && (
-                  <button
-                    type="button"
+                  <IconButton
                     onClick={onPasteStyle}
-                    title="Paste Style (Alt+V)"
+                    label="Paste Style"
+                    tooltip="Paste Style (Alt+V)"
                     className="p-1.5 rounded-lg bg-indigo-500/15 text-indigo-500 hover:bg-indigo-500/25 transition"
                   >
                     <Paintbrush className="w-3.5 h-3.5" />
-                  </button>
+                  </IconButton>
                 )}
-                <button
-                  type="button"
+                <IconButton
                   onClick={onDuplicateSelected}
-                  title="Duplicate (Ctrl+D)"
+                  label="Duplicate selected"
+                  tooltip="Duplicate (Ctrl+D)"
                   className="p-1.5 rounded-lg hover:bg-zinc-500/15 transition"
                 >
                   <Copy className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
+                </IconButton>
+                <IconButton
                   onClick={onDeleteSelected}
-                  title="Delete"
+                  label="Delete selected"
+                  tooltip="Delete"
                   className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/15 transition"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                </IconButton>
               </div>
             )}
           </div>
@@ -313,10 +315,10 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
               {DESIGN_PALETTE.map((swatch) => {
                 const selected = activeColor.toLowerCase() === swatch.hex.toLowerCase();
                 return (
-                  <button
+                  <IconButton
                     key={swatch.hex}
-                    type="button"
-                    title={`${swatch.name} (${swatch.hex})`}
+                    label={`${swatch.name} (${swatch.hex})`}
+                    pressed={selected}
                     onClick={() => onSelectColor(swatch.hex)}
                     className={`w-5 h-5 rounded-full transition-transform relative ${
                       selected
@@ -332,17 +334,17 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
               })}
 
               {customSwatches.slice(0, 4).map((hex, i) => (
-                <button
+                <IconButton
                   key={`${hex}-${i}`}
-                  type="button"
-                  title={`Brand Swatch (${hex})`}
+                  label={`Brand Swatch (${hex})`}
+                  pressed={activeColor.toLowerCase() === hex.toLowerCase()}
                   onClick={() => onSelectColor(hex)}
                   className="w-4 h-4 rounded-md border border-black/15 hover:scale-110 transition-transform"
                   style={{ backgroundColor: hex }}
                 />
               ))}
 
-              <label
+              <div
                 title="Custom Color Wheel"
                 className="w-5 h-5 rounded-full overflow-hidden border border-zinc-400/40 cursor-pointer flex items-center justify-center ml-0.5"
                 style={{
@@ -350,13 +352,14 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
                     'conic-gradient(from 90deg, #f43f5e, #f59e0b, #fde047, #10b981, #0ea5e9, #6366f1, #ec4899, #f43f5e)',
                 }}
               >
-                <input
+                <AccessibleInput
                   type="color"
                   value={activeColor}
                   onChange={(e) => onSelectColor(e.target.value)}
+                  srOnlyLabel="Custom Color Wheel"
                   className="opacity-0 w-full h-full cursor-pointer"
                 />
-              </label>
+              </div>
             </div>
 
             {/* Stroke Width Selector */}
@@ -367,11 +370,11 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
               selectedCount > 0) && (
               <div className="flex items-center gap-1 pl-2 border-l border-zinc-500/20">
                 {[2, 4, 8].map((w) => (
-                  <button
+                  <IconButton
                     key={w}
-                    type="button"
                     onClick={() => onSelectStrokeWidth(w)}
-                    title={`Stroke ${w}px`}
+                    label={`Stroke ${w}px`}
+                    pressed={strokeWidth === w}
                     className={`w-7 h-6 rounded-lg flex items-center justify-center transition ${
                       strokeWidth === w
                         ? 'bg-indigo-500/15 text-indigo-500'
@@ -382,15 +385,16 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
                       className="rounded-full bg-current"
                       style={{ width: 14, height: Math.max(2, w * 0.75) }}
                     />
-                  </button>
+                  </IconButton>
                 ))}
               </div>
             )}
 
             {isShapeActive && (
-              <button
-                type="button"
+              <IconButton
                 onClick={onToggleShapeFilled}
+                label={shapeFilled ? 'Shape style: Filled' : 'Shape style: Outline'}
+                pressed={shapeFilled}
                 className={`px-2 py-0.5 rounded-lg text-[11px] font-medium border transition ${
                   shapeFilled
                     ? 'bg-indigo-500 text-white border-indigo-500'
@@ -398,125 +402,121 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
                 }`}
               >
                 {shapeFilled ? 'Filled' : 'Outline'}
-              </button>
+              </IconButton>
             )}
 
             {hasSelectedConnector && (
-              <button
-                type="button"
+              <IconButton
                 onClick={onToggleSelectedConnectorFlow}
+                label="Toggle Flow Pulse"
                 className="px-2.5 py-0.5 rounded-lg text-[11px] font-semibold bg-indigo-500/12 text-indigo-500 hover:bg-indigo-500/20 transition"
               >
                 Toggle Flow Pulse
-              </button>
+              </IconButton>
             )}
 
             {connectableSelectedCount >= 2 && (
-              <button
-                type="button"
+              <IconButton
                 onClick={onConnectSelected}
-                title="Chain-connect selected items"
+                label={`Chain-connect ${connectableSelectedCount} selected items`}
+                tooltip="Chain-connect selected items"
                 className="px-2.5 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold flex items-center gap-1 shadow-xs transition"
               >
                 <Cable className="w-3 h-3" /> Link {connectableSelectedCount}
-              </button>
+              </IconButton>
             )}
 
             {selectedCount >= 2 && (
               <div className="flex items-center gap-1 pl-2 border-l border-zinc-500/20">
-                <button
-                  type="button"
+                <IconButton
                   onClick={onQuickAlignCenter}
-                  title="Align Centers"
+                  label="Align Centers"
                   className="p-1.5 rounded-lg hover:bg-zinc-500/15 transition"
                 >
                   <AlignCenterVertical className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
+                </IconButton>
+                <IconButton
                   onClick={onQuickTidyGrid}
-                  title="Tidy into Grid"
+                  label="Tidy into Grid"
                   className="p-1.5 rounded-lg hover:bg-zinc-500/15 transition"
                 >
                   <LayoutGrid className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
+                </IconButton>
+                <IconButton
                   onClick={onGroupSelected}
-                  title="Group (Ctrl+G)"
+                  label="Group selected"
+                  tooltip="Group (Ctrl+G)"
                   className="p-1.5 rounded-lg hover:bg-zinc-500/15 transition"
                 >
                   <Group className="w-3.5 h-3.5" />
-                </button>
+                </IconButton>
               </div>
             )}
 
             {connectableSelectedCount >= 1 && (
               <>
-                <button
-                  type="button"
+                <IconButton
                   onClick={onAIBranchSelected}
-                  title="AI-generate 4 connected sticky branches"
+                  label="AI-generate 4 connected sticky branches"
                   className="px-2.5 py-1 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:opacity-95 text-white text-[11px] font-semibold flex items-center gap-1 shadow-xs transition"
                 >
                   <GitBranch className="w-3 h-3" /> AI Branch
-                </button>
-                <button
-                  type="button"
+                </IconButton>
+                <IconButton
                   onClick={onAISketchToUISelected}
-                  title="Synthesize a live interactive UI card from selection"
+                  label="Synthesize a live interactive UI card from selection"
                   className="px-2.5 py-1 rounded-xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 hover:opacity-95 text-white text-[11px] font-semibold flex items-center gap-1 shadow-xs transition"
                 >
                   <AppWindow className="w-3 h-3" /> Sketch → UI
-                </button>
+                </IconButton>
               </>
             )}
 
             {selectedCount > 0 && (
               <div className="flex items-center gap-1 pl-2 border-l border-zinc-500/20">
                 <span className="text-[10px] font-mono opacity-65 px-1">{selectedCount} sel</span>
-                <button
-                  type="button"
+                <IconButton
                   onClick={onCopyStyle}
-                  title="Copy Style (Alt+C)"
+                  label="Copy Style"
+                  tooltip="Copy Style (Alt+C)"
                   className="p-1.5 rounded-lg hover:bg-zinc-500/15 transition"
                 >
                   <Pipette className="w-3.5 h-3.5" />
-                </button>
+                </IconButton>
                 {copiedStyle && (
-                  <button
-                    type="button"
+                  <IconButton
                     onClick={onPasteStyle}
-                    title="Paste Style (Alt+V)"
+                    label="Paste Style"
+                    tooltip="Paste Style (Alt+V)"
                     className="p-1.5 rounded-lg bg-indigo-500/15 text-indigo-500 hover:bg-indigo-500/25 transition"
                   >
                     <Paintbrush className="w-3.5 h-3.5" />
-                  </button>
+                  </IconButton>
                 )}
-                <button
-                  type="button"
+                <IconButton
                   onClick={onToggleLockSelected}
-                  title="Lock/Unlock (Ctrl+Shift+L)"
+                  label="Lock or unlock selected"
+                  tooltip="Lock/Unlock (Ctrl+Shift+L)"
                   className="p-1.5 rounded-lg hover:bg-zinc-500/15 transition"
                 >
                   <Lock className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
+                </IconButton>
+                <IconButton
                   onClick={onDuplicateSelected}
-                  title="Duplicate (Ctrl+D)"
+                  label="Duplicate selected"
+                  tooltip="Duplicate (Ctrl+D)"
                   className="p-1.5 rounded-lg hover:bg-zinc-500/15 transition"
                 >
                   <Copy className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
+                </IconButton>
+                <IconButton
                   onClick={onDeleteSelected}
-                  title="Delete (Backspace / Del)"
+                  label="Delete selected"
+                  tooltip="Delete (Backspace / Del)"
                   className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/15 transition"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                </IconButton>
               </div>
             )}
           </motion.div>
@@ -536,9 +536,10 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
             } ${surfaceCls}`}
           >
             {STUDIO_STAMPS.map((st) => (
-              <button
+              <IconButton
                 key={st.kind}
-                type="button"
+                label={`Stamp: ${st.label}`}
+                pressed={activeStampKind === st.kind && activeTool === 'stamp'}
                 onClick={() => {
                   onSelectStampKind(st.kind);
                   onSelectTool('stamp');
@@ -552,7 +553,7 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
                 style={{ backgroundColor: st.bg, color: st.fg, borderColor: st.border }}
               >
                 {st.label}
-              </button>
+              </IconButton>
             ))}
           </motion.div>
         )}
@@ -573,9 +574,10 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
             {SHAPE_TOOLS.map((st) => {
               const active = activeTool === st.id;
               return (
-                <button
+                <IconButton
                   key={st.id}
-                  type="button"
+                  label={`${st.label} (${st.shortcut})`}
+                  pressed={active}
                   onClick={() => {
                     setLastShapeTool(st.id);
                     onSelectTool(st.id);
@@ -592,7 +594,7 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
                   {st.icon}
                   <span className="hidden sm:inline">{st.label}</span>
                   <kbd className="text-[10px] font-mono opacity-60">{st.shortcut}</kbd>
-                </button>
+                </IconButton>
               );
             })}
           </motion.div>
@@ -612,11 +614,11 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
         {visibleDockItems.map((item) => {
           const isActive = activeTool === item.id && !isWidgetsOpen;
           return (
-            <button
+            <IconButton
               key={item.id}
-              type="button"
-              title={item.label}
-              aria-label={item.label}
+              label={item.label}
+              pressed={isActive}
+              expanded={item.id === 'stamp' ? stampsMenuOpen : undefined}
               onClick={() => {
                 setShapesMenuOpen(false);
                 if (item.id === 'stamp') {
@@ -646,15 +648,15 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
                 />
               )}
               <span className="relative z-10">{item.icon}</span>
-            </button>
+            </IconButton>
           );
         })}
 
         {/* Shapes Group Button */}
-        <button
-          type="button"
-          title={`Shapes (${currentShapeMeta.label})`}
-          aria-label="Shapes"
+        <IconButton
+          label={`Shapes (${currentShapeMeta.label})`}
+          pressed={isShapeActive && !isWidgetsOpen}
+          expanded={shapesMenuOpen}
           onClick={() => {
             setStampsMenuOpen(false);
             if (!isShapeActive) {
@@ -681,15 +683,14 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
           )}
           <span className="relative z-10 flex items-center gap-1">
             {currentShapeMeta.icon}
-            <span className="text-[9px] opacity-70">▾</span>
+            <span className="text-[9px] opacity-70" aria-hidden="true">▾</span>
           </span>
-        </button>
+        </IconButton>
 
         {/* Insert Image / Screenshot Tool (I) */}
-        <button
-          type="button"
-          title="Insert Image / PDF / CSV (or Paste Ctrl+V)"
-          aria-label="Insert Image"
+        <IconButton
+          label="Insert Image"
+          tooltip="Insert Image / PDF / CSV (or Paste Ctrl+V)"
           onClick={() => {
             setShapesMenuOpen(false);
             setStampsMenuOpen(false);
@@ -702,12 +703,13 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
           }`}
         >
           <ImagePlus className="w-4 h-4" />
-        </button>
-        <input
+        </IconButton>
+        <AccessibleInput
           ref={imageInputRef}
           type="file"
           accept="image/*,.pdf,application/pdf,.csv,text/csv"
           multiple
+          srOnlyLabel="Insert Image, PDF, or CSV file"
           className="hidden"
           onChange={(e) => {
             if (e.target.files && e.target.files.length > 0) {
@@ -720,15 +722,16 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
         <div className={isLeftDock ? 'h-px w-6 bg-zinc-500/20 my-1' : 'w-px h-6 bg-zinc-500/20 mx-1'} />
 
         {/* 10 Designer Widgets Launcher */}
-        <button
-          type="button"
+        <IconButton
           data-slot-trigger="widgets"
           onClick={() => {
             setShapesMenuOpen(false);
             setStampsMenuOpen(false);
             onToggleWidgetsDrawer();
           }}
-          title="10 Designer Widgets (W)"
+          label="Designer Widgets"
+          tooltip="10 Designer Widgets (W)"
+          expanded={isWidgetsOpen}
           className={`px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition ${
             isWidgetsOpen
               ? 'bg-indigo-600 text-white shadow-xs'
@@ -751,18 +754,19 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
               10
             </span>
           )}
-        </button>
+        </IconButton>
 
         {/* AI Copilot Dock Pill */}
-        <button
-          type="button"
+        <IconButton
           data-slot-trigger="aiCopilot"
           onClick={() => {
             setShapesMenuOpen(false);
             setStampsMenuOpen(false);
             onToggleAICopilot();
           }}
-          title="AI Design & Ideation Copilot (Ctrl/Cmd + K)"
+          label="AI Design & Ideation Copilot"
+          tooltip="AI Design & Ideation Copilot (Ctrl/Cmd + K)"
+          expanded={isAICopilotOpen}
           className={`px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition ${
             isAICopilotOpen
               ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-xs'
@@ -773,29 +777,29 @@ export const BottomDock: React.FC<BottomDockProps> = React.memo(({
         >
           <Sparkles className="w-4 h-4" />
           {!isLeftDock && <span className="hidden md:inline">AI</span>}
-        </button>
+        </IconButton>
 
         <div className={isLeftDock ? 'h-px w-6 bg-zinc-500/20 my-1' : 'w-px h-6 bg-zinc-500/20 mx-1'} />
 
         {/* Undo / Redo */}
-        <button
-          type="button"
+        <IconButton
           disabled={!canUndo}
           onClick={onUndo}
-          title="Undo (Ctrl+Z)"
+          label="Undo"
+          tooltip="Undo (Ctrl+Z)"
           className={`${padCls} rounded-xl disabled:opacity-30 hover:bg-zinc-500/15 transition`}
         >
           <Undo2 className="w-4 h-4" />
-        </button>
-        <button
-          type="button"
+        </IconButton>
+        <IconButton
           disabled={!canRedo}
           onClick={onRedo}
-          title="Redo (Ctrl+Y)"
+          label="Redo"
+          tooltip="Redo (Ctrl+Y)"
           className={`${padCls} rounded-xl disabled:opacity-30 hover:bg-zinc-500/15 transition`}
         >
           <Redo2 className="w-4 h-4" />
-        </button>
+        </IconButton>
       </nav>
     </div>
     </>

@@ -1,6 +1,8 @@
 import React from 'react';
 import { GitFork, Plus, Sparkles } from 'lucide-react';
 import type { MindMapNodeElement } from '../../types/whiteboard';
+import { IconButton } from '../ui/IconButton';
+import { AccessibleInput } from '../ui/FormField';
 
 interface MindMapNodeCardProps {
   element: MindMapNodeElement;
@@ -45,7 +47,8 @@ export const MindMapNodeCard: React.FC<MindMapNodeCardProps> = ({
       <div className="flex items-center gap-2 min-w-0 flex-1">
         {isRoot && <Sparkles className="w-3.5 h-3.5 shrink-0 opacity-90" />}
         {isEditing ? (
-          <input
+          <AccessibleInput
+            srOnlyLabel="Mind-map node text"
             autoFocus
             type="text"
             value={element.text}
@@ -85,9 +88,8 @@ export const MindMapNodeCard: React.FC<MindMapNodeCardProps> = ({
         className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
         onPointerDown={(e) => e.stopPropagation()}
       >
-        <button
-          type="button"
-          title="Add Child Branch (Tab)"
+        <IconButton
+          label="Add Child Branch (Tab)"
           onClick={(e) => {
             e.stopPropagation();
             onAddChild();
@@ -99,11 +101,10 @@ export const MindMapNodeCard: React.FC<MindMapNodeCardProps> = ({
           }`}
         >
           <Plus className="w-3 h-3" />
-        </button>
+        </IconButton>
         {isRoot && (
-          <button
-            type="button"
-            title="Auto-Tidy Mind-Map Tree"
+          <IconButton
+            label="Auto-Tidy Mind-Map Tree"
             onClick={(e) => {
               e.stopPropagation();
               onTidyTree();
@@ -111,7 +112,7 @@ export const MindMapNodeCard: React.FC<MindMapNodeCardProps> = ({
             className="p-1 rounded-lg bg-white/20 hover:bg-white/30 text-white transition"
           >
             <GitFork className="w-3 h-3" />
-          </button>
+          </IconButton>
         )}
       </div>
     </div>

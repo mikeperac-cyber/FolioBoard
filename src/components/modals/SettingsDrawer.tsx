@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { RotateCcw, Search, SlidersHorizontal, X } from 'lucide-react';
 import { ConfirmDialog } from '../common/ConfirmDialog';
@@ -11,6 +11,8 @@ import type {
   FeatureSettings,
   SettingCategory,
 } from '../../types/whiteboard';
+import { IconButton } from '../ui/IconButton';
+import { AccessibleInput } from '../ui/FormField';
 
 interface SettingsDrawerProps {
   open: boolean;
@@ -31,6 +33,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 }) => {
   const [query, setQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<SettingCategory | 'All'>('All');
+  const baseId = useId();
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
   useEffect(() => {
@@ -99,13 +102,13 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
+              <IconButton
+                label="Close Studio Feature Toggles"
                 onClick={onClose}
                 className="p-1.5 rounded-xl hover:bg-zinc-500/15 transition"
               >
                 <X className="w-4 h-4" />
-              </button>
+              </IconButton>
             </div>
 
             {/* Search & Quick Profiles */}
@@ -115,8 +118,9 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   darkMode ? 'bg-zinc-800/80 border-zinc-700' : 'bg-zinc-50 border-zinc-200'
                 }`}
               >
-                <Search className="w-3.5 h-3.5 text-zinc-400" />
-                <input
+                <Search className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
+                <AccessibleInput
+                  srOnlyLabel="Filter studio feature toggles"
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
@@ -131,6 +135,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   <button
                     key={cat}
                     type="button"
+                    aria-pressed={activeCategory === cat}
                     onClick={() => setActiveCategory(cat)}
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-medium shrink-0 transition ${
                       activeCategory === cat
@@ -150,11 +155,12 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             <div className="flex-1 overflow-y-auto drawer-scroll-region p-4 space-y-2">
               {filtered.map((item) => {
                 const active = settings[item.key];
+                const labelId = `${baseId}-${item.key}-label`;
+                const descId = `${baseId}-${item.key}-desc`;
                 return (
                   <div
                     key={item.key}
-                    onClick={() => onToggleSetting(item.key)}
-                    className={`p-3 rounded-2xl border flex items-center justify-between gap-3 cursor-pointer transition ${
+                    className={`p-3 rounded-2xl border flex items-center justify-between gap-3 transition ${
                       darkMode
                         ? 'bg-zinc-800/45 border-zinc-800 hover:border-zinc-700'
                         : 'bg-zinc-50/70 border-zinc-200/75 hover:bg-white'
@@ -162,7 +168,9 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-semibold">{item.label}</span>
+                        <span id={labelId} className="text-xs font-semibold">
+                          {item.label}
+                        </span>
                         <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-zinc-500/12 text-zinc-500">
                           {item.category}
                         </span>
@@ -172,7 +180,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                           </span>
                         )}
                       </div>
-                      <p className="text-[11px] text-zinc-500 mt-0.5 leading-snug">
+                      <p id={descId} className="text-[11px] text-zinc-500 mt-0.5 leading-snug">
                         {item.description}
                       </p>
                     </div>
@@ -183,15 +191,15 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       role="switch"
                       aria-checked={active}
                       aria-label={item.label}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onToggleSetting(item.key);
-                      }}
-                      className={`w-10 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
+                      aria-labelledby={labelId}
+                      aria-describedby={descId}
+                      onClick={() => onToggleSetting(item.key)}
+                      className={`w-10 h-6 rounded-full p-0.5 transition-colors shrink-0 cursor-pointer ${
                         active ? 'bg-indigo-600' : darkMode ? 'bg-zinc-700' : 'bg-zinc-300'
                       }`}
                     >
                       <span
+                        aria-hidden="true"
                         className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${
                           active ? 'translate-x-4' : 'translate-x-0'
                         }`}

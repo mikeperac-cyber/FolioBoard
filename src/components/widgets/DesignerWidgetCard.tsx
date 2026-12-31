@@ -28,6 +28,12 @@ import {
   MATH_PRESETS,
   formatMathExpression,
 } from '../../services/premiumStudioEngine';
+import { IconButton } from '../ui/IconButton';
+import {
+  AccessibleInput,
+  AccessibleSelect,
+  AccessibleTextarea,
+} from '../ui/FormField';
 
 interface DesignerWidgetCardProps {
   element: WidgetElement;
@@ -248,7 +254,8 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
 
               <div className="flex items-center gap-2">
                 <label className={`flex-1 flex items-center gap-1.5 px-2 py-1.5 rounded-lg border ${subSurfaceCls}`}>
-                  <input
+                  <AccessibleInput
+                    srOnlyLabel="Foreground color"
                     type="color"
                     value={fg}
                     onChange={(e) => onUpdateData(id, { fg: e.target.value })}
@@ -256,16 +263,16 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   />
                   <span className="font-mono text-[11px] uppercase">{fg}</span>
                 </label>
-                <button
-                  type="button"
-                  title="Swap Foreground & Background"
+                <IconButton
+                  label="Swap Foreground & Background"
                   onClick={() => onUpdateData(id, { fg: bg, bg: fg })}
                   className={`p-1.5 rounded-lg border hover:opacity-80 ${subSurfaceCls}`}
                 >
                   <ArrowLeftRight className="w-3.5 h-3.5" />
-                </button>
+                </IconButton>
                 <label className={`flex-1 flex items-center gap-1.5 px-2 py-1.5 rounded-lg border ${subSurfaceCls}`}>
-                  <input
+                  <AccessibleInput
+                    srOnlyLabel="Background color"
                     type="color"
                     value={bg}
                     onChange={(e) => onUpdateData(id, { bg: e.target.value })}
@@ -286,13 +293,15 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
           return (
             <>
               <div className="flex items-center gap-1.5">
-                <input
+                <AccessibleInput
+                  srOnlyLabel="Seed color"
                   type="color"
                   value={seed}
                   onChange={(e) => onUpdateData(id, { seed: e.target.value })}
                   className="w-6 h-6 rounded cursor-pointer border-0 bg-transparent shrink-0"
                 />
-                <select
+                <AccessibleSelect
+                  srOnlyLabel="Color harmony mode"
                   value={mode}
                   onChange={(e) => onUpdateData(id, { mode: e.target.value })}
                   className={`flex-1 px-2 py-1 rounded-lg border text-[11px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${subSurfaceCls}`}
@@ -302,10 +311,9 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   <option value="triadic">Triadic</option>
                   <option value="monochromatic">Monochromatic</option>
                   <option value="pastel">Pastel Studio</option>
-                </select>
-                <button
-                  type="button"
-                  title="Randomize Seed"
+                </AccessibleSelect>
+                <IconButton
+                  label="Randomize Seed"
                   onClick={() => {
                     const rand = `#${Math.floor(Math.random() * 0xffffff)
                       .toString(16)
@@ -315,7 +323,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   className={`p-1.5 rounded-lg border hover:opacity-80 ${subSurfaceCls}`}
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
-                </button>
+                </IconButton>
               </div>
 
               <div className="grid grid-cols-5 gap-1.5 flex-1 min-h-[92px]">
@@ -360,7 +368,8 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
               <div className="flex items-center gap-2">
                 <label className={`flex items-center gap-1 px-2 py-1 rounded-lg border ${subSurfaceCls}`}>
                   <span className={mutedCls}>Base</span>
-                  <input
+                  <AccessibleInput
+                    srOnlyLabel="Base font size in pixels"
                     type="number"
                     min={12}
                     max={24}
@@ -370,7 +379,8 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   />
                   <span className={mutedCls}>px</span>
                 </label>
-                <select
+                <AccessibleSelect
+                  srOnlyLabel="Type scale ratio"
                   value={String(ratio)}
                   onChange={(e) => onUpdateData(id, { ratio: Number(e.target.value) })}
                   className={`flex-1 px-2 py-1 rounded-lg border text-[11px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${subSurfaceCls}`}
@@ -380,7 +390,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   <option value="1.25">1.250 · Major 3rd</option>
                   <option value="1.333">1.333 · Perfect 4th</option>
                   <option value="1.618">1.618 · Golden Ratio</option>
-                </select>
+                </AccessibleSelect>
               </div>
               <div className="space-y-1">
                 {steps.map((st) => {
@@ -529,23 +539,24 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
+                  <IconButton
+                    label={running ? 'Pause sprint timer' : 'Start sprint timer'}
+                    pressed={running}
                     onClick={() => onUpdateData(id, { running: !running })}
                     className="p-2.5 rounded-xl text-white shadow-sm transition hover:opacity-90"
                     style={{ backgroundColor: color }}
                   >
                     {running ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                  </button>
-                  <button
-                    type="button"
+                  </IconButton>
+                  <IconButton
+                    label="Reset sprint timer"
                     onClick={() =>
                       onUpdateData(id, { remainingSec: duration, running: false })
                     }
                     className={`p-2.5 rounded-xl border ${subSurfaceCls}`}
                   >
                     <RotateCcw className="w-4 h-4" />
-                  </button>
+                  </IconButton>
                 </div>
               </div>
 
@@ -568,7 +579,8 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
           );
           return (
             <>
-              <input
+              <AccessibleInput
+                srOnlyLabel="Poll question"
                 type="text"
                 value={data.question || ''}
                 onChange={(e) => onUpdateData(id, { question: e.target.value })}
@@ -607,7 +619,8 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                 })}
               </div>
               <div className="flex items-center gap-1.5">
-                <input
+                <AccessibleInput
+                  srOnlyLabel="New poll option"
                   type="text"
                   value={newOptionText}
                   onChange={(e) => setNewOptionText(e.target.value)}
@@ -629,8 +642,8 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   placeholder="Add option..."
                   className={`flex-1 px-2 py-1 rounded-lg border text-[11px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${subSurfaceCls}`}
                 />
-                <button
-                  type="button"
+                <IconButton
+                  label="Add poll option"
                   onClick={() => {
                     if (!newOptionText.trim()) return;
                     onUpdateData(id, {
@@ -644,7 +657,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   className={`p-1.5 rounded-lg border ${subSurfaceCls}`}
                 >
                   <Plus className="w-3.5 h-3.5" />
-                </button>
+                </IconButton>
               </div>
             </>
           );
@@ -686,7 +699,8 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
               <div className="flex items-center gap-2">
                 <label className={`flex-1 flex items-center justify-between px-2 py-1.5 rounded-lg border ${subSurfaceCls}`}>
                   <span className={mutedCls}>W</span>
-                  <input
+                  <AccessibleInput
+                    srOnlyLabel="Frame width"
                     type="number"
                     value={w}
                     onChange={(e) => {
@@ -699,7 +713,8 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                 <span className={mutedCls}>×</span>
                 <label className={`flex-1 flex items-center justify-between px-2 py-1.5 rounded-lg border ${subSurfaceCls}`}>
                   <span className={mutedCls}>H</span>
-                  <input
+                  <AccessibleInput
+                    srOnlyLabel="Frame height"
                     type="number"
                     value={h}
                     onChange={(e) => {
@@ -873,10 +888,10 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
           return (
             <>
               <div className="flex items-center gap-1">
-                <select
+                <AccessibleSelect
+                  srOnlyLabel="Widget AI Provider"
                   value={activeDef.id}
                   onChange={(e) => onChangeActiveProvider(e.target.value as AIProviderId)}
-                  aria-label="Widget AI Provider"
                   className={`flex-1 min-w-0 px-1.5 py-1 rounded-lg border text-[10px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${subSurfaceCls}`}
                 >
                   {AI_PROVIDERS.map((p, idx) => {
@@ -888,8 +903,9 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                       </option>
                     );
                   })}
-                </select>
-                <select
+                </AccessibleSelect>
+                <AccessibleSelect
+                  srOnlyLabel="Widget AI Model"
                   value={
                     activeDef.models.includes(chosenModel)
                       ? chosenModel
@@ -898,7 +914,6 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   onChange={(e) =>
                     onUpdateProviderConfig?.(activeDef.id, { model: e.target.value })
                   }
-                  aria-label="Widget AI Model"
                   className={`w-28 px-1.5 py-1 rounded-lg border text-[10px] font-mono focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] truncate ${subSurfaceCls}`}
                 >
                   {activeDef.models.map((m) => (
@@ -906,7 +921,7 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                       {m}
                     </option>
                   ))}
-                </select>
+                </AccessibleSelect>
                 <button
                   type="button"
                   onClick={onOpenAIModal}
@@ -920,7 +935,8 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                 </button>
               </div>
 
-              <textarea
+              <AccessibleTextarea
+                srOnlyLabel="AI co-designer prompt"
                 rows={2}
                 value={prompt}
                 onChange={(e) => onUpdateData(id, { prompt: e.target.value })}
@@ -1180,27 +1196,29 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                 }}
                 className="flex items-center gap-1"
               >
-                <input
+                <AccessibleInput
+                  srOnlyLabel="Flashcard question"
                   type="text"
                   value={newOptionText}
                   onChange={(e) => setNewOptionText(e.target.value)}
                   placeholder="Question..."
                   className={`flex-1 min-w-0 px-2 py-1 rounded-lg border text-[10px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${subSurfaceCls}`}
                 />
-                <input
+                <AccessibleInput
+                  srOnlyLabel="Flashcard answer"
                   type="text"
                   value={newCardAnswer}
                   onChange={(e) => setNewCardAnswer(e.target.value)}
                   placeholder="Answer..."
                   className={`flex-1 min-w-0 px-2 py-1 rounded-lg border text-[10px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${subSurfaceCls}`}
                 />
-                <button
+                <IconButton
                   type="submit"
+                  label="Add Flashcard"
                   className="p-1.5 rounded-lg bg-teal-600 text-white hover:bg-teal-500 shrink-0"
-                  title="Add Flashcard"
                 >
                   <Plus className="w-3 h-3" />
-                </button>
+                </IconButton>
               </form>
             </div>
           );
@@ -1217,7 +1235,8 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
             <div className="space-y-2 flex flex-col h-full justify-between">
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
-                  <input
+                  <AccessibleInput
+                    srOnlyLabel="Lesson objectives title"
                     type="text"
                     value={data.lessonTitle ?? 'Lesson Objectives'}
                     onChange={(e) => onUpdateData(id, { lessonTitle: e.target.value })}
@@ -1270,19 +1289,21 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                 }}
                 className="flex items-center gap-1"
               >
-                <input
+                <AccessibleInput
+                  srOnlyLabel="Add learning goal"
                   type="text"
                   value={newOptionText}
                   onChange={(e) => setNewOptionText(e.target.value)}
                   placeholder="Add learning goal..."
                   className={`flex-1 px-2 py-1 rounded-lg border text-[11px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${subSurfaceCls}`}
                 />
-                <button
+                <IconButton
                   type="submit"
+                  label="Add learning goal"
                   className="p-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-500"
                 >
                   <Plus className="w-3 h-3" />
-                </button>
+                </IconButton>
               </form>
             </div>
           );
@@ -1309,14 +1330,14 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                   <span className="font-mono text-sm font-bold tabular-nums">
                     {mm}:{ss}
                   </span>
-                  <button
-                    type="button"
+                  <IconButton
+                    label={data.running ? 'Pause topic timer' : 'Start topic timer'}
+                    pressed={Boolean(data.running)}
                     onClick={() => onUpdateData(id, { running: !data.running })}
                     className="p-1.5 rounded-lg bg-orange-600 text-white hover:bg-orange-500"
-                    title={data.running ? 'Pause timer' : 'Start topic timer'}
                   >
                     {data.running ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
-                  </button>
+                  </IconButton>
                 </div>
               </div>
 
@@ -1374,19 +1395,21 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                 }}
                 className="flex items-center gap-1"
               >
-                <input
+                <AccessibleInput
+                  srOnlyLabel="Add agenda topic"
                   type="text"
                   value={newOptionText}
                   onChange={(e) => setNewOptionText(e.target.value)}
                   placeholder="Add agenda topic (5m)..."
                   className={`flex-1 px-2 py-1 rounded-lg border text-[11px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${subSurfaceCls}`}
                 />
-                <button
+                <IconButton
                   type="submit"
+                  label="Add agenda topic"
                   className="p-1.5 rounded-lg bg-orange-600 text-white hover:bg-orange-500"
                 >
                   <Plus className="w-3 h-3" />
-                </button>
+                </IconButton>
               </form>
             </div>
           );
@@ -1480,26 +1503,29 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                 }}
                 className="flex items-center gap-1"
               >
-                <input
+                <AccessibleInput
+                  srOnlyLabel="Action item description"
                   type="text"
                   value={newOptionText}
                   onChange={(e) => setNewOptionText(e.target.value)}
                   placeholder="Action item..."
                   className={`flex-1 min-w-0 px-2 py-1 rounded-lg border text-[10px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${subSurfaceCls}`}
                 />
-                <input
+                <AccessibleInput
+                  srOnlyLabel="Action item owner"
                   type="text"
                   value={newOwnerText}
                   onChange={(e) => setNewOwnerText(e.target.value)}
                   placeholder="@owner"
                   className={`w-20 px-2 py-1 rounded-lg border text-[10px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${subSurfaceCls}`}
                 />
-                <button
+                <IconButton
                   type="submit"
+                  label="Add action item"
                   className="p-1.5 rounded-lg bg-sky-600 text-white hover:bg-sky-500 shrink-0"
                 >
                   <Plus className="w-3 h-3" />
-                </button>
+                </IconButton>
               </form>
             </div>
           );
@@ -1520,7 +1546,8 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
           return (
             <div className="space-y-2 flex flex-col h-full justify-between">
               <div className="flex items-center justify-between gap-2">
-                <input
+                <AccessibleInput
+                  srOnlyLabel="Confidence meter prompt"
                   type="text"
                   value={data.prompt ?? 'How confident are we?'}
                   onChange={(e) => onUpdateData(id, { prompt: e.target.value })}
@@ -1593,7 +1620,8 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
           return (
             <div className="space-y-2 flex flex-col h-full justify-between">
               <div className="flex items-center justify-between gap-2">
-                <input
+                <AccessibleInput
+                  srOnlyLabel="Formula title"
                   type="text"
                   value={data.title ?? 'Formula'}
                   onChange={(e) => onUpdateData(id, { title: e.target.value })}
@@ -1615,7 +1643,8 @@ export const DesignerWidgetCard: React.FC<DesignerWidgetCardProps> = ({
                 {pretty}
               </div>
 
-              <input
+              <AccessibleInput
+                srOnlyLabel="Math equation expression"
                 type="text"
                 value={expr}
                 onChange={(e) => onUpdateData(id, { expression: e.target.value })}

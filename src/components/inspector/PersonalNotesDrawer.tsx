@@ -12,6 +12,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { IconButton } from '../ui/IconButton';
+import { AccessibleInput, AccessibleTextarea } from '../ui/FormField';
 import { useTwoStepConfirm } from '../../hooks/useTwoStepConfirm';
 
 interface PersonalTask {
@@ -138,14 +140,13 @@ export const PersonalNotesDrawer: React.FC<PersonalNotesDrawerProps> = React.mem
             <NotebookPen className="w-3.5 h-3.5 text-indigo-500" />
             <span>Personal Workspace</span>
           </div>
-          <button
-            type="button"
+          <IconButton
+            label="Close Personal Workspace"
             onClick={onClose}
-            aria-label="Close Personal Workspace"
             className="p-1 rounded-lg hover:bg-zinc-500/15 transition"
           >
             <X className="w-3.5 h-3.5" />
-          </button>
+          </IconButton>
         </div>
 
         <div className="flex-1 overflow-y-auto drawer-scroll-region p-3 space-y-3">
@@ -201,14 +202,14 @@ export const PersonalNotesDrawer: React.FC<PersonalNotesDrawerProps> = React.mem
                 {focusRunning ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
                 <span>{focusRunning ? 'Pause' : 'Start'}</span>
               </button>
-              <button
-                type="button"
+              <IconButton
+                label="Reset focus timer"
+                tooltip="Reset timer"
                 onClick={onResetFocusTimer}
-                title="Reset timer"
                 className="p-1.5 rounded-xl border border-zinc-500/25 hover:bg-zinc-500/15 transition"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-              </button>
+              </IconButton>
             </div>
           </div>
 
@@ -226,11 +227,12 @@ export const PersonalNotesDrawer: React.FC<PersonalNotesDrawerProps> = React.mem
                 disabled={!data.scratchpad.trim()}
                 className="px-2 py-0.5 rounded-lg bg-indigo-500/15 text-indigo-500 hover:bg-indigo-500/25 disabled:opacity-40 text-[10px] font-semibold flex items-center gap-1 transition"
               >
-                <StickyNote className="w-3 h-3" />
+                <StickyNote className="w-3 h-3" aria-hidden="true" />
                 <span>Drop to Canvas</span>
               </button>
             </div>
-            <textarea
+            <AccessibleTextarea
+              srOnlyLabel="Personal scratchpad notes"
               rows={4}
               value={data.scratchpad}
               onChange={(e) =>
@@ -244,7 +246,7 @@ export const PersonalNotesDrawer: React.FC<PersonalNotesDrawerProps> = React.mem
           {/* Solo Task Checklist */}
           <div className={`p-3 rounded-2xl border space-y-2 ${cardCls}`}>
             <div className="text-[11px] font-semibold flex items-center gap-1.5">
-              <CheckSquare className="w-3.5 h-3.5 text-emerald-500" />
+              <CheckSquare className="w-3.5 h-3.5 text-emerald-500" aria-hidden="true" />
               <span>Session Checklist</span>
             </div>
 
@@ -264,7 +266,8 @@ export const PersonalNotesDrawer: React.FC<PersonalNotesDrawerProps> = React.mem
               }}
               className="flex items-center gap-1"
             >
-              <input
+              <AccessibleInput
+                srOnlyLabel="New session checklist task"
                 type="text"
                 value={taskDraft}
                 onChange={(e) => setTaskDraft(e.target.value)}
@@ -273,13 +276,13 @@ export const PersonalNotesDrawer: React.FC<PersonalNotesDrawerProps> = React.mem
                   darkMode ? 'bg-zinc-900 border-zinc-700' : 'bg-white border-zinc-200'
                 }`}
               />
-              <button
+              <IconButton
                 type="submit"
-                aria-label="Add task"
+                label="Add task"
                 className="p-1.5 rounded-lg bg-indigo-600 text-white hover:bg-indigo-500"
               >
                 <Plus className="w-3 h-3" />
-              </button>
+              </IconButton>
             </form>
 
             <div className="space-y-1 max-h-36 overflow-y-auto">

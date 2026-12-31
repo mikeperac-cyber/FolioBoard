@@ -11,6 +11,8 @@ import {
 } from 'lucide-react';
 import { BOARD_TEMPLATES, TEMPLATE_CATEGORIES } from '../../data/templates';
 import type { BoardTemplate, CanvasElement } from '../../types/whiteboard';
+import { IconButton } from '../ui/IconButton';
+import { AccessibleInput } from '../ui/FormField';
 
 interface TemplatesModalProps {
   open: boolean;
@@ -271,35 +273,34 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({
                         : 'bg-zinc-50 border-zinc-200 text-zinc-900'
                     }`}
                   >
-                    <Search className="w-3.5 h-3.5 text-zinc-400 mr-2 shrink-0" />
-                    <input
+                    <Search className="w-3.5 h-3.5 text-zinc-400 mr-2 shrink-0" aria-hidden="true" />
+                    <AccessibleInput
+                      srOnlyLabel="Search templates"
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="Search SWOT, Kanban, Org, UX, KWL..."
-                      aria-label="Search templates"
                       className="bg-transparent text-xs focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] w-full placeholder:text-zinc-400"
                     />
                     {searchQuery && (
-                      <button
-                        type="button"
+                      <IconButton
+                        label="Clear template search"
+                        tooltip="Clear search"
                         onClick={() => setSearchQuery('')}
                         className="text-zinc-400 hover:text-zinc-200 ml-1"
-                        title="Clear search"
                       >
                         <X className="w-3 h-3" />
-                      </button>
+                      </IconButton>
                     )}
                   </div>
 
-                  <button
-                    type="button"
+                  <IconButton
+                    label="Close templates modal"
                     onClick={onClose}
                     className="p-1.5 rounded-xl hover:bg-zinc-500/15 transition"
-                    aria-label="Close templates modal"
                   >
                     <X className="w-4 h-4" />
-                  </button>
+                  </IconButton>
                 </div>
               </div>
 
@@ -311,6 +312,7 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({
                     <button
                       key={cat}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => setSelectedCategory(cat)}
                       className={`shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-medium flex items-center gap-1.5 transition border ${
                         active

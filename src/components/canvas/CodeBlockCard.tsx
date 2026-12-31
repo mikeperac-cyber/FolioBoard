@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Code2, Copy, Moon, Sun } from 'lucide-react';
 import type { CodeBlockElement, CodeLanguage } from '../../types/whiteboard';
 import { tokenizeCodeLines } from '../../services/embedAndCodeEngine';
+import { IconButton } from '../ui/IconButton';
+import { AccessibleInput, AccessibleSelect, AccessibleTextarea } from '../ui/FormField';
 
 interface CodeBlockCardProps {
   element: CodeBlockElement;
@@ -65,14 +67,14 @@ export const CodeBlockCard: React.FC<CodeBlockCardProps> = ({
         }`}
       >
         <div className="flex items-center gap-2 min-w-0">
-          <Code2 className="w-3.5 h-3.5 shrink-0" style={{ color: element.color }} />
-          <input
+          <Code2 className="w-3.5 h-3.5 shrink-0" style={{ color: element.color }} aria-hidden="true" />
+          <AccessibleInput
+            srOnlyLabel="Code snippet title"
             type="text"
             disabled={Boolean(element.locked)}
             value={element.title}
             onPointerDown={(e) => e.stopPropagation()}
             onChange={(e) => onChange({ title: e.target.value })}
-            aria-label="Code snippet title"
             className="bg-transparent text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--studio-focus-ring)] truncate w-28"
           />
         </div>
@@ -81,11 +83,11 @@ export const CodeBlockCard: React.FC<CodeBlockCardProps> = ({
           className="flex items-center gap-1 shrink-0"
           onPointerDown={(e) => e.stopPropagation()}
         >
-          <select
+          <AccessibleSelect
+            srOnlyLabel="Code language"
             disabled={Boolean(element.locked)}
             value={element.language}
             onChange={(e) => onChange({ language: e.target.value as CodeLanguage })}
-            aria-label="Code language"
             className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--studio-focus-ring)] ${
               isCodeDark
                 ? 'bg-slate-800 border-slate-700 text-slate-200'
@@ -97,26 +99,26 @@ export const CodeBlockCard: React.FC<CodeBlockCardProps> = ({
                 {lang}
               </option>
             ))}
-          </select>
+          </AccessibleSelect>
 
-          <button
-            type="button"
+          <IconButton
+            label="Toggle code block theme"
+            pressed={isCodeDark}
             disabled={Boolean(element.locked)}
-            title="Toggle code block theme"
             onClick={() => onChange({ theme: isCodeDark ? 'light' : 'dark' })}
             className="p-1 rounded-md hover:bg-zinc-500/20 disabled:opacity-40 transition"
           >
             {isCodeDark ? <Sun className="w-3 h-3" /> : <Moon className="w-3 h-3" />}
-          </button>
+          </IconButton>
 
-          <button
-            type="button"
-            title="Copy code"
+          <IconButton
+            label={copied ? 'Code copied' : 'Copy code'}
+            tooltip="Copy code"
             onClick={copyCode}
             className="p-1 rounded-md hover:bg-zinc-500/20 transition"
           >
             {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-          </button>
+          </IconButton>
         </div>
       </div>
 
@@ -132,7 +134,8 @@ export const CodeBlockCard: React.FC<CodeBlockCardProps> = ({
         className="flex-1 overflow-auto p-3 font-mono text-[11px] leading-relaxed"
       >
         {editingCode ? (
-          <textarea
+          <AccessibleTextarea
+            srOnlyLabel="Code snippet source"
             autoFocus
             value={element.code}
             onChange={(e) => onChange({ code: e.target.value })}

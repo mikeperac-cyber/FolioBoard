@@ -15,6 +15,8 @@ import {
   restoreFullWorkspaceBackup,
 } from '../../services/premiumStudioEngine';
 import { triggerBrowserDownload } from '../../utils/exportBoard';
+import { IconButton } from '../ui/IconButton';
+import { AccessibleInput } from '../ui/FormField';
 import { FormFieldError } from '../common/FormFieldError';
 import { useTwoStepConfirm } from '../../hooks/useTwoStepConfirm';
 
@@ -132,14 +134,13 @@ export const StoreComplianceModal: React.FC<StoreComplianceModalProps> = ({
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
+              <IconButton
+                label="Close Privacy & Backup"
                 onClick={onClose}
-                aria-label="Close Privacy & Backup"
                 className="p-1.5 rounded-xl hover:bg-zinc-500/15 transition"
               >
                 <X className="w-4 h-4" />
-              </button>
+              </IconButton>
             </div>
 
             <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto text-xs">
@@ -182,10 +183,10 @@ export const StoreComplianceModal: React.FC<StoreComplianceModalProps> = ({
                     <Upload className="w-3.5 h-3.5" />
                     Restore Backup
                   </button>
-                  <input
+                  <AccessibleInput
+                    srOnlyLabel="Restore backup archive"
                     ref={fileInputRef}
                     type="file"
-                    aria-label="Restore backup archive"
                     aria-invalid={errorMsg ? true : undefined}
                     aria-describedby={errorMsg ? errorId : undefined}
                     accept=".json,.folio-backup.json,.atelier-backup.json"
